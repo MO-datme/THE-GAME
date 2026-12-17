@@ -1,0 +1,34 @@
+# NEON ROT
+
+An ASCII-rendered retro FPS RPG set in a mutant-infested cyber city. Three.js renders the 3D scene, and a post shader turns it into coloured glyphs. All audio (SFX, voices, music) is procedural.
+
+## Play
+
+Open `dist/index.html` in a modern browser. It is a single self-contained file.
+
+## Build
+
+```
+node tools/build.js
+```
+
+This concatenates `src/*.js` in filename order with `three.min.js` into `dist/index.html`.
+
+## Controls
+
+WASD to move, mouse to aim, click to fire, R to reload, E to talk or use, and Space to jump. Hold Space while strafing to bunny hop.
+
+## Layout
+
+- `src/00_core.js` holds core utils and constants
+- `src/10_render.js` is the renderer and ASCII post shader
+- `src/20_audio.js` contains procedural SFX, music and the formant voice engine
+- `src/30_data.js` has the weapons, armor, enemies and items
+- `src/35_sprites.js` draws the procedural 8-angle sprites
+- `src/36_viewmodel.js` has the 3D weapon view model
+- `src/40_*`, `42_decor.js`, `43_life.js` and `45_weather.js` cover the world, litter, ambient life and weather
+- `src/50_entities.js` has the enemies and NPCs
+- `src/60_story.js` contains the dialogue and quests
+- `src/70_game.js` is the game loop and player
+- `src/80_ui.js` is the HUD and menus
+- `tools/test*.js` are headless puppeteer smoke tests. They expect a local puppeteer-core install and Chrome; adjust the paths there.

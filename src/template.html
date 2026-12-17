@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon Rot: Kessler Sprawl</title>
+<meta name="claude:search" content="Neon Rot is a first-person shooter RPG rendered entirely in coloured ASCII glyphs, set in a rain-soaked cyber city overrun by mutants. Players build a character with stats, perks, weapons and armor, talk to characters with branching choices, and fight through four districts to one of four endings. Retro DOOM 64 style lighting, synthesized grunt voices and a 2000s synth soundtrack.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#9fe8ff;font:16px/1.4 "IBM Plex Mono",Consolas,monospace}
+canvas{display:block;width:100vw;height:100vh;cursor:crosshair}
+#boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:#000;letter-spacing:.2em;z-index:2}
+#boot b{color:#ff4fb0;font-size:28px}
+#err{position:fixed;left:8px;bottom:8px;color:#ff6060;font-size:13px;white-space:pre-wrap;z-index:3}
+</style>
+</head>
+<body>
+<div id="boot"><b>NEON ROT</b><span>loading the Sprawl...</span></div>
+<canvas id="c"></canvas>
+<div id="err"></div>
+<script>/*THREE*/</script>
+<script>
+window.addEventListener('error', e => { const el = document.getElementById('err'); if (el) el.textContent = 'Error: ' + e.message; });
+/*GAME*/
+window.Game = Game; window.R = R; window.UI = UI; window.Weap = Weap; window.Story = Story; window.Dialog = Dialog; window.UIS = UIS; window.P = P; window.Audio2 = Audio2; window.LEVELS = LEVELS; window.Input = Input; window.Shop = Shop; window.DIALOGS = DIALOGS;
+(async () => {
+  try { await Promise.race([document.fonts.load('bold 30px "IBM Plex Mono"'), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
+  Game.init();
+})();
+</script>
+</body>
+</html>

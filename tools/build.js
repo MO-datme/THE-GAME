@@ -1,0 +1,10 @@
+const fs = require('fs'), path = require('path');
+const root = path.join(__dirname, '..');
+const src = path.join(root, 'src');
+const files = fs.readdirSync(src).filter(f => f.endsWith('.js')).sort();
+const game = files.map(f => `// ---- ${f} ----\n` + fs.readFileSync(path.join(src, f), 'utf8')).join('\n');
+let three = fs.readFileSync(path.join(root, 'three.min.js'), 'utf8'); three = 'void 0,' + three.slice(three.indexOf('\n') + 1);
+let html = fs.readFileSync(path.join(src, 'template.html'), 'utf8');
+html = html.replace('/*THREE*/', () => three).replace('/*GAME*/', () => game);
+fs.writeFileSync(path.join(root, 'dist', 'index.html'), html);
+console.log('built', (html.length / 1024).toFixed(0) + ' KB', files.join(', '));

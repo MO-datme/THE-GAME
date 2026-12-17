@@ -1,0 +1,50 @@
+const puppeteer = require('/tmp/npm3/node_modules/puppeteer-core');
+const path = require('path');
+(async () => {
+  const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new',
+    args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--window-size=1280,720'] });
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 720 });
+  const logs = [];
+  page.on('console', m => logs.push(m.type() + ': ' + m.text()));
+  page.on('pageerror', e => logs.push('PAGEERROR: ' + e.message + '\n' + (e.stack || '').split('\n').slice(0, 4).join('\n')));
+  await page.goto('file://' + path.join(__dirname, '..', 'dist', 'index.html'));
+  await new Promise(r => setTimeout(r, 4000)); await page.evaluate(() => { Input.requestLock = () => {}; Game.noLockHint = true; });
+  const shot = async (n) => { await page.screenshot({ path: `/tmp/shots/${n}.png` }); };
+  const steps = process.argv[2] || 'all';
+  await shot('01_title');
+  const ev = async (code) => { try { return await page.evaluate(code); } catch (e) { logs.push('EVAL ERR: ' + e.message); } };
+  await ev(`Game.startNew({name:'TEST',bg:'cop',stats:{STR:4,REF:6,TEC:5,VIT:4,NRV:5},diff:1}); Game.setState('play');`);
+  await new Promise(r => setTimeout(r, 2500));
+  await shot('02_clinic');
+  await ev(`Game.player.x=8.5;Game.player.y=14.5;Game.player.a=0;`);
+  await new Promise(r => setTimeout(r, 1500));
+  await shot('03_street');
+  await ev(`Game.player.x=30;Game.player.y=14.5;Game.player.a=-Math.PI/2;`);
+  await new Promise(r => setTimeout(r, 1500));
+  await shot('04_street_north');
+  await ev(`Game.player.x=32;Game.player.y=20.2;Game.player.a=Math.PI/2*0.6;`);
+  await new Promise(r => setTimeout(r, 1500));
+  await shot('05_depot');
+  await ev(`const n=Game.npcs.find(n=>n.npc==='okoro'); Game.player.x=n.x+1; Game.player.y=n.y; Dialog.open(DIALOGS.okoro(), n);`);
+  await new Promise(r => setTimeout(r, 2500));
+  await shot('06_dialog');
+  await ev(`Dialog.close(); Game.setState('inventory');`);
+  await new Promise(r => setTimeout(r, 800));
+  await shot('07_inventory');
+  await ev(`Game.setState('character');`);
+  await new Promise(r => setTimeout(r, 800));
+  await shot('08_character');
+  await ev(`Game.setState('map');`);
+  await new Promise(r => setTimeout(r, 800));
+  await shot('09_map');
+  for (const lv of ['market', 'drain', 'tower']) {
+    await ev(`Game.loadLevel('${lv}'); Game.setState('play');`);
+    await new Promise(r => setTimeout(r, 2500));
+    await shot('10_' + lv);
+  }
+  console.log(logs.slice(0, 60).join('\n'));
+  const err = await ev(`String(Game.lastError && (Game.lastError.stack||Game.lastError))`);
+  console.log('lastError:', err);
+  await browser.close();
+})();
