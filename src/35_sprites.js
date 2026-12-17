@@ -59,11 +59,11 @@ const Sprites = {
     if (!o.flat) {
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
       const w = x1 - x0; g.save(); g.clip();
-      g.fillStyle = this.hx(col, 1.35); g.fillRect(x0 - 1, y0 - 1, w * 0.3 + 1, y1 - y0 + 2);
-      g.fillStyle = this.hx(col, 0.58); g.fillRect(x1 - w * 0.3, y0 - 1, w * 0.3 + 1, y1 - y0 + 2);
+      g.fillStyle = this.hx(col, 1.42); g.fillRect(x0 - 1, y0 - 1, w * 0.3 + 1, y1 - y0 + 2);
+      g.fillStyle = this.hx(col, 0.52); g.fillRect(x1 - w * 0.3, y0 - 1, w * 0.3 + 1, y1 - y0 + 2);
       g.restore();
     }
-    if (o.line !== false) { g.strokeStyle = o.stroke || '#060608'; g.lineWidth = o.lw || this.u * 1.6; g.lineJoin = 'miter'; g.stroke(); }
+    if (o.line !== false) { g.strokeStyle = o.stroke || '#060608'; g.lineWidth = o.lw || this.u * 2.1; g.lineJoin = 'miter'; g.stroke(); }
   },
   limbQ(g, x1, y1, x2, y2, w1, w2, col, o) {
     const dx = x2 - x1, dy = y2 - y1, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;

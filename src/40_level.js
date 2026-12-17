@@ -63,6 +63,7 @@ LEVELS.rustline = (() => {
   m.set(4, 20, '+'); m.set(12, 26, 'a'); m.set(26, 9, 'q'); m.set(43, 19, 'v'); m.set(6, 5, '$'); m.set(30, 24, 'a'); m.set(4, 28, 'z'); m.set(7, 28, '+');
   m.set(20, 16, 'F'); m.set(33, 12, 'F'); m.set(8, 5, 'F'); m.set(2, 12, 'O'); m.set(29, 19, 'O'); m.set(19, 11, 'T'); m.set(45, 12, 'T'); m.set(12, 17, 'T');
   m.set(4, 25, 'U'); m.set(4, 26, 'U'); m.set(36, 8, 'L'); m.set(13, 12, 'L'); m.set(1, 13, 'j');
+  m.set(45, 22, '8'); m.set(45, 19, '9'); m.set(13, 21, '0'); m.set(2, 16, 'A');
   return {
     id: 'rustline', name: 'RUSTLINE', subtitle: 'District 1 / The Slums below the Wall', music: 'rustline', ambience: 'rain', rain: 1,
     sky: { top: 0x05060c, bot: 0x1a1020, city: 0x161a24, win: 0xffb040, glow: 0x401838 }, fog: { color: 0x07060c, near: 5, far: 26 },
@@ -88,7 +89,8 @@ LEVELS.rustline = (() => {
       'p': { enemy: 'punk' }, 'g': { enemy: 'gunner' }, 's': { enemy: 'shambler' }, 'k': { enemy: 'skitter' }, 't': { enemy: 'spitter' }, 'r': { enemy: 'drone' },
       'y': { item: 'key_depot' }, 'M': { item: 'crate_meds' }, 'Y': { item: 'bip' }, '+': { item: 'medkit' }, 'a': { ammo: 'bullets', n: 24 }, 'e': { ammo: 'shells', n: 8 },
       'q': { weapon: 'smg', q: 0 }, 'v': { armor: 'hardhat' }, '$': { creds: 40 }, 'z': { item: 'stim' },
-      'F': { prop: 'fire', light: 0xc06020, r: 3.5 }, 'O': { prop: 'barrel', explode: true }, 'T': { prop: 'trash' }, 'U': { prop: 'body' }, 'L': { prop: 'lamp', light: 0x8a7a50, r: 3 }, 'j': { prop: 'terminal', id: 'rust_term' }
+      'F': { prop: 'fire', light: 0xc06020, r: 3.5 }, 'O': { prop: 'barrel', explode: true }, 'T': { prop: 'trash' }, 'U': { prop: 'body' }, 'L': { prop: 'lamp', light: 0x8a7a50, r: 3 }, 'j': { prop: 'terminal', id: 'rust_term' },
+      '8': { item: 'shard2' }, '9': { prop: 'terminal', id: 'depot_term' }, '0': { prop: 'terminal', id: 'okoro_cabinet', light: 0x60a080, r: 2 }, 'A': { item: 'badge' }
     },
     pools: [[8, 14, 4, 0x402040], [36, 12, 5, 0x303010], [7, 3, 4, 0x501848], [26, 13, 4, 0x402010]]
   };
@@ -131,6 +133,7 @@ LEVELS.market = (() => {
   m.set(48, 11, 'A'); m.set(48, 23, '+'); m.set(43, 13, 'B'); m.set(48, 15, '$'); m.set(25, 3, 'z');
   m.set(9, 9, 'L'); m.set(36, 9, 'L'); m.set(9, 26, 'L'); m.set(36, 26, 'L'); m.set(23, 17, 'K'); m.set(18, 21, 'T'); m.set(27, 15, 'T'); m.set(15, 2, 'P'); m.set(25, 5, 'P');
   m.set(37, 33, 'O');
+  m.set(35, 3, 'S'); m.set(43, 23, 'Y'); m.set(30, 5, 'X'); m.set(37, 27, 'W'); m.set(8, 16, 'J');
   return {
     id: 'market', name: 'NEON MARKET', subtitle: 'District 2 / Glasswater Bazaar', music: 'market', ambience: 'market', rain: 0.35,
     sky: { top: 0x080410, bot: 0x2a0a28, city: 0x1a1430, win: 0xff60c0, glow: 0x601040 }, fog: { color: 0x0a0410, near: 7, far: 32 },
@@ -157,7 +160,8 @@ LEVELS.market = (() => {
       '6': { npc: 'citizenA' }, '7': { npc: 'citizenB' }, '8': { npc: 'preacher' }, '9': { npc: 'drunk' },
       'p': { enemy: 'punk', tag: 'rotter' }, 'u': { enemy: 'gunner', tag: 'rotter' }, 's': { enemy: 'shambler' }, 'q': { enemy: 'skitter' },
       'A': { armor: 'kevlar' }, '+': { item: 'medkit' }, 'B': { ammo: 'shells', n: 12 }, '$': { creds: 80 }, 'z': { item: 'antitox' },
-      'L': { prop: 'lamp', light: 0x9a5a90, r: 4 }, 'K': { prop: 'fire', light: 0xc06020, r: 4 }, 'T': { prop: 'trash' }, 'P': { prop: 'plant' }, 'O': { prop: 'barrel', explode: true }
+      'L': { prop: 'lamp', light: 0x9a5a90, r: 4 }, 'K': { prop: 'fire', light: 0xc06020, r: 4 }, 'T': { prop: 'trash' }, 'P': { prop: 'plant' }, 'O': { prop: 'barrel', explode: true },
+      'S': { item: 'shard3' }, 'Y': { item: 'shard4' }, 'X': { prop: 'terminal', id: 'tally_term' }, 'W': { prop: 'terminal', id: 'freight', light: 0x40c080, r: 2.5 }, 'J': { prop: 'terminal', id: 'pitboard', light: 0xff4fb0, r: 2 }
     },
     pools: [[23, 18, 7, 0x201028], [3, 12, 3, 0x302010], [32, 4, 3, 0x201040]]
   };
@@ -200,6 +204,7 @@ LEVELS.drain = (() => {
   m.set(8, 4, 'a'); m.set(20, 4, '+'); m.set(15, 4, 'c'); m.set(29, 13, 'q'); m.set(14, 30, '+'); m.set(3, 30, 'e'); m.set(41, 4, 'A'); m.set(43, 4, 'z'); m.set(33, 11, 'g'); m.set(8, 30, '$');
   m.set(6, 9, 'O'); m.set(24, 14, 'O'); m.set(10, 22, 'Q'); m.set(15, 23, 'Q'); m.set(27, 22, 'Q'); m.set(35, 22, 'Q'); m.set(42, 15, 'Q'); m.set(47, 15, 'Q'); m.set(42, 32, 'Q'); m.set(47, 33, 'Q');
   m.set(19, 3, 'X');
+  m.set(28, 30, '6'); m.set(26, 10, '7'); m.set(34, 24, '8'); m.set(14, 8, '9'); m.set(12, 14, 'U');
   return {
     id: 'drain', name: 'THE DRAIN', subtitle: 'District 3 / Undercroft Sewers', music: 'drain', ambience: 'sewer', rain: 0, exposure: 2.9,
     sky: null, fog: { color: 0x030602, near: 3, far: 17 },
@@ -224,7 +229,8 @@ LEVELS.drain = (() => {
       '@': { player: true }, '1': { npc: 'marrow' }, '2': { npc: 'elder' }, '3': { npc: 'bloomkin' }, '4': { npc: 'hush2' }, '5': { boss: 'mother' },
       's': { enemy: 'shambler' }, 'k': { enemy: 'skitter' }, 't': { enemy: 'spitter' }, 'h': { enemy: 'howler' }, 'r': { enemy: 'brute' }, 'v': { enemy: 'stalker' },
       'a': { ammo: 'bullets', n: 30 }, '+': { item: 'medkit' }, 'c': { ammo: 'cells', n: 40 }, 'q': { weapon: 'nail', q: 1 }, 'e': { ammo: 'shells', n: 10 }, 'A': { armor: 'bioweave' }, 'z': { item: 'antitox' }, 'g': { ammo: 'gel', n: 30 }, '$': { creds: 120 },
-      'O': { prop: 'barrel', explode: true }, 'Q': { prop: 'pod', light: 0x4a6a10, r: 2.5 }, 'X': { prop: 'terminal', id: 'marrow_term' }
+      'O': { prop: 'barrel', explode: true }, 'Q': { prop: 'pod', light: 0x4a6a10, r: 2.5 }, 'X': { prop: 'terminal', id: 'marrow_term' },
+      '6': { npc: 'lem2' }, '7': { prop: 'terminal', id: 'pump_plaque' }, '8': { prop: 'terminal', id: 'lantern_radio', light: 0xffb040, r: 2.5 }, '9': { prop: 'terminal', id: 'safe_note' }, 'U': { prop: 'terminal', id: 'pipe_scratch' }
     },
     pools: [[17, 5, 4, 0x202830], [30, 26, 5, 0x301838], [45, 24, 7, 0x281030], [29, 13, 4, 0x302008]]
   };
@@ -266,6 +272,8 @@ LEVELS.tower = (() => {
   m.set(37, 2, 't'); m.set(44, 5, 't'); m.set(40, 11, 'v'); m.set(42, 14, 't');
   m.set(23, 36, '+'); m.set(27, 34, 'j'); m.set(7, 27, 'q'); m.set(44, 22, 'w'); m.set(41, 3, 'Z'); m.set(45, 1, 'B'); m.set(42, 12, '+'); m.set(7, 9, 'j'); m.set(13, 9, 'z'); m.set(18, 21, 'n'); m.set(31, 11, '+'); m.set(37, 15, 'g'); m.set(43, 11, 'f');
   m.set(21, 37, 'P'); m.set(28, 37, 'P'); m.set(23, 5, 'P'); m.set(34, 2, 'C');
+  m.set(20, 35, 'L'); m.set(20, 34, 'E'); m.set(20, 36, 'E');
+  m.set(44, 3, '3'); m.set(12, 24, '4'); m.set(21, 31, '5'); m.set(28, 33, '6');
   return {
     id: 'tower', name: 'HELIX TOWER', subtitle: 'District 4 / The Spire of Helix BioDyne', music: 'tower', ambience: 'tower', rain: 0, exposure: 1.7,
     sky: null, fog: { color: 0x02060a, near: 6, far: 26 },
@@ -281,15 +289,68 @@ LEVELS.tower = (() => {
       'A': TL.indoor({ f: 0.45, c: 3.6, floor: 'metal', wall: 'helix', ceil: 'ceil', lf: 0x6a7a8a, lc: 0x4a5868, lt: 0x8a98a8, lb: 0x30a0c0, lth: 0xc8d4e0, step: 'metal' }),
       'e': TL.indoor({ floor: 'carpet', wall: 'helix', lf: 0x6a5a4a, lc: 0x3a3028, lt: 0x8a7a6a, lb: 0x4a3a30, lth: 0xd0c0b0 }),
       'C': TL.indoor({ f: 0.1, c: 3.2, floor: 'grate', wall: 'tech', ceil: 'ceilDark', lf: 0x1a6070, lc: 0x0a2a38, lt: 0x2a8090, lb: 0x104050, lth: 0x90e0f0, step: 'metal' }),
-      'd': TL.indoor({ door: {}, wall: 'helix', lf: 0x6a7a80 })
+      'd': TL.indoor({ door: {}, wall: 'helix', lf: 0x6a7a80 }),
+      'L': TL.indoor({ floor: 'hazard', wall: 'metal', exit: 'terrace', lf: 0xa08a50, lth: 0xffe0a0 }), 'E': TL.bld('signHelix', 3)
     },
     marks: {
       '@': { player: true }, '1': { npc: 'rook2' }, '2': { npc: 'kade' }, 'X': { prop: 'terminal', id: 'core' },
       't': { enemy: 'trooper' }, 'u': { enemy: 'turret' }, 'D': { enemy: 'drone' }, 'v': { enemy: 'stalker' }, 'r': { enemy: 'brute' }, 'h': { enemy: 'howler' }, 'k': { enemy: 'skitter' },
       '+': { item: 'medkit' }, 'j': { ammo: 'cells', n: 60 }, 'q': { weapon: 'plasma', q: 1 }, 'w': { weapon: 'rail', q: 1 }, 'Z': { armor: 'aegis' }, 'B': { item: 'battery' }, 'z': { item: 'card_helix' }, 'n': { ammo: 'grenades', n: 4 }, 'g': { ammo: 'shells', n: 14 }, 'f': { armor: 'visor' },
-      'P': { prop: 'plant' }
+      'P': { prop: 'plant' },
+      '3': { prop: 'terminal', id: 'kade_desk', light: 0xffc080, r: 2 }, '4': { prop: 'terminal', id: 'lab_term', light: 0x40e0ff, r: 2 }, '5': { prop: 'terminal', id: 'fenn_locker' }, '6': { prop: 'terminal', id: 'lobby_screen', light: 0x30e8ff, r: 2.5 }
     },
-    pools: [[25, 2, 6, 0x103040], [12, 12, 4, 0x301038], [38, 24, 6, 0x082028]]
+    pools: [[25, 2, 6, 0x103040], [21, 35, 2, 0x605020], [12, 12, 4, 0x301038], [38, 24, 6, 0x082028]]
+  };
+})();
+
+// ------------------------------------------------------------------
+// THE TERRACE (above the Wall): gardens, Aubade's supper, Evergreen
+// ------------------------------------------------------------------
+LEVELS.terrace = (() => {
+  const m = Grid(32, 24, '#');
+  m.rect(0, 0, 32, 1, 'v').rect(1, 1, 20, 1, 'r');
+  // gardens: lawn with gravel paths
+  m.rect(1, 2, 20, 16, '.').rect(2, 3, 18, 13, 'g').rect(10, 2, 2, 16, '.').rect(1, 8, 20, 2, '.');
+  // fountain
+  m.rect(14, 11, 3, 3, 'w');
+  // Aubade's garden supper (long table)
+  m.rect(3, 12, 5, 1, 't');
+  // Evergreen pharmacy (north east)
+  m.rect(22, 2, 9, 6, '_').set(21, 5, 'd').set(21, 3, 'E').set(21, 7, 'E').rect(26, 3, 3, 1, 'k');
+  // promenade east
+  m.rect(22, 9, 9, 9, ',').rect(21, 12, 1, 3, ',').rect(30, 9, 1, 9, 'r').set(30, 8, '#');
+  m.rect(24, 11, 1, 1, 'b').rect(27, 15, 2, 1, 'b');
+  // the Wall lift platform (south)
+  m.rect(12, 18, 6, 4, 'l').rect(10, 17, 10, 1, '.').rect(14, 22, 2, 1, 'x');
+  // markers
+  m.set(15, 20, '@');
+  m.set(5, 11, '1'); m.set(27, 5, '2'); m.set(25, 13, '3'); m.set(17, 5, '4'); m.set(7, 4, '5'); m.set(4, 14, '6');
+  m.set(3, 3, 'P'); m.set(19, 3, 'P'); m.set(3, 15, 'P'); m.set(19, 15, 'P'); m.set(9, 6, 'P'); m.set(12, 13, 'P'); m.set(23, 16, 'P'); m.set(29, 10, 'P'); m.set(8, 3, 'P'); m.set(13, 3, 'P');
+  m.set(9, 9, 'L'); m.set(12, 9, 'L'); m.set(9, 17, 'L'); m.set(20, 17, 'L'); m.set(22, 10, 'L'); m.set(29, 16, 'L');
+  m.set(15, 2, 'T'); m.set(23, 3, 'V'); m.set(28, 12, 'U'); m.set(1, 10, 'I'); m.set(28, 14, 'B');
+  return {
+    id: 'terrace', name: 'THE TERRACE', subtitle: 'Above the Wall / Where nobody looks down', music: 'terrace', ambience: 'terrace', rain: 0, exposure: 2.4,
+    sky: { top: 0x0c0a1c, bot: 0x6a3a1a, city: 0x241a24, win: 0xffd080, glow: 0x804020 }, fog: { color: 0x140c0a, near: 9, far: 36 },
+    grid: m.rows(),
+    legend: {
+      '#': TL.bld('bldA', 6, 3), 'E': TL.bld('signHelix', 3),
+      'v': { solid: true, wall: 'concrete', h: 0.15, low: true }, 'r': { solid: true, wall: 'metal', h: 0.9, low: true },
+      't': { solid: true, wall: 'crate', h: 0.7, low: true }, 'k': { solid: true, wall: 'screen', h: 0.9, low: true }, 'b': { solid: true, wall: 'concrete', h: 0.45, low: true },
+      '.': TL.street({ floor: 'sidewalk', f: 0.05, lf: 0x7a6a50, lt: 0x504038, lb: 0x8a6040, lth: 0xe0c8a0 }),
+      ',': TL.street({ floor: 'tile', f: 0.05, lf: 0x8a7a60, lt: 0x504038, lb: 0x8a6040, lth: 0xe8d8b8 }),
+      'g': TL.street({ floor: 'carpet', f: 0.05, lf: 0x4a7a3a, lt: 0x2a4a2a, lb: 0x5a7a30, lth: 0xc0e0a0 }),
+      'w': TL.street({ f: -0.1, floor: 'water', lf: 0x4a7a9a, lb: 0x6a9ab0, lth: 0xd0f0ff, liquid: 0.05, slow: 0.85, step: 'water' }),
+      '_': TL.indoor({ floor: 'tile', wall: 'helix', lf: 0x9ab8a8, lc: 0x6a8878, lt: 0xb0d0c0, lb: 0x5a7868, lth: 0xe0fff0 }),
+      'l': TL.street({ f: 0.12, floor: 'hazard', lf: 0x8a8060, lb: 0x6a5a30, lth: 0xffe0a0, step: 'metal' }),
+      'd': TL.indoor({ door: {}, wall: 'helix', lf: 0x8a9a90 }),
+      'x': TL.street({ f: 0.12, floor: 'hazard', exit: 'tower', lf: 0xa08a50 })
+    },
+    marks: {
+      '@': { player: true }, '1': { npc: 'aubade' }, '2': { npc: 'pharmacist' }, '3': { npc: 'resident1' }, '4': { npc: 'resident2' }, '5': { npc: 'gardener' }, '6': { npc: 'resident3' },
+      'P': { prop: 'plant' }, 'L': { prop: 'lamp', light: 0xc09050, r: 4 },
+      'T': { prop: 'terminal', id: 'railing_sign' }, 'V': { prop: 'terminal', id: 'pharmacy', light: 0x60ffa0, r: 2.5 }, 'U': { prop: 'terminal', id: 'complaints' }, 'I': { prop: 'terminal', id: 'invitation', light: 0xffd080, r: 2 }, 'B': { prop: 'terminal', id: 'bench' }
+    },
+    pools: [[15, 12, 5, 0x305060], [5, 12, 4, 0x604020], [26, 5, 4, 0x206040], [15, 19, 4, 0x504020]]
   };
 })();
 

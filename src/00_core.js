@@ -44,6 +44,20 @@ function wrap(text, width) {
   return out;
 }
 
+// ---------------- Event bus + shared FX state ----------------
+// Systems talk through Bus so files stay decoupled.
+// Events: 'level'(id) 'kill'(enemy) 'hit'(enemy,dmg,crit) 'hurt'(dmg,dtype,src) 'fire'(weaponId) 'explode'(x,y,z,r,big)
+//         'pickup'(itemOrData) 'jump'() 'land'(fallSpeed) 'dialog'(name) 'quest'(id,stage) 'ending'(kind) 'update'(dt) 'state'(s)
+const Bus = {
+  h: {},
+  on(ev, fn) { (this.h[ev] || (this.h[ev] = [])).push(fn); return fn; },
+  emit(ev, ...a) { const l = this.h[ev]; if (l) for (const fn of l) { try { fn(...a); } catch (e) { console.error('Bus', ev, e); window.lastError = String(e && e.stack || e); } } }
+};
+// Shared screen FX knobs. Producers add, the renderer consumes and decays them.
+// desat 0..1 greyscale (flashbacks), flash 0..1 additive flash of flashCol, chroma 0..1 RGB split,
+// hitstop seconds of slow-mo, warp 0..1 screen warp/glitch, vignette 0..1 extra dark edge.
+const FX = { desat: 0, flash: 0, flashCol: [1, 1, 1], chroma: 0, hitstop: 0, warp: 0, vignette: 0, timeScale: 1 };
+
 // ---------------- Input ----------------
 const Input = {
   keys: {}, pressed: {}, mouseDX: 0, mouseDY: 0, mouseDown: [false, false, false],

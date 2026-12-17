@@ -48,7 +48,7 @@ const Decor = {
   build(L, scene) {
     const rnd = mulberry(strHash(L.def.id + '_decor'));
     const R1 = () => rnd(), RR = (a, b) => a + (b - a) * rnd(), pk = a => a[Math.floor(rnd() * a.length)];
-    const outdoor = !!L.def.sky;
+    const outdoor = !!L.def.sky, lid = L.def.id, clean = lid === 'terrace';
     const groups = {};
     const NEONS = [0x40e0ff, 0xff4fb0, 0xffb340, 0xa8ff3c, 0xc070ff, 0xff5040];
     const lightAt = (x, y) => { const t = L.T(Math.floor(x), Math.floor(y)); const b = hexToArr(t.lth || t.lf || 0x606060); const p = L.L ? L.L(Math.floor(x), Math.floor(y)) : [0, 0, 0]; return clamp((b[0] + b[1] + b[2]) / 3 * 1.4 + (p[0] + p[1] + p[2]) * 0.25, 0.3, 1.2); };
@@ -56,6 +56,7 @@ const Decor = {
       const mtx = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(sx, sy, sz));
       const g = geo.clone().applyMatrix4(mtx).toNonIndexed();
       const lit = emis ? 1 : Math.max(lightAt(x, z), Decor._litMin || 0);
+      if (emis && m === MAT.NEON && outdoor && typeof Weather !== 'undefined' && Weather.neonSpots.length < 400 && y > 0.8) { const tt = L.T(Math.floor(x), Math.floor(z)); if (!tt.solid && (tt.c === null || tt.c === undefined)) { const c = hexToArr(col); Weather.neonSpots.push([x, z, y, c[0], c[1], c[2]]); } }
       const key = (emis ? 'e' : 'l') + '_' + m + '_' + (emis ? col : mulCol(col, Math.round(lit * 8) / 8));
       (groups[key] = groups[key] || { col: emis ? col : mulCol(col, Math.round(lit * 8) / 8), m, emis, geos: [] }).geos.push(g);
     };
@@ -63,6 +64,9 @@ const Decor = {
     const box = (w, h, d, x, y, z, col, m = MAT.METAL, emis = false, ry = 0, rx = 0, rz = 0) => add(BOX, col, m, emis, x, y, z, rx, ry, rz, w, h, d);
     const cyl = (r, h, x, y, z, col, m = MAT.METAL, emis = false, rx = 0, rz = 0) => add(CYL, col, m, emis, x, y, z, rx, 0, rz, r * 2, h, r * 2);
     const W = L.w, H = L.h;
+    if (typeof Weather !== 'undefined') Weather.neonSpots = [];
+    try { Decor.storyPlan(L, rnd); } catch (e) { console.warn('story plan', e); Decor.storyItems = []; Decor.storyOcc = new Set(); }
+    const occ = Decor.storyOcc || new Set();
     const open = (x, y) => { const t = L.T(x, y); return t && !t.solid && t !== L.OOB; };
     const isBld = t => t.solid && t.wall && (t.wall.startsWith('bld') || t.wall === 'brick' || t.wall === 'concrete' || t.wall === 'metal' || t.wall === 'helix' || t.wall === 'sewer' || t.wall === 'tech');
     const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -74,6 +78,7 @@ const Decor = {
         // ---- wall-attached clutter on each adjacent solid face ----
         for (const [dx, dy] of dirs) {
           const B = L.T(x + dx, y + dy); if (!isBld(B)) continue;
+          if (occ.has(x + ',' + y + ',' + dx + ',' + dy)) continue;
           const wallTop = ceil !== null ? ceil : B.h;
           // face plane position & along-axis
           const fx = x + 0.5 + dx * 0.5, fz = y + 0.5 + dy * 0.5;
@@ -83,6 +88,7 @@ const Decor = {
           const px = fx + ax * along, pz = fz + az * along;
           const ry = dx !== 0 ? 0 : Math.PI / 2;
           const r = R1();
+          if (clean && !(r >= 0.26 && r < 0.42)) continue; // the Lid: no pipes, no AC, no buzzing tubes
           if (r < 0.14 && wallTop > f + 2.2) { // AC unit with fan grille
             const hy = RR(f + 1.7, Math.min(wallTop - 0.4, f + 4));
             box(0.42, 0.32, 0.26, px + nx * 0.13, hy, pz + nz * 0.13, 0x7a8088, MAT.METAL, false, ry);
@@ -115,7 +121,7 @@ const Decor = {
         // ---- floor clutter ----
         const fr = R1();
         const nearWall = dirs.some(([dx, dy]) => L.T(x + dx, y + dy).solid);
-        if (!t.liquid && !t.hurt && !t.doorRef && !t.exit) {
+        if (!clean && !t.liquid && !t.hurt && !t.doorRef && !t.exit) {
           if (outdoor && ceil === null && fr < 0.11) { // neon-reflecting puddle
             const col = pk(NEONS);
             add(PLANE, mulCol(col, 0.42), MAT.LIQUID, true, x + RR(0.25, 0.75), f + 0.012, y + RR(0.25, 0.75), -Math.PI / 2, 0, R1() * 3, RR(0.4, 0.9), RR(0.3, 0.7), 1);
@@ -135,7 +141,7 @@ const Decor = {
           }
         }
         // ---- overhead: sagging cables and hanging lanterns across streets ----
-        if (outdoor && ceil === null && R1() < 0.06) {
+        if (outdoor && !clean && ceil === null && R1() < 0.06) {
           for (const [dx, dy] of [[1, 0], [0, 1]]) {
             // find wall-to-wall span through this tile
             let a = 0, b = 0;
@@ -172,7 +178,7 @@ const Decor = {
         } else if (rr < 0.085) { // water tank
           cyl(0.35, 0.6, x + 0.5, t.h + 0.75, y + 0.5, 0x5a4a3a, MAT.WALL);
           for (const [ox, oz] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) box(0.04, 0.45, 0.04, x + 0.5 + ox, t.h + 0.22, y + 0.5 + oz, 0x30343a);
-        } else if (rr < 0.11) { // rooftop billboard
+        } else if (rr < 0.11 && !clean) { // rooftop billboard
           const col = pk(NEONS), ry = R1() < 0.5 ? 0 : Math.PI / 2;
           box(1.6, 0.9, 0.06, x + 0.5, t.h + 0.95, y + 0.5, 0x15161c, MAT.METAL, false, ry);
           box(1.45, 0.75, 0.08, x + 0.5, t.h + 0.95, y + 0.5, col, MAT.NEON, true, ry);
@@ -347,7 +353,7 @@ const Decor = {
         const f = t.f || 0, ceil = (t.c === null || t.c === undefined) ? null : t.c;
         for (const [dx, dy] of dirs) {
           const B = L.T(x + dx, y + dy); if (!B.solid || B === L.OOB || (B.wall && B.wall.startsWith('sign'))) continue;
-          if (R1() > pRate) continue;
+          if (R1() > pRate || occ.has(x + ',' + y + ',' + dx + ',' + dy)) continue;
           const cell = id === 'tower' ? 12 + Math.floor(R1() * 4) : id === 'drain' ? pk([8, 9, 10, 11, 4, 5]) : Math.floor(R1() * 12);
           const graff = cell >= 8 && cell < 12;
           const w = graff ? RR(0.6, 0.95) : RR(0.3, 0.5), h = graff ? w * 0.5 : w * 1.35;
@@ -384,8 +390,235 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard; float d=length(came
         scene.add(new THREE.Mesh(geo, mat));
       }
     }
+    // =================================================================
+    // District extras: layered neon, laundry, bloom growth, corporate
+    // light panels, and the Terrace gardens. Static + merged; anything
+    // that animates is handed to Life via Decor.fountains / Decor.pulse.
+    // =================================================================
+    Decor.fountains = []; Decor.pulseKeys = new Set(); Decor.flickKeys = new Set();
+    try {
+      const SPH2 = new THREE.SphereGeometry(0.5, 7, 5), CONE = new THREE.ConeGeometry(0.5, 1, 10, 1, true);
+      const ball = (r, x, y, z, col, m, emis, sx = 1, sy = 1, sz = 1) => add(SPH2, col, m, emis, x, y, z, 0, 0, 0, r * 2 * sx, r * 2 * sy, r * 2 * sz);
+      const pulse = (geoFn, col) => { Decor.pulseKeys.add('e_' + MAT.BLOOM + '_' + col); geoFn(); };
+      const openOut = (x, y) => { const t = L.T(x, y); return t !== L.OOB && !t.solid && (t.c === null || t.c === undefined); };
+      const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const sag = (ax, ay, az, bx, by, bz, sagD, segs, cb) => { // calls cb(mx,my,mz,len,pitch,i,t) per segment along a catenary-ish curve
+        for (let i = 0; i < segs; i++) {
+          const t0 = i / segs, t1 = (i + 1) / segs;
+          const p0 = [lerp(ax, bx, t0), lerp(ay, by, t0) - Math.sin(t0 * Math.PI) * sagD, lerp(az, bz, t0)], p1 = [lerp(ax, bx, t1), lerp(ay, by, t1) - Math.sin(t1 * Math.PI) * sagD, lerp(az, bz, t1)];
+          cb((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2, Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]), Math.atan2(p1[1] - p0[1], Math.hypot(p1[0] - p0[0], p1[2] - p0[2])), i, (t0 + t1) / 2);
+        }
+      };
+      // spans of open sky across a street: wall-to-wall runs along x or z
+      const spans = [];
+      if (outdoor) for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        if (!openOut(x, y)) continue;
+        for (const [dx, dy] of [[1, 0], [0, 1]]) {
+          if (openOut(x - dx, y - dy)) continue; // start of a run
+          if (!L.T(x - dx, y - dy).solid) continue;
+          let n = 1; while (n < 12 && openOut(x + dx * n, y + dy * n)) n++;
+          const E = L.T(x + dx * n, y + dy * n); if (!E.solid || n < 2 || n > 11) continue;
+          const B0 = L.T(x - dx, y - dy);
+          spans.push({ x, y, dx, dy, n, top: Math.min(B0.h || 3, E.h || 3), f: L.T(x, y).f || 0 });
+        }
+      }
+      if (outdoor && !clean) {
+        // ---- laundry lines and cable bundles strung high across the canyon ----
+        for (const sp of spans) {
+          if (R1() > 0.4) continue;
+          const lines = 1 + Math.floor(R1() * 3);
+          for (let k = 0; k < lines; k++) {
+            const hy = RR(3.2, Math.max(3.4, Math.min(sp.top - 0.3, 8))), o = RR(0.15, 0.85), sagD = RR(0.15, 0.5) * sp.n / 4;
+            const ax = sp.dx ? sp.x : sp.x + o, az = sp.dy ? sp.y : sp.y + o, bx = sp.dx ? sp.x + sp.n : sp.x + o, bz = sp.dy ? sp.y + sp.n : sp.y + o;
+            const laundry = R1() < 0.55, cloth = [0xc04040, 0xd0c8b0, 0x4070b0, 0xd0a030, 0x80a060, 0xb060a0, 0xe0e0e0, 0x406060];
+            const segs = Math.max(6, sp.n * 4);
+            sag(ax, hy, az, bx, hy, bz, sagD, segs, (mx, my, mz, len, pitch, i) => {
+              box(sp.dx ? len : 0.022, 0.022, sp.dy ? len : 0.022, mx, my, mz, 0x111216, MAT.METAL, false, 0, sp.dy ? -pitch : 0, sp.dx ? pitch : 0);
+              if (laundry && i % 2 === 0 && R1() < 0.8) {
+                const cw = RR(0.16, 0.34), ch = RR(0.22, 0.5), col = pk(cloth);
+                box(sp.dx ? cw : 0.02, ch, sp.dy ? cw : 0.02, mx, my - ch / 2 - 0.02, mz, col, MAT.BRICK, false, 0, 0, RR(-0.08, 0.08));
+              } else if (!laundry && i % 5 === 2 && R1() < 0.5) box(0.07, 0.1, 0.07, mx, my - 0.08, mz, pk(NEONS), MAT.NEON, true);
+            });
+          }
+        }
+        // ---- layered neon: horizontal tubes, frames and lit window bands up the facades ----
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+          if (!openOut(x, y)) continue;
+          for (const [dx, dy] of D4) {
+            const B = L.T(x + dx, y + dy); if (!isBld(B) || B.h < 4 || occ.has(x + ',' + y + ',' + dx + ',' + dy)) continue;
+            const rr = R1(); if (rr > 0.3) continue;
+            const fx = x + 0.5 + dx * 0.47, fz = y + 0.5 + dy * 0.47, ax = dy !== 0 ? 1 : 0, az = dx !== 0 ? 1 : 0, col = pk(NEONS);
+            const hy = RR(2.6, Math.min(B.h - 0.4, 7.5));
+            if (rr < 0.14) box(ax ? 0.9 : 0.04, 0.05, az ? 0.9 : 0.04, fx, hy, fz, col, MAT.NEON, true);
+            else if (rr < 0.22) { // neon frame
+              const fw = RR(0.5, 0.9), fh = RR(0.4, 0.9);
+              for (const s2 of [-1, 1]) { box(ax ? fw : 0.04, 0.04, az ? fw : 0.04, fx, hy + s2 * fh / 2, fz, col, MAT.NEON, true); box(0.04, fh, 0.04, fx + ax * s2 * fw / 2, hy, fz + az * s2 * fw / 2, col, MAT.NEON, true); }
+              box(ax ? fw * 0.8 : 0.02, fh * 0.7, az ? fw * 0.8 : 0.02, fx - dx * 0.01, hy, fz - dy * 0.01, mulCol(col, 0.25), MAT.WINDOW, true);
+            } else { // dual stacked tubes
+              const c2 = pk(NEONS);
+              box(ax ? 0.95 : 0.035, 0.035, az ? 0.95 : 0.035, fx, hy, fz, col, MAT.NEON, true);
+              box(ax ? 0.95 : 0.035, 0.035, az ? 0.95 : 0.035, fx, hy - 0.12, fz, c2, MAT.NEON, true);
+            }
+          }
+        }
+      }
+      if (lid === 'market' || lid === 'rustline') {
+        // ---- awning-covered stalls and hanging paper lanterns in the plaza ----
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+          if (!openOut(x, y) || R1() > (lid === 'market' ? 0.05 : 0.02)) continue;
+          const t = L.T(x, y); if (t.liquid || t.hurt || t.exit) continue;
+          const hy = (t.f || 0) + RR(2.4, 3.2);
+          for (let k = 0; k < 3; k++) { const lx = x + RR(0.2, 0.8), lz = y + RR(0.2, 0.8), col = pk([0xff5040, 0xffb340, 0xff4fb0, 0xffd080]); box(0.02, 0.5, 0.02, lx, hy + 0.3, lz, 0x202020); ball(0.11, lx, hy, lz, col, MAT.NEON, true, 1, 1.25, 1); }
+        }
+      }
+      if (lid === 'drain') {
+        // ---- Bloom growth: flesh blobs on walls, glowing lichen veins, hanging pods ----
+        const bloomy = t => t && (t.floor === 'bloom' || t.wall === 'bloom' || t.ceil === 'bloom');
+        const BCOL = [0x5a2a60, 0x6a3a50, 0x3a5a2a, 0x4a2a4a], GLOW = [0xa8ff3c, 0x60ffc0, 0xc070ff];
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+          const t = L.T(x, y); if (t.solid || t.doorRef || t.exit) continue;
+          const f = t.f || 0, c = (t.c === null || t.c === undefined) ? f + 3 : t.c;
+          const near = bloomy(t) || D4.some(([dx, dy]) => bloomy(L.T(x + dx, y + dy)));
+          const dens = near ? 1 : 0.22;
+          for (const [dx, dy] of D4) {
+            const B = L.T(x + dx, y + dy); if (!B.solid || B === L.OOB || B.doorRef || occ.has(x + ',' + y + ',' + dx + ',' + dy)) continue;
+            if (R1() > 0.55 * dens) continue;
+            const fx = x + 0.5 + dx * 0.5, fz = y + 0.5 + dy * 0.5, ax = dy !== 0 ? 1 : 0, az = dx !== 0 ? 1 : 0;
+            // lichen vein: a wandering emissive line up the wall
+            const gcol = pk(GLOW);
+            let u = RR(-0.4, 0.4), v = f + RR(0.05, 0.4), a = RR(1.2, 1.9);
+            const nSeg = 4 + Math.floor(R1() * 7);
+            pulse(() => {
+              for (let k = 0; k < nSeg && v < c - 0.08; k++) {
+                const l = RR(0.1, 0.22), nu = clamp(u + Math.cos(a) * l, -0.48, 0.48), nv = v + Math.sin(a) * l;
+                const mx = fx + ax * (u + nu) / 2 - dx * 0.012, mz = fz + az * (u + nu) / 2 - dy * 0.012, my = (v + nv) / 2;
+                add(BOX, gcol, MAT.BLOOM, true, mx, my, mz, 0, ax ? 0 : -Math.PI / 2, Math.atan2(nv - v, (nu - u)) , Math.hypot(nu - u, nv - v) + 0.02, 0.018, 0.01);
+                if (R1() < 0.25) ball(0.025, mx, my, mz, gcol, MAT.BLOOM, true);
+                u = nu; v = nv; a += RR(-0.7, 0.7); a = clamp(a, 0.4, 2.7);
+              }
+            }, gcol);
+            if (near && R1() < 0.6) for (let k = 0; k < 2 + R1() * 4; k++) { // fleshy growth hugging the wall base
+              const uu = RR(-0.4, 0.4), r = RR(0.08, 0.2);
+              ball(r, fx + ax * uu - dx * 0.04, f + RR(0, 0.5), fz + az * uu - dy * 0.04, pk(BCOL), MAT.BLOOM, false, ax ? 1.2 : 0.5, 0.9, az ? 1.2 : 0.5);
+            }
+            if (near && R1() < 0.3) { const pcol = pk(GLOW); pulse(() => ball(0.035, fx - dx * 0.08 + ax * RR(-0.3, 0.3), f + RR(0.3, 1.1), fz - dy * 0.08 + az * RR(-0.3, 0.3), pcol, MAT.BLOOM, true), pcol); }
+          }
+          // hanging pods / dripping strands from bloom ceilings
+          if (near && t.c !== null && t.c !== undefined && R1() < 0.18) {
+            const px = x + RR(0.25, 0.75), pz = y + RR(0.25, 0.75), len = RR(0.25, Math.min(1.2, c - f - 0.8));
+            box(0.02, len, 0.02, px, c - len / 2, pz, 0x4a2a4a, MAT.BLOOM);
+            ball(0.12, px, c - len - 0.02, pz, pk(BCOL), MAT.CREATURE, false, 1, 0.9, 1);
+            const pc = pk(GLOW); pulse(() => ball(0.085, px, c - len - 0.16, pz, pc, MAT.BLOOM, true, 1, 1.7, 1), pc);
+          }
+          // floor carpet of glowing spores on bloom floors
+          if (bloomy(t) && R1() < 0.5) { const gc = pk(GLOW); pulse(() => { for (let k = 0; k < 4; k++) ball(RR(0.015, 0.035), x + R1(), f + 0.01, y + R1(), gc, MAT.BLOOM, true, 1, 0.4, 1); }, gc); }
+        }
+      }
+      if (lid === 'tower') {
+        // ---- clean corporate light: ceiling panels, floor-edge strips, glass with green frames, holo info panels ----
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+          const t = L.T(x, y); if (t.solid || t.doorRef) continue;
+          const f = t.f || 0, c = (t.c === null || t.c === undefined) ? null : t.c;
+          if (c !== null && (x + y) % 2 === 0 && t.floor !== 'grate' && t.floor !== 'bloom') box(0.6, 0.02, 0.6, x + 0.5, c - 0.012, y + 0.5, 0xe8f4ff, MAT.WINDOW, true);
+          for (const [dx, dy] of D4) {
+            const B = L.T(x + dx, y + dy); if (!B.solid || B === L.OOB || B.low || B.doorRef) continue;
+            const fx = x + 0.5 + dx * 0.485, fz = y + 0.5 + dy * 0.485, ax = dy !== 0 ? 1 : 0, az = dx !== 0 ? 1 : 0;
+            box(ax ? 1 : 0.02, 0.025, az ? 1 : 0.02, fx, f + 0.04, fz, t.floor === 'bloom' ? 0xa8ff3c : 0x40e0ff, MAT.NEON, true);
+            if (occ.has(x + ',' + y + ',' + dx + ',' + dy) || R1() > 0.12 || c !== null && c - f < 1.1) continue;
+            // holo info panel: faint teal pane with bright rule lines
+            const hy = f + RR(0.75, 1.0), pw = RR(0.5, 0.8), ph = RR(0.3, 0.45), oc = pk([0x40e0ff, 0x50ffa0, 0xe8fff8]);
+            box(ax ? pw : 0.01, ph, az ? pw : 0.01, fx - dx * 0.03, hy, fz - dy * 0.03, mulCol(oc, 0.22), MAT.WINDOW, true);
+            for (let k = 0; k < 4; k++) box(ax ? pw * RR(0.3, 0.85) : 0.012, 0.02, az ? pw * RR(0.3, 0.85) : 0.012, fx - dx * 0.035 - ax * pw * 0.05, hy + ph * 0.3 - k * ph * 0.18, fz - dy * 0.035 - az * pw * 0.05, oc, MAT.NEON, true);
+            box(ax ? pw : 0.012, 0.03, az ? pw : 0.012, fx - dx * 0.035, hy + ph / 2, fz - dy * 0.035, 0x50ffa0, MAT.NEON, true);
+          }
+        }
+      }
+      if (clean) {
+        // =========================== THE TERRACE ===========================
+        const grass = t => t && !t.solid && t.floor === 'carpet';
+        const WARM = [0xffe0a0, 0xffd080, 0xfff0c0];
+        // fountains: each connected patch of liquid tiles
+        const seen = new Set();
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const t0 = L.T(x, y); if (!(t0.liquid && !t0.solid) || seen.has(x + ',' + y)) continue;
+          const q = [[x, y]], cells = []; seen.add(x + ',' + y);
+          while (q.length) { const [a, b] = q.pop(); cells.push([a, b]); for (const [dx, dy] of D4) { const k = (a + dx) + ',' + (b + dy), tt = L.T(a + dx, b + dy); if (!seen.has(k) && tt.liquid && !tt.solid) { seen.add(k); q.push([a + dx, b + dy]); } } }
+          let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [a, b] of cells) { x0 = Math.min(x0, a); x1 = Math.max(x1, a + 1); y0 = Math.min(y0, b); y1 = Math.max(y1, b + 1); }
+          const fx = (x0 + x1) / 2, fz = (y0 + y1) / 2, f = t0.f || 0;
+          const stone = 0xd8ccb0;
+          for (const [a, b] of cells) for (const [dx, dy] of D4) { const tt = L.T(a + dx, b + dy); if (tt.liquid) continue; box(dx ? 0.14 : 1.0, 0.32, dy ? 0.14 : 1.0, a + 0.5 + dx * 0.5, f + 0.16, b + 0.5 + dy * 0.5, stone, MAT.WALL); }
+          cyl(0.16, 1.0, fx, f + 0.5, fz, stone, MAT.WALL);
+          cyl(0.55, 0.08, fx, f + 1.0, fz, stone, MAT.WALL); cyl(0.5, 0.03, fx, f + 1.05, fz, 0x80c0e0, MAT.LIQUID, true);
+          cyl(0.08, 0.5, fx, f + 1.3, fz, stone, MAT.WALL); cyl(0.26, 0.06, fx, f + 1.55, fz, stone, MAT.WALL);
+          ball(0.08, fx, f + 1.66, fz, 0xffe0a0, MAT.NEON, true);
+          Decor.fountains.push([fx, fz, f + 1.6, f + 1.05, f + 0.02, Math.min(x1 - x0, y1 - y0) / 2]);
+        }
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+          const t = L.T(x, y), f = t.f || 0;
+          // glass railings with brass caps over the drop
+          if (t.solid && t.low && t.wall === 'metal' && t.h > 0.6) {
+            const horiz = L.T(x - 1, y).solid && L.T(x - 1, y).low || L.T(x + 1, y).solid && L.T(x + 1, y).low;
+            box(horiz ? 1.02 : 0.08, 0.04, horiz ? 0.08 : 1.02, x + 0.5, t.h + 0.02, y + 0.5, 0xd8b060, MAT.METAL, false);
+            box(horiz ? 1.0 : 0.02, 0.02, horiz ? 0.02 : 1.0, x + 0.5, t.h + 0.045, y + 0.5, 0xffe0a0, MAT.NEON, true);
+            continue;
+          }
+          // linen on the supper table: cloth, candles, plates, glasses, and chairs either side
+          if (t.solid && t.low && t.wall === 'crate') {
+            const hz = L.T(x - 1, y).wall === 'crate' || L.T(x + 1, y).wall === 'crate';
+            box(hz ? 1.02 : 1.12, 0.04, hz ? 1.12 : 1.02, x + 0.5, t.h + 0.02, y + 0.5, 0xf4f0e8, MAT.WALL);
+            box(hz ? 1.02 : 0.02, 0.4, hz ? 0.02 : 1.02, x + 0.5 + (hz ? 0 : 0.56), t.h - 0.18, y + 0.5 + (hz ? 0.56 : 0), 0xe8e4dc, MAT.WALL);
+            box(hz ? 1.02 : 0.02, 0.4, hz ? 0.02 : 1.02, x + 0.5 - (hz ? 0 : 0.56), t.h - 0.18, y + 0.5 - (hz ? 0.56 : 0), 0xe8e4dc, MAT.WALL);
+            for (const s2 of [-0.3, 0.3]) {
+              const px = x + 0.5 + (hz ? 0 : s2), pz = y + 0.5 + (hz ? s2 : 0);
+              cyl(0.09, 0.012, px, t.h + 0.05, pz, 0xffffff, MAT.METAL); cyl(0.025, 0.08, px + 0.12, t.h + 0.09, pz + 0.05, 0xc0e8f0, MAT.WINDOW);
+              const cx = x + 0.5 + (hz ? 0 : s2 * 2.3), cz = y + 0.5 + (hz ? s2 * 2.3 : 0);
+              if (!L.T(cx, cz).solid) { box(0.26, 0.03, 0.26, cx, f + 0.3, cz, 0xe8e0d0, MAT.WALL); box(hz ? 0.26 : 0.03, 0.3, hz ? 0.03 : 0.26, cx + (hz ? 0 : Math.sign(s2) * 0.12), f + 0.45, cz + (hz ? Math.sign(s2) * 0.12 : 0), 0xe8e0d0, MAT.WALL); for (const [ox, oz] of [[0.1, 0.1], [-0.1, 0.1], [0.1, -0.1], [-0.1, -0.1]]) box(0.02, 0.3, 0.02, cx + ox, f + 0.15, cz + oz, 0xc8a050); }
+            }
+            cyl(0.02, 0.14, x + 0.5, t.h + 0.11, y + 0.5, 0xfff8e8, MAT.WALL); ball(0.025, x + 0.5, t.h + 0.21, y + 0.5, 0xffc060, MAT.NEON, true, 1, 1.6, 1);
+            ball(0.07, x + 0.5 + (hz ? 0.35 : 0), t.h + 0.08, y + 0.5 + (hz ? 0 : 0.35), pk([0xd03050, 0xf0a0b0, 0xfff0f0]), MAT.BLOOM, false);
+            continue;
+          }
+          // benches get slats and a back
+          if (t.solid && t.low && t.wall === 'concrete' && t.h > 0.3 && t.h < 0.6) {
+            for (let k = 0; k < 3; k++) box(0.9, 0.03, 0.08, x + 0.5, t.h + 0.02, y + 0.3 + k * 0.2, 0x8a6038, MAT.WALL);
+            continue;
+          }
+          if (t.solid || t.doorRef || t.exit) continue;
+          const c = t.c;
+          if (c !== null && c !== undefined) continue;
+          // hedges where the lawn meets a path; roses on top
+          if (grass(t)) {
+            for (const [dx, dy] of D4) {
+              const n = L.T(x + dx, y + dy); if (grass(n) || n.solid || n.liquid) continue;
+              const hx = x + 0.5 + dx * 0.38, hz = y + 0.5 + dy * 0.38;
+              box(dx ? 0.2 : 1.0, 0.3, dy ? 0.2 : 1.0, hx, f + 0.15, hz, 0x3c8a3c, MAT.BLOOM);
+              for (let k = 0; k < 6; k++) if (R1() < 0.75) ball(RR(0.035, 0.055), hx + (dy ? RR(-0.45, 0.45) : RR(-0.08, 0.08)), f + RR(0.28, 0.34), hz + (dx ? RR(-0.45, 0.45) : RR(-0.08, 0.08)), pk([0xff3050, 0xff7090, 0xfff4ec, 0xe02040, 0xffb0c0]), MAT.BLOOM, false);
+            }
+            for (let k = 0; k < 6; k++) box(0.04, RR(0.04, 0.09), 0.04, x + R1(), f + 0.03, y + R1(), pk([0x5aa040, 0x6ab04a, 0x4a9a3a]), MAT.BLOOM, false, R1());
+            if (R1() < 0.06) { // parasol
+              const ux = x + 0.5, uz = y + 0.5, ucol = pk([0xf0e8d8, 0x2a6a60, 0xc8a050]);
+              cyl(0.018, 1.05, ux, f + 0.52, uz, 0xd8c8a0, MAT.METAL);
+              add(CONE, ucol, MAT.BRICK, false, ux, f + 1.1, uz, 0, R1(), 0, 1.3, 0.3, 1.3);
+              cyl(0.26, 0.025, ux, f + 0.4, uz, 0xf0ece4, MAT.WALL);
+            }
+          }
+        }
+        // festoon lights strung over the garden
+        for (const sp of spans) {
+          if (R1() > 0.35) continue;
+          const hy = RR(1.7, 2.2), o = RR(0.2, 0.8), segs = Math.max(6, sp.n * 3);
+          const ax = sp.dx ? sp.x : sp.x + o, az = sp.dy ? sp.y : sp.y + o, bx = sp.dx ? sp.x + sp.n : sp.x + o, bz = sp.dy ? sp.y + sp.n : sp.y + o;
+          sag(ax, hy, az, bx, hy, bz, 0.35, segs, (mx, my, mz, len, pitch, i) => {
+            box(sp.dx ? len : 0.015, 0.015, sp.dy ? len : 0.015, mx, my, mz, 0x302820, MAT.METAL, false, 0, sp.dy ? -pitch : 0, sp.dx ? pitch : 0);
+            if (i % 2 === 0) ball(0.045, mx, my - 0.06, mz, pk(WARM), MAT.NEON, true);
+          });
+        }
+      }
+    } catch (e) { console.warn('decor extras', e); }
     Decor._litMin = 0;
+    try { Decor.storyBuild(L, scene, { box: (w, h, d, x, y, z, col) => box(w, h, d, x, y, z, col, MAT.METAL) }); } catch (e) { console.warn('story build', e); }
     // ---- merge into one mesh per (colour, material) ----
+    Decor.pulse = [];
     for (const key in groups) {
       const gr = groups[key];
       let n = 0; for (const g of gr.geos) n += g.attributes.position.count;
@@ -397,8 +630,328 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard; float d=length(came
       geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
       const mat = Weather.mat(gr.col, gr.m, gr.emis);
       mat.side = THREE.DoubleSide;
+      if (Decor.pulseKeys && Decor.pulseKeys.has(key)) Decor.pulse.push(mat);
       const mesh = new THREE.Mesh(geo, mat);
       scene.add(mesh);
     }
   }
 };
+
+// ===================================================================
+// Environmental storytelling: the design doc's district lines, verbatim,
+// painted / chalked / posted / engraved onto real wall faces along the
+// paths, sized so the letters survive the glyph renderer at a few metres.
+// One canvas atlas + one merged mesh per level.
+//  line prefixes:  '*' small line   '!' big line
+//  styles: chalk spray painted crossed poster ward helix stencil board plaque lichen scorched screen sign tiny card neonv
+// ===================================================================
+Object.assign(Decor, {
+  STORY: {
+    rustline: [
+      { t: ["LANTERN'S LIT"], st: 'chalk', n: 4, h: 0.26, near: 'door' },
+      { t: ["DON'T TURN ALONE"], st: 'painted', n: 2, h: 0.42 },
+      { t: ['THE RINSE', 'RUNS DOWNHILL'], st: 'spray', col: '#40e0ff', n: 2, h: 0.36, near: { liquid: 1 } },
+      { t: ['!REPORT TURNING.', 'A REPORTED NEIGHBOUR', 'IS A SAFE NEIGHBOUR.'], st: 'ward', n: 3, h: 0.24 },
+      { t: ['!STILLWATER.', 'ONE MORE WEEK WITH', 'THE PEOPLE YOU LOVE.', '!28 CR.'], st: 'helix', n: 3, h: 0.22 },
+      { t: ['CURFEW AT THE', 'SECOND SIREN.'], st: 'stencil', col: '#e8e0c0', n: 1, h: 0.26 },
+      { t: ['NOODLE'], st: 'neonv', col: '#ffb340', n: 1 }, { t: ['CLINIC'], st: 'neonv', col: '#40ffb0', n: 1 }, { t: ['FILTERS'], st: 'neonv', col: '#40e0ff', n: 1 }, { t: ['STILLIES'], st: 'neonv', col: '#ff4fb0', n: 1 }, { t: ['PAWN'], st: 'neonv', col: '#ff5040', n: 1 }
+    ],
+    market: [
+      { t: ['WHO PAYS THE ROT?'], st: 'crossed', n: 3, h: 0.36 },
+      { t: ['!SAINT ROT', 'SAVES.', '!CHEAP.'], st: 'crown', n: 3, h: 0.26 },
+      { t: ['TONIGHT:', 'THE CROWN vs', "WHOEVER'S STUPID.", '*Odds on request.'], st: 'board', n: 1, h: 0.2, near: { mark: 'pitboard' }, tall: 1 },
+      { t: ['!BE A COURIER.', 'SEE THE SUN.', '*Must pass implant suitability.'], st: 'helix', n: 3, h: 0.22 },
+      { t: ['Tips 5 cr. Truth 50.', "Don't ask for both."], st: 'board', n: 1, h: 0.17, near: { wall: 'signBar' } },
+      { t: ["LANTERN'S LIT"], st: 'chalk', n: 1, h: 0.24, near: { wall: 'signBar' } },
+      { t: ['OPEN 24'], st: 'neonv', col: '#ff4fb0', n: 1 }, { t: ['GUNS'], st: 'neonv', col: '#ff5040', n: 1 }, { t: ['CREDS'], st: 'neonv', col: '#ffc040', n: 1 }, { t: ['SYNTH'], st: 'neonv', col: '#c070ff', n: 1 }, { t: ['ODDS'], st: 'neonv', col: '#a8ff3c', n: 1 }, { t: ['PIT'], st: 'neonv', col: '#ff4fb0', n: 1 }
+    ],
+    drain: [
+      { t: ['SOFT ONES WELCOME.', 'SPEAK SLOWLY.'], st: 'lichen', n: 3, h: 0.3, near: { floor: 'bloom' } },
+      { t: ['SHE WAKES, WE RISE'], st: 'spray', col: '#c070ff', n: 3, h: 0.3 },
+      { t: ['*WARD BURN ORDER', 'Section 9.', 'Torch on sight.', 'Do not engage', 'in conversation.'], st: 'scorched', n: 2, h: 0.2 },
+      { t: ['!LAZARUS PUMP 3', 'Commissioned Year \u22121.', 'Nobody dies here.'], st: 'plaque', n: 1, h: 0.15, near: { mark: 'pump_plaque' } },
+      { t: ['Hush now, the rain is only rain.'], st: 'tiny', n: 1, h: 0.09, near: { mark: 'pipe_scratch' } }
+    ],
+    tower: [
+      { t: ['!HELIX BIODYNE.', '!WE MAKE TOMORROW LAST.'], st: 'screen', n: 4, h: 0.21, near: { mark: 'lobby_screen' } },
+      { t: ['QUARTERLY TARGETS', 'ARE A KINDNESS TO', 'YOUR FUTURE SELF.'], st: 'helix', n: 4, h: 0.17 },
+      { t: ['OPERATOR: DIRECTOR ONLY.', 'DO NOT FIRE NEAR ART.'], st: 'stencil', col: '#ffc040', n: 1, h: 0.12 }
+    ],
+    terrace: [
+      { t: ['RESIDENTS ARE KINDLY', 'ASKED NOT TO LOOK', 'OVER THE WALL.'], st: 'sign', n: 3, h: 0.25, low: 1, lowWall: 'metal', near: { mark: 'railing_sign' } },
+      { t: ['!THE WALL', 'KEEPS US WELL.'], st: 'civic', n: 2, h: 0.24 },
+      { t: ['EVERGREEN, MONTHLY.', 'RENEW BEFORE YOU NOTICE.'], st: 'screen', col: '#60ffa0', n: 2, h: 0.19, near: { mark: 'pharmacy' } },
+      { t: ["LANTERN'S LIT"], st: 'tiny', n: 1, h: 0.07, low: 1, bench: 1 }
+    ]
+  },
+
+  // ---- draw every entry into one atlas; returns [{u0,v0,u1,v1,aspect}] ----
+  storyAtlas(entries) {
+    const S = 56, PAD = 18, W = 2048;
+    const font = (px, w = 'bold', fam = '"DejaVu Sans Mono","IBM Plex Mono",monospace') => `${w} ${px}px ${fam}`;
+    const sans = '"DejaVu Sans","Liberation Sans",Arial,sans-serif', serif = '"DejaVu Serif","Liberation Serif",Georgia,serif';
+    const meas = document.createElement('canvas').getContext('2d');
+    const LS = px => Math.round(px * 0.1) + 'px';
+    const lineInfo = (e, l) => { const sm = l[0] === '*', bg = l[0] === '!'; const txt = (sm || bg) ? l.slice(1) : l; const px = Math.round(S * (sm ? 0.6 : bg ? 1.3 : 1)); return { txt, px }; };
+    const famOf = e => (e.st === 'card') ? serif : (e.st === 'chalk' || e.st === 'lichen' || e.st === 'tiny' || e.st === 'board') ? sans : undefined;
+    // measure
+    const boxes = entries.map(e => {
+      if (e.st === 'neonv') { const n = e.t[0].length; return { w: S * 1.5, h: n * S * 1.08 + PAD * 2 }; }
+      let w = 0, h = 0;
+      for (const l of e.t) { const { txt, px } = lineInfo(e, l); meas.font = font(px, 'bold', famOf(e)); meas.letterSpacing = LS(px); w = Math.max(w, meas.measureText(txt).width); h += px * 1.18; }
+      const pad = (e.st === 'chalk' || e.st === 'spray' || e.st === 'painted' || e.st === 'crossed' || e.st === 'lichen' || e.st === 'tiny') ? PAD : PAD * 2.2;
+      return { w: Math.ceil(w + pad * 2), h: Math.ceil(h + pad * 2 + (e.st === 'crossed' ? S * 0.9 : 0)) };
+    });
+    // shelf pack
+    let x = 0, y = 0, rowH = 0; const pos = [];
+    for (const b of boxes) { if (x + b.w > W) { x = 0; y += rowH + 4; rowH = 0; } pos.push([x, y]); x += b.w + 4; rowH = Math.max(rowH, b.h); }
+    const H = Math.min(4096, 1 << Math.ceil(Math.log2(Math.max(64, y + rowH + 4))));
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d'); const rnd = mulberry(777);
+    const R1 = () => rnd(), RR = (a, b) => a + (b - a) * rnd();
+    const out = [];
+    entries.forEach((e, i) => {
+      const b = boxes[i], [ox, oy] = pos[i], w = b.w, h = b.h;
+      g.save(); g.beginPath(); g.rect(ox, oy, w, h); g.clip(); g.translate(ox, oy);
+      const PANEL = a => `rgba(${a},0.62)`; // alpha 0.62 = backing panel, alpha 1 = ink
+      const lines = e.t.map(l => lineInfo(e, l));
+      const tot = lines.reduce((s, l) => s + l.px * 1.18, 0);
+      const drawLines = (fill, opt = {}) => {
+        let cy = h / 2 - tot / 2 + (opt.dy || 0);
+        for (const { txt, px } of lines) {
+          g.font = font(px, opt.weight || 'bold', famOf(e)); g.textAlign = 'center'; g.textBaseline = 'middle'; g.letterSpacing = LS(px);
+          if (opt.stroke) { g.lineWidth = opt.stroke + px * 0.07; g.strokeStyle = opt.strokeCol || '#000'; g.strokeText(txt, w / 2, cy + px * 0.59); }
+          g.lineWidth = px * 0.04; g.strokeStyle = fill; g.strokeText(txt, w / 2, cy + px * 0.59);
+          g.fillStyle = fill; g.fillText(txt, w / 2, cy + px * 0.59); cy += px * 1.18;
+        }
+      };
+      const st = e.st;
+      if (st === 'chalk' || st === 'tiny') {
+        drawLines(st === 'tiny' ? '#d8d4c8' : '#f0ece0');
+        g.globalCompositeOperation = 'destination-out';
+        for (let k = 0; k < w * h / 90; k++) { g.fillStyle = `rgba(0,0,0,${RR(0.3, 0.9)})`; g.fillRect(R1() * w, R1() * h, RR(1, 3), RR(1, 2)); }
+        g.globalCompositeOperation = 'source-over';
+      } else if (st === 'spray' || st === 'lichen') {
+        const col = e.col || (st === 'lichen' ? '#a8ff3c' : '#ff4fb0');
+        drawLines(col, { stroke: st === 'spray' ? 5 : 3, strokeCol: st === 'spray' ? '#000' : '#203008' });
+        g.fillStyle = col;
+        if (st === 'spray') for (let d = 0; d < w / 60; d++) g.fillRect(RR(PAD, w - PAD), h / 2 + tot / 2 - 14, 3, RR(8, 20)); // drips
+        else for (let d = 0; d < w / 16; d++) { g.beginPath(); const yy = R1() < 0.5 ? RR(2, PAD) : h - RR(2, PAD); g.arc(R1() * w, yy, RR(1.5, 4), 0, 7); g.fill(); } // spore dots round the edge
+      } else if (st === 'painted') {
+        drawLines('#e02020', { stroke: 4, strokeCol: '#400' });
+        for (let d = 0; d < w / 26; d++) { g.fillStyle = '#e02020'; g.fillRect(RR(PAD, w - PAD), h / 2 + 10, 4, RR(10, 30)); }
+        // Ward grey over the right half, in rough roller passes that miss bits
+        g.fillStyle = '#6c7078';
+        for (let k = 0; k < 9; k++) { const yy = RR(0, h), x0 = w * RR(0.42, 0.55); g.fillRect(x0, yy - 14, w - x0 - RR(0, 30), RR(18, 30)); }
+        for (let k = 0; k < 4; k++) g.fillRect(w * RR(0.5, 0.6), 0, w * 0.5, h * 0.3 + k * h * 0.17);
+      } else if (st === 'crossed') {
+        // small original, scribbled out, then rewritten bigger beneath
+        const small = Math.round(S * 0.62); g.font = font(small); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffe070';
+        g.fillText(lines[0].txt, w / 2, PAD + small * 0.6); g.strokeStyle = '#ffd040'; g.lineWidth = 5;
+        for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(w * 0.28, PAD + small * 0.6 + RR(-10, 10)); g.lineTo(w * 0.72, PAD + small * 0.6 + RR(-10, 10)); g.stroke(); }
+        drawLines('#ff4fb0', { stroke: 7, dy: S * 0.45 });
+      } else if (st === 'neonv') {
+        const col = e.col || '#ff4fb0', n = e.t[0].length;
+        g.fillStyle = PANEL('16,14,22'); g.fillRect(0, 0, w, h);
+        g.strokeStyle = col; g.lineWidth = 5; g.strokeRect(6, 6, w - 12, h - 12);
+        g.font = font(S); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.shadowColor = col; g.shadowBlur = 10;
+        for (let k = 0; k < n; k++) g.fillText(e.t[0][k], w / 2, PAD + S * 1.08 * (k + 0.5));
+      } else {
+        // panelled styles
+        const P = {
+          poster: ['40,40,40', '#e8e0d0', '#e8e0d0'], ward: ['70,74,82', '#ff3a30', '#f0f0f0'], helix: ['14,26,40', '#40e0ff', '#e8f4ff'],
+          stencil: ['30,30,30', e.col || '#e8e0c0', e.col || '#e8e0c0'], board: ['18,30,22', '#f0ece0', '#f0ece0'], plaque: ['70,52,24', '#ffd890', '#f0d090'],
+          scorched: ['44,34,28', '#ff9a40', '#f4ead8'], screen: ['6,30,30', e.col || '#80ffd0', '#e8fff8'], sign: ['20,48,32', '#ffe0a0', '#ffe0a0'],
+          civic: ['36,30,22', '#ffd080', '#fff0d0'], crown: ['16,10,16', '#ff4fb0', '#ffb0e0'], card: ['240,234,220', '#403020', '#403020']
+        }[st] || ['40,40,40', '#fff', '#fff'];
+        g.fillStyle = PANEL(P[0]); g.fillRect(0, 0, w, h);
+        if (st === 'scorched') { // burnt edges
+          g.globalCompositeOperation = 'destination-out';
+          for (let k = 0; k < 40; k++) { g.beginPath(); const ex = R1() < 0.5 ? (R1() < 0.5 ? 0 : w) : R1() * w, ey = ex === 0 || ex === w ? R1() * h : (R1() < 0.5 ? 0 : h); g.arc(ex, ey, RR(8, 30), 0, 7); g.fill(); }
+          g.globalCompositeOperation = 'source-over';
+          g.fillStyle = 'rgba(10,6,4,0.62)'; for (let k = 0; k < 30; k++) { g.beginPath(); g.arc(R1() * w, R1() < 0.5 ? RR(0, 18) : h - RR(0, 18), RR(6, 20), 0, 7); g.fill(); }
+        }
+        if (st === 'ward' || st === 'helix' || st === 'screen' || st === 'sign' || st === 'civic' || st === 'plaque') { g.strokeStyle = P[1]; g.lineWidth = 5; g.strokeRect(8, 8, w - 16, h - 16); }
+        if (st === 'helix' || st === 'screen') { // knotted-helix mark in the corner
+          g.strokeStyle = P[1]; g.lineWidth = 4; g.beginPath(); for (let k = 0; k <= 40; k++) { const a = k / 40 * Math.PI * 4; g.lineTo(22 + Math.sin(a) * 10, 18 + k * 1.1); } g.stroke();
+          g.beginPath(); for (let k = 0; k <= 40; k++) { const a = k / 40 * Math.PI * 4 + Math.PI; g.lineTo(22 + Math.sin(a) * 10, 18 + k * 1.1); } g.stroke();
+        }
+        if (st === 'crown') { g.fillStyle = P[1]; g.beginPath(); g.moveTo(w / 2 - 40, 46); g.lineTo(w / 2 - 40, 14); g.lineTo(w / 2 - 20, 30); g.lineTo(w / 2, 6); g.lineTo(w / 2 + 20, 30); g.lineTo(w / 2 + 40, 14); g.lineTo(w / 2 + 40, 46); g.closePath(); g.fill(); }
+        let cy = h / 2 - tot / 2 + (st === 'crown' ? 18 : 0);
+        lines.forEach(({ txt, px }, j) => {
+          g.font = font(px, 'bold', famOf(e)); g.textAlign = 'center'; g.textBaseline = 'middle'; g.letterSpacing = LS(px);
+          g.fillStyle = g.strokeStyle = j === 0 || px > S ? P[1] : P[2]; g.lineWidth = px * 0.035; g.strokeText(txt, w / 2, cy + px * 0.59); g.fillText(txt, w / 2, cy + px * 0.59); cy += px * 1.18;
+        });
+        if (st === 'ward') { g.fillStyle = P[1]; g.fillRect(14, h - 22, w - 28, 8); }
+      }
+      g.restore();
+      out.push({ u0: ox / W, u1: (ox + w) / W, v0: 1 - (oy + h) / H, v1: 1 - oy / H, aspect: w / h, pxH: h });
+    });
+    const t = new THREE.CanvasTexture(cv); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+    return { tex: t, rects: out };
+  },
+
+  // ---- choose wall faces for each line (data only, before the facade clutter so pipes stay off the text) ----
+  storyPlan(L, rnd) {
+    const id = L.def.id, list = this.STORY[id];
+    this.storyOcc = new Set(); this.storyItems = []; this.storyA = null;
+    if (!list) return;
+    if (this._storyTex) { this._storyTex.dispose(); this._storyTex = null; }
+    const A = this.storyA = this.storyAtlas(list); this._storyTex = A.tex;
+    const aspectOf = e => A.rects[list.indexOf(e)].aspect;
+    const W = L.w, H = L.h, D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const R1 = () => rnd(), RR = (a, b) => a + (b - a) * rnd();
+    const openT = t => t && t !== L.OOB && !t.solid && !t.doorRef && !t.exit;
+    const rows = L.def.grid || [];
+    // faces: open tile (x,y) whose neighbour (x+dx,y+dy) is a wall we may write on
+    const faceOK = (x, y, dx, dy, low) => {
+      const t = L.T(x, y), B = L.T(x + dx, y + dy);
+      if (!openT(t) || !B.solid || B === L.OOB || B.doorRef) return false;
+      if (B.wall && /^sign|screen/.test(B.wall)) return false;
+      if (low) return !!B.low;
+      const top = (t.c !== null && t.c !== undefined) ? t.c : B.h;
+      return !B.low && top - (t.f || 0) > 1.1;
+    };
+    const runs = { tall: [], low: [] };
+    for (const low of [0, 1]) for (const [dx, dy] of D4) {
+      const rx = -dy, rz = dx; // right-hand direction when facing the wall
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (!faceOK(x, y, dx, dy, low) || faceOK(x - rx, y - rz, dx, dy, low)) continue;
+        let n = 1; while (n < 40 && faceOK(x + rx * n, y + rz * n, dx, dy, low)) n++;
+        let f = -9, top = 99;
+        for (let k = 0; k < n; k++) { const t = L.T(x + rx * k, y + rz * k), B = L.T(x + rx * k + dx, y + rz * k + dy); f = Math.max(f, t.f || 0); top = Math.min(top, (t.c !== null && t.c !== undefined) ? t.c : B.h); }
+        (low ? runs.low : runs.tall).push({ x, y, dx, dy, rx, rz, n, f, top, used: [], lowH: low ? L.T(x + dx, y + dy).h : 0 });
+      }
+    }
+    // proximity helpers
+    const markPos = key => { const m = (L.marks || []).find(k => k.m && (k.m.id === key || k.m.npc === key)); return m ? [m.x + 0.5, m.y + 0.5] : null; };
+    const tilesWhere = pred => { const a = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (pred(L.T(x, y), x, y)) a.push([x + 0.5, y + 0.5]); return a; };
+    const nearest = (pts, x, y) => { let b = 1e9; for (const p of pts) { const d = Math.hypot(p[0] - x, p[1] - y); if (d < b) b = d; } return b; };
+    const placedAll = [];
+    for (const e of list) {
+      if (e.st === 'neonv') continue;
+      let targets = null;
+      if (e.near === 'door') targets = tilesWhere(t => !!t.doorRef);
+      else if (e.near && e.near.mark) { const p = markPos(e.near.mark); targets = p ? [p] : null; }
+      else if (e.near && e.near.liquid) targets = tilesWhere(t => !t.solid && t.liquid);
+      else if (e.near && e.near.wall) targets = tilesWhere(t => t.solid && t.wall === e.near.wall);
+      else if (e.near && e.near.floor) targets = tilesWhere(t => !t.solid && t.floor === e.near.floor);
+      if (targets && !targets.length) targets = null;
+      const pool = e.low ? runs.low : runs.tall;
+      const mine = [];
+      for (let c = 0; c < e.n; c++) {
+        // candidates scored: fits, near target, far from same text and from everything already placed
+        let best = null, bs = -1e9;
+        for (let tries = 0; tries < 160; tries++) {
+          const r = pool[(R1() * pool.length) | 0]; if (!r) break;
+          if (e.bench && !(L.T(r.x + r.dx, r.y + r.dy).h < 0.6)) continue;
+          if (e.lowWall && L.T(r.x + r.dx, r.y + r.dy).wall !== e.lowWall) continue;
+          const hh = e.t.reduce((s, l) => s + (l[0] === '*' ? 0.6 : l[0] === '!' ? 1.3 : 1) * e.h * 1.18, 0) * A.rects[list.indexOf(e)].pxH / Math.max(1, e.t.reduce((s, l) => s + (l[0] === '*' ? 0.6 : l[0] === '!' ? 1.3 : 1) * 56 * 1.18, 0));
+          const ww = hh * aspectOf(e);
+          if (ww > r.n - 0.08) continue;
+          const room = e.low ? 9 : r.top - r.f; if (room < hh + 0.15) continue;
+          const s0 = RR(0.04, r.n - ww - 0.04);
+          if (r.used.some(u => s0 < u[1] + 0.25 && s0 + ww > u[0] - 0.25)) continue;
+          const mx = r.x + 0.5 - r.rx * 0.5 + r.rx * (s0 + ww / 2), my = r.y + 0.5 - r.rz * 0.5 + r.rz * (s0 + ww / 2);
+          let sc = R1() * 2;
+          if (targets) sc -= nearest(targets, mx, my) * 1.2;
+          for (const p of mine) sc -= Math.max(0, 10 - Math.hypot(p[0] - mx, p[1] - my)) * 1.5;
+          for (const p of placedAll) sc -= Math.max(0, 3.5 - Math.hypot(p[0] - mx, p[1] - my)) * 2;
+          if (sc > bs) { bs = sc; best = { r, s0, ww, hh, mx, my }; }
+        }
+        if (!best) continue;
+        const { r, s0, ww, hh } = best;
+        r.used.push([s0, s0 + ww]); mine.push([best.mx, best.my]); placedAll.push([best.mx, best.my]);
+        for (let k = Math.floor(s0); k < Math.ceil(s0 + ww); k++) this.storyOcc.add((r.x + r.rx * k) + ',' + (r.y + r.rz * k) + ',' + r.dx + ',' + r.dy);
+        // vertical placement: eye level-ish for posters, a little higher for graffiti, low for tiny ones
+        let cy;
+        if (e.low) cy = e.bench ? r.f + Math.max(0.06, r.lowH * 0.3) : r.lowH + 0.08 + hh / 2;
+        else { const want = e.st === 'tiny' ? 0.55 : e.st === 'chalk' ? RR(0.75, 1.0) : (e.st === 'spray' || e.st === 'painted' || e.st === 'crossed') ? RR(0.85, 1.35) : e.tall ? 1.05 : RR(0.8, 1.05); cy = r.f + clamp(want, hh / 2 + 0.08, r.top - r.f - hh / 2 - 0.06); }
+        this.storyItems.push({ e, x: best.mx, z: best.my, y: cy, w: ww, h: hh, dx: r.dx, dy: r.dy, low: !!e.low, tilt: (e.st === 'chalk' || e.st === 'spray' || e.st === 'crossed') ? RR(-0.06, 0.06) : RR(-0.015, 0.015) });
+      }
+    }
+    // vertical neon blade signs (outdoor facades, above head height)
+    if (L.def.sky) {
+      const blades = list.filter(e => e.st === 'neonv');
+      const cand = runs.tall.filter(r => { const t = L.T(r.x, r.y); return (t.c === null || t.c === undefined) && r.top - r.f > 4.2; });
+      for (const e of blades) for (let c = 0; c < e.n; c++) {
+        for (let tries = 0; tries < 40; tries++) {
+          const r = cand[(R1() * cand.length) | 0]; if (!r) break;
+          const s0 = RR(0.2, r.n - 0.2), mx = r.x + 0.5 - r.rx * 0.5 + r.rx * s0, my = r.y + 0.5 - r.rz * 0.5 + r.rz * s0;
+          if (placedAll.some(p => Math.hypot(p[0] - mx, p[1] - my) < 2.5)) continue;
+          const hh = Math.min(e.t[0].length * 0.42 + 0.3, r.top - r.f - 2.6);
+          if (hh < 1.4) continue;
+          placedAll.push([mx, my]);
+          this.storyItems.push({ e, x: mx, z: my, y: r.f + 2.3 + hh / 2, w: hh * 0.25, h: hh, dx: r.dx, dy: r.dy, blade: 1, tilt: 0 });
+          break;
+        }
+      }
+    }
+  },
+
+  storyBuild(L, scene, solid) {
+    const items = this.storyItems, A = this.storyA; if (!items || !items.length || !A) return;
+    const list = this.STORY[L.def.id];
+    const P = [], UV = [], SM = [];
+    // [ink material, panel material, ink brightness, panel brightness]
+    const MATS = { chalk: [4, 4, 0.95, 0.6], tiny: [4, 4, 0.9, 0.6], spray: [3, 3, 1.05, 0.7], lichen: [3, 3, 1.15, 0.6], painted: [3, 8, 0.95, 0.75], crossed: [3, 3, 1.05, 0.6], neonv: [3, 4, 1.2, 0.5],
+      poster: [4, 13, 0.9, 0.5], ward: [4, 13, 0.95, 0.5], helix: [4, 4, 0.95, 0.5], stencil: [4, 13, 0.9, 0.5], board: [4, 13, 0.95, 0.5], plaque: [4, 8, 0.95, 0.5], scorched: [4, 13, 0.95, 0.5],
+      screen: [3, 4, 1.05, 0.5], sign: [4, 13, 1.0, 0.5], civic: [4, 13, 1.0, 0.5], crown: [3, 13, 1.0, 0.5], card: [13, 13, 0.6, 1.0] };
+    const quad = (cx, cy, cz, fx, fz, w, h, tilt, rc, sm) => {
+      const rx = -fz, rz = fx; // viewer's right
+      const c = Math.cos(tilt), s = Math.sin(tilt);
+      const pt = (u, v) => { const ox = (u - 0.5) * w, oy = (v - 0.5) * h; const a = ox * c - oy * s, b = ox * s + oy * c; return [cx + rx * a, cy + b, cz + rz * a]; };
+      const vs = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]];
+      for (const [u, v] of vs) { P.push(...pt(u, v)); UV.push(rc.u0 + (rc.u1 - rc.u0) * u, rc.v0 + (rc.v1 - rc.v0) * v); SM.push(sm[0], sm[1], sm[2], sm[3]); }
+    };
+    let seed = 1;
+    for (const it of items) {
+      const rc = A.rects[list.indexOf(it.e)], st = it.e.st, m = MATS[st] || [4, 13, 1, 0.5];
+      if (it.blade) {
+        const w = it.h * rc.aspect, nx = -it.dx, nz = -it.dy, out = 0.12 + w / 2;
+        const bx = it.x + it.dx * 0.5 + nx * out, bz = it.z + it.dy * 0.5 + nz * out;
+        const sm = [m[0], m[1], m[2], 0.2 + seed++ * 0.37];
+        quad(bx + it.dy * 0.035, it.y, bz - it.dx * 0.035, it.dy, -it.dx, w, it.h, 0, rc, sm);
+        quad(bx - it.dy * 0.035, it.y, bz + it.dx * 0.035, -it.dy, it.dx, w, it.h, 0, rc, sm);
+        solid && solid.box(it.dy !== 0 ? 0.06 : w + 0.08, it.h + 0.08, it.dy !== 0 ? w + 0.08 : 0.06, bx, it.y, bz, 0x15161c);
+        solid && solid.box(it.dx !== 0 ? 0.14 + w : 0.04, 0.04, it.dy !== 0 ? 0.14 + w : 0.04, it.x + it.dx * 0.5 + nx * out, it.y + it.h / 2 + 0.06, it.z + it.dy * 0.5 + nz * out, 0x30343a);
+        if (typeof Weather !== 'undefined' && Weather.neonSpots && Weather.neonSpots.length < 400) { const c = hexToArr(parseInt((it.e.col || '#ff4fb0').slice(1), 16)); Weather.neonSpots.push([bx, bz, it.y, c[0], c[1], c[2]]); }
+        continue;
+      }
+      const w = it.h * rc.aspect, h = it.h;
+      const off = it.low ? 0.0 : 0.018;
+      const px = it.x + it.dx * (0.5 - off), pz = it.z + it.dy * (0.5 - off);
+      if (it.low) {
+        // free-standing sign on the railing (posts + a dark back so the reverse is blank), or under a bench
+        const fx = it.dx, fz = it.dy, sx = px - fx * 0.03, sz = pz - fz * 0.03;
+        quad(sx - fx * 0.02, it.y, sz - fz * 0.02, fx, fz, w, h, 0, rc, [m[0], m[1], m[2], -m[3]]);
+        if (!it.e.bench && solid) {
+          solid.box(fx !== 0 ? 0.03 : w + 0.06, h + 0.06, fz !== 0 ? 0.03 : w + 0.06, sx, it.y, sz, 0x1a2418);
+          for (const k of [-0.42, 0.42]) solid.box(0.04, it.y - h / 2, 0.04, sx + (-fz) * w * k, (it.y - h / 2) / 2, sz + fx * w * k, 0x8a7040);
+        }
+      } else quad(px, it.y, pz, it.dx, it.dy, w, h, it.tilt, rc, [m[0], m[1], m[2], -m[3]]);
+      it.wActual = w;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+    geo.setAttribute('sm', new THREE.Float32BufferAttribute(SM, 4));
+    const mat = this.storyMat = new THREE.ShaderMaterial({
+      uniforms: { map: { value: A.tex }, uT: { value: 0 }, fogColor: R.fog.color, fogNear: R.fog.near, fogFar: R.fog.far },
+      vertexShader: `attribute vec4 sm; varying vec2 vUv; varying vec4 vS; varying vec3 vW; void main(){ vUv=uv; vS=sm; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+      fragmentShader: `precision highp float; uniform sampler2D map; uniform float uT, fogNear, fogFar; uniform vec3 fogColor; varying vec2 vUv; varying vec4 vS; varying vec3 vW;
+float hs(float x){ return fract(sin(x*91.7)*43758.5); }
+void main(){
+  vec4 t=texture2D(map,vUv); if(t.a<0.3) discard;
+  bool ink=t.a>0.82; float m=ink?vS.x:vS.y; float b=ink?vS.z:(vS.w<0.?-vS.w:0.5);
+  if(vS.w>0.){ float k=floor(uT*9.+vS.w*13.); float dead=step(0.93,hs(k+vS.w)); b*=mix(1.,0.15,dead)*(0.92+0.08*sin(uT*41.+vS.w*7.)); }
+  vec3 c=t.rgb*b;
+  float d=length(cameraPosition-vW);
+  c=mix(c,fogColor,smoothstep(fogNear,fogFar*1.15,d)*0.55);
+  gl_FragColor=vec4(c,(m+.5)/32.);
+}`,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+    });
+    const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = 1; scene.add(mesh);
+  }
+});

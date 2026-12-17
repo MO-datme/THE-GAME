@@ -1,0 +1,16 @@
+NEON ROT - audio credits
+
+Sound effects in assets/sfx/ are derived from the following packs by Kenney (www.kenney.nl),
+released under Creative Commons Zero (CC0 1.0 Universal). Attribution is not required but appreciated.
+
+  - Casino Audio       (kenney_casino-audio)
+  - Impact Sounds      (kenney_impact-sounds)
+  - Interface Sounds   (kenney_interface-sounds)
+  - RPG Audio          (kenney_rpg-audio)
+  - Sci-fi Sounds      (kenney_sci-fi-sounds)
+  - UI Audio           (kenney_ui-audio)
+
+Processing: mono, silence-trimmed, shortened, peak-normalised, re-encoded as Ogg/Opus
+(tools/sfx_pack.js holds the exact source -> name mapping). tools/build.js embeds them in dist/index.html.
+
+All music, voices, the lullaby and stingers are synthesised procedurally in src/20_audio.js (original).

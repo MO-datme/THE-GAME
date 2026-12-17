@@ -1,0 +1,44 @@
+# NEON ROT soundtrack: style notes (M.O.O.N.-style darksynth remake)
+
+The four reference tracks were used only for analysis. They are not shipped, sampled, embedded or decoded by the
+game, and no melody or chord sequence was transcribed. Everything below comes from measurement (ffmpeg spectrograms,
+python/numpy onset autocorrelation, band-energy folding, chroma), plus general knowledge of the genre.
+Key estimates are rough: these mixes are heavily saturated, so pitch-class profiles come out flat and noisy.
+
+## Per-track analysis
+
+| | Paris | Crystals | Hydrogen | Release |
+|---|---|---|---|---|
+| Length | 4:18 | 4:50 | 4:50 | 6:02 |
+| Tempo (onset ACF) | ~100 BPM | ~105 BPM | ~126 BPM (strong 84 BPM / 2:3 sub-peak, so it feels half-time in places) | ~108 BPM (72 sub-peak) |
+| Key estimate (weak) | G minor-ish; bass sits on D/F#/G | E minor-ish; bass loops E-F-A (half-step phrygian rub) | C minor/major ambiguous; bass F#-G-A-C | C/G modal; bass D-C-A |
+| Loudness | crest 15 dB, constant wall, hard-clipped peaks | crest 12 dB, darkest (spectral centroid ~660 Hz) | crest 11 dB, loudest/densest | crest 17 dB, most dynamic |
+| Drums | dense 8th/16th low-end hits (kick plus bass on the grid), snares on 2 and 4 with flams, hat 16ths | steady four-on-the-floor once it drops (~64 s), hats on the 2 and 4 offbeats, sparse top | kick on the beats with a syncopated "and-of-4" push, busy 16th hats, offbeat snares | four-on-the-floor, hats layered in gradually over the first 2.5 min |
+| Bass | gritty 16th pulse locked to the kick | warm low loop, slow notes, lots of sub | big detuned bass with deep pumping | rolling 8ths, sub-heavy intro before the kick enters |
+| Pumping (mid-band dip per beat) | ~7 dB | ~4 dB (subtle) | ~19 dB (huge sidechain duck, the signature) | ~10 dB |
+| Filter movement | broadband from 0:17; breakdown at ~1:40 is lowpassed/gated, then the full mix slams back | long dark intro, top end opens and closes in 8-bar blocks | 45 s lowpass-opening intro; a V-shaped filter sweep down/up at ~3:05 into the last drop | slow 30 s intro, then layers added; breakdown ~3:00-3:30, then a re-drop |
+| Structure | intro / groove / breakdown / big drop / outro | long build / groove / mid-section dropouts / outro | filtered intro / drop / verse / sweep breakdown / drop / outro | ambient intro / build by layering / breakdown / long final groove |
+
+## Shared traits to emulate
+- Tempos of 100-126 BPM, driving four-on-the-floor or half-time grooves; aggressive boss tracks push to 150.
+- Heavy sidechain-style pumping on pads, bass and arps (a gain dip on every kick, deepest in the "Hydrogen"-style tracks).
+- Saturated, crushed drums and tape-like warmth: everything sits in a dense, slightly clipped wall (waveshaper on the music bus).
+- Gated-reverb 80s snares, clap layers, open hats on the offbeats.
+- Detuned saw/square leads with portamento and vibrato, brassy saw stabs, square arps with tempo-synced delay.
+- Long lowpass filter builds: filtered intros, 8/16-bar sections that open up, breakdowns that drop the kick, then risers into a re-drop.
+- Minor, phrygian and harmonic-minor moods with a half-step "horror" rub (b2) in the bass.
+- Related styles drawn on: darksynth (Perturbator / Carpenter Brut-style brass stabs and overdriven kicks), outrun
+  (gated snares, octave pulse bass), French electro/house (pumping filter-house grooves, hypnotic arps), 80s horror
+  synth (Carpenter-style ostinatos, choir pads, sub drones).
+
+## Which game song gets which treatment
+| id | Treatment |
+|---|---|
+| `title` | ~100 BPM (Paris-style): iconic portamento hook in F minor, 16th pulse bass, gated snare, deep pump, filtered intro into the full groove |
+| `rustline` | 96 BPM half-time noir: D minor, rain-soaked pumping pads, slow reese bass; combat flips the kick to four-on-the-floor and adds the 8th bass and the lead |
+| `market` | 108 BPM (Release-style) French-electro groove: hypnotic 16th square arp plus glassy "crystal" bells, syncopated bass, claps, open hats |
+| `drain` | 84 BPM (Hydrogen's half-time feel): C# phrygian sub pulses, choir pad, metal clanks, slow breathing filter, b2 bass rub |
+| `tower` | 126 BPM (Hydrogen-style drive): F harmonic minor, cold 16th octave bass, huge pump, brass stabs, screaming saw lead |
+| `boss` | 150 BPM frantic: D phrygian/harmonic, double kicks, acid bass, gated snare rolls, stabs on every bar |
+| `terrace` | still a 3/4 waltz (84 BPM), darker: harpsichord and strings over a pumping sub drone, a detuned music box, a tritone undertow |
+| `ending` | 78 BPM bittersweet: vi-IV-I-V in Eb, wide pads, half-time gated snare, slow glide lead |
