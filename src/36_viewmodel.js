@@ -309,6 +309,9 @@ void main(){
     m.position.copy(v); this.scene.add(m);
     this.shells.push({ m, vx: rand(0.5, 0.9), vy: rand(0.6, 1.0), vz: rand(-0.1, 0.25), life: 0.7, sp: rand(10, 20) });
     if (this.shells.length > 14) { const s = this.shells.shift(); this.scene.remove(s.m); }
+    // brass hitting the floor a beat later (throttled so SMG bursts don't machine-gun the tinkle)
+    const now = performance.now();
+    if (now - (this.shellSndT || 0) > 110) { this.shellSndT = now; setTimeout(() => Audio2.play('shell', null, 0.3 + Math.random() * 0.15), 260 + Math.random() * 160); }
   },
   onFire() { this.jit = rand(-1, 1); const P = this.P; if (P && P.eject && P.style !== 'pump') this.shell(P.shellCol); },
 
@@ -333,7 +336,7 @@ void main(){
     const lb = hexToArr(tl.lth || 0x909090);
     const amb = [0, 1, 2].map(i => clamp(lb[i] * 1.1 + Lp[i] * 0.45 + 0.42, 0.62, 1.4));
     this.uAmb.value.set(amb[0], amb[1], amb[2]);
-    this.uFlash.value = Weap.flash > 0 && !P.melee && !P.noFlash ? 0.6 : (P.noFlash && Weap.flash > 0 ? 0.25 : 0);
+    this.uFlash.value = Weap.flash > 0 && !P.melee && !P.noFlash ? 0.95 : (P.noFlash && Weap.flash > 0 ? 0.35 : 0);
     this.uPulse.value = 0.85 + 0.15 * Math.sin(this.t * 5) + (Weap.flash > 0 ? 0.5 : 0) + (Weap.reload > 0 ? Math.sin(this.t * 40) * 0.2 : 0);
 
     let [x, y, z] = P.hold, rx = P.rx ?? 0.04, ry = P.ry, rz = P.rz ?? -0.16;
@@ -345,6 +348,16 @@ void main(){
     this.sx = lerp(this.sx, clamp(-Input.mouseDX * 0.0007, -0.04, 0.04), kS);
     this.sy = lerp(this.sy, clamp(Input.mouseDY * 0.0007, -0.03, 0.03), kS);
     x += this.sx; y += this.sy; ry += this.sx * 1.6; rx -= this.sy * 1.2;
+    // movement poses: sprint (weapon swung low and across), slide (canted), dash shove, landing dip
+    const fz = Game.level.floorAt(p.x, p.y), onGround = p.z <= fz + 0.03;
+    const sprintW = p.sprinting && onGround && !(p.slideT > 0) && (Weap.fireT ?? 9) > 0.35 && !(Weap.reload > 0) && Weap.swing <= 0 ? 1 : 0;
+    const kP = Math.min(1, dt * 10);
+    this.sprK = lerp(this.sprK || 0, sprintW, kP); this.slK = lerp(this.slK || 0, p.slideT > 0 ? 1 : 0, Math.min(1, dt * 14)); this.dsK = lerp(this.dsK || 0, p.dashT > 0 ? 1 : 0, Math.min(1, dt * 20));
+    const sk = sm(clamp(this.sprK, 0, 1)), sl = sm(clamp(this.slK, 0, 1));
+    if (sk > 0.001) { x -= 0.035 * sk; y -= 0.05 * sk + Math.abs(Math.sin(b)) * 0.012 * sk * bob; rx -= 0.28 * sk; ry += 0.5 * sk; rz += 0.22 * sk + Math.sin(b) * 0.04 * sk * bob; }
+    if (sl > 0.001) { rz += 0.42 * sl; x -= 0.02 * sl; y += 0.012 * sl; rx += 0.05 * sl; }
+    z += 0.05 * this.dsK; rx -= 0.06 * this.dsK;
+    y -= (p.landK || 0) * 0.035;
     // swap (lower out / raise in)
     const swT = Weap.swapT || 0.35;
     if (Weap.swap > 0) { const s = sm(clamp(Weap.swap / swT, 0, 1)); y -= s * 0.28; rx -= s * 0.7; rz += s * 0.3; }
@@ -376,8 +389,8 @@ void main(){
     } else {
       this.slash.visible = false;
       // ---------------- firing ----------------
-      const rc = Weap.recoil, k = P.kick;
-      z += 0.03 * rc * k; rx += 0.085 * rc * k; y += 0.006 * rc * k; rz += 0.02 * rc * k * this.jit; x += 0.004 * rc * k * this.jit;
+      const rc = Math.pow(Weap.recoil, 0.7), k = P.kick * 1.35; // heavier kick, snappier recovery
+      z += 0.034 * rc * k; rx += 0.1 * rc * k; y += 0.008 * rc * k; rz += 0.028 * rc * k * this.jit; x += 0.006 * rc * k * this.jit;
       if (T.slide) T.slide.position.z = T.slide.userData.rest.z + 0.032 * clamp(rc * 1.7, 0, 1);
       if (T.hammer) T.hammer.rotation.x = rc > 0.3 ? 0 : -0.5 * (1 - rc);
       if (T.cyl) { this.cylA = lerp(this.cylA, (Weap.shots || 0) * TAU / 6, Math.min(1, dt * 18)); T.cyl.rotation.z = this.cylA; }
@@ -385,7 +398,7 @@ void main(){
       if (T.coil) T.coil.forEach((c, i) => { const s = 1 + (Weap.flash > 0 ? 0.25 : 0) + 0.06 * Math.sin(this.t * 8 + i); c.scale.setScalar(s); });
       if (T.flash) {
         T.flash.visible = Weap.flash > 0 && !P.noFlash;
-        if (T.flash.visible) { T.flash.rotation.z = Math.random() * TAU; T.flash.scale.setScalar(rand(0.8, 1.3)); }
+        if (T.flash.visible) { T.flash.rotation.z = Math.random() * TAU; T.flash.scale.setScalar(rand(1.05, 1.7) * (0.75 + Weap.flash / 0.07 * 0.4)); }
       }
       // pump-action cycle after each shot
       if (P.style === 'pump' && T.pump) {

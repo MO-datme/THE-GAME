@@ -16,7 +16,11 @@ This concatenates `src/*.js` in filename order with `three.min.js` into `dist/in
 
 ## Controls
 
-WASD to move, mouse to aim, click to fire, R to reload, E to talk or use, and Space to jump. Hold Space while strafing to bunny hop.
+WASD to move, mouse to aim, click to fire, R to reload, E to talk or use, and Space to jump. Hold Space while strafing to bunny hop. Shift sprints, double-tap Shift or F dashes, C or Ctrl while running slides. K opens the character sheet, J the journal, M the map.
+
+## Credits
+
+Sound effects: Kenney (kenney.nl), CC0. See `assets/CREDITS.txt`. Music is procedural and original; see `MUSIC_NOTES.md`.
 
 ## Layout
 

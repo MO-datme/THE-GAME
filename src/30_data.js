@@ -208,3 +208,54 @@ const ENEMY_TYPES = {
     atk: { type: 'boss_warden', dmg: 10, dtype: 'energy', range: 20, cd: 1.6, wind: 0.5, proj: { speed: 12, size: 0.2, col: 0xff6020, splash: 1.8, light: 0x803010 } }, res: { phys: 0.25, energy: 0.2, toxic: 0.8 }, pain: 0.03, alert: 30, robot: true,
     voice: VOICES.kade, spr: { kind: 'warden' }, drops: [] }
 };
+
+// ------------------------------------------------------------------
+// Story data (w1): items, voices, reputation tiers and factions
+// ------------------------------------------------------------------
+Object.assign(ITEMS, {
+  shard1: { name: 'Memory Shard 1: The Canal', type: 'key', desc: 'A splinter of your route log. Cold water, a swinging lantern.' },
+  shard2: { name: 'Memory Shard 2: The Office', type: 'key', desc: 'Route log fragment. A corner office. A quiet job.' },
+  shard3: { name: 'Memory Shard 3: The Lab', type: 'key', desc: 'Route log fragment. Coffee that tasted wrong.' },
+  shard4: { name: 'Memory Shard 4: The Gate', type: 'key', desc: 'Route log fragment. A bridge post. A face that knew yours.' },
+  shard5: { name: 'Memory Shard 5: The Bridge', type: 'key', desc: 'Route log fragment. A rain cape. "I\'m sorry."' },
+  shard6: { name: 'Memory Shard 6: The Log', type: 'key', desc: 'Kade\'s own record. You never called anyone.' },
+  casebook: { name: 'Okoro\'s Case Book', type: 'key', desc: '"Lem, day 40. Held his hand through the fever again. Still him. Do not write down why."' },
+  culture: { name: 'Communion Vial', type: 'key', desc: 'Brother Lumen\'s Bloom culture, sealed in wax. It is warm and it hums.' },
+  evergreen: { name: 'Evergreen Ampoule', type: 'key', desc: 'Batch 3301. "Purge-safe." Under the label, something green moves.' },
+  exec_code: { name: 'Kade\'s Executive Code', type: 'key', desc: 'Fenn\'s parting gift. Opens what the Black Card opens, and leaves no swipe log.' },
+  badge: { name: 'Bent Ward Badge', type: 'key', desc: 'Ward issue. Someone patient has scratched the number off.' }
+});
+Object.assign(VOICES, {
+  elder: { base: 70, wave: 'sine', speed: 8, gruff: 0.3, formant: 0.8, range: 7, syl: 0.14, seed: 'el', vol: 0.6, rev: 0.6, droop: 0.6, breath: 0.6, vib: 0.03, vibRate: 2.5 },
+  fenn: { base: 118, wave: 'triangle', speed: 13, gruff: 0.05, formant: 1.0, range: 3, syl: 0.085, seed: 'fe', vol: 0.5 },
+  aubade: { base: 235, wave: 'sine', speed: 12, gruff: 0, formant: 1.2, range: 8, syl: 0.085, seed: 'au', vol: 0.5, vib: 0.02, vibRate: 5 },
+  lumen: { base: 140, wave: 'sawtooth', speed: 16, gruff: 0.2, formant: 1.05, range: 10, syl: 0.075, seed: 'lu', vol: 0.5, vib: 0.04, vibRate: 6 },
+  juno: { base: 260, wave: 'sine', speed: 10, gruff: 0.1, formant: 1.3, range: 9, syl: 0.1, seed: 'ju', vol: 0.65, rev: 0.7, breath: 0.4, vib: 0.03, vibRate: 4 },
+  lem: { base: 175, wave: 'sawtooth', speed: 18, gruff: 0.15, formant: 1.1, range: 8, syl: 0.065, seed: 'le', vol: 0.45, vib: 0.05, vibRate: 9 },
+  resident: { base: 210, wave: 'sine', speed: 11, gruff: 0, formant: 1.25, range: 5, syl: 0.09, seed: 're', vol: 0.4 }
+});
+
+// Reputation: four tracks in -100..100, five tiers
+const REP_TIERS = [
+  { id: 'hunted', name: 'Hunted', min: -100, col: 0xff3030 },
+  { id: 'wary', name: 'Wary', min: -50, col: 0xffa040 },
+  { id: 'neutral', name: 'Neutral', min: -10, col: 0xb0b8c0 },
+  { id: 'trusted', name: 'Trusted', min: 11, col: 0x60ff90 },
+  { id: 'sworn', name: 'Sworn', min: 51, col: 0x40e0ff }
+];
+const FACTIONS = {
+  lantern: { name: 'The Lantern', col: 0xffb040, short: 'LANTERN' },
+  ward: { name: 'The Ward', col: 0xffd040, short: 'WARD' },
+  bloom: { name: 'The Bloomborn', col: 0xa8ff3c, short: 'BLOOMBORN' },
+  rotters: { name: 'The Rotters', col: 0xff4fb0, short: 'ROTTERS' }
+};
+function repVal(f) { const r = (typeof Game !== 'undefined' && Game.rep) || {}; return clamp(r[f] || 0, -100, 100); }
+function repTierObj(f) { const v = repVal(f); let t = REP_TIERS[0]; for (const x of REP_TIERS) if (v >= x.min) t = x; return t; }
+function repTier(f) { return repTierObj(f).id; }
+function repAtLeast(f, tier) { return REP_TIERS.findIndex(t => t.id === repTier(f)) >= REP_TIERS.findIndex(t => t.id === tier); }
+// price multiplier a vendor of `faction` applies on top of the Nerve multiplier. Hunted vendors refuse (Infinity).
+function repPriceMul(faction) {
+  if (!faction) return 1;
+  return { hunted: Infinity, wary: 1.25, neutral: 1, trusted: 0.85, sworn: 0.75 }[repTier(faction)];
+}
+const SHOP_FACTION = { guns: 'rotters', armor: 'rotters', bar: 'lantern' };
