@@ -73,11 +73,16 @@ const R = {
     this.renderer.setSize(W, H, true);
     const det = (typeof Game !== 'undefined' && Game.settings && Game.settings.detail) ?? 1;
     // glyph columns across the screen per detail level: NORMAL, HIGH, ULTRA, EXTREME, MAX
-    const div = [200, 255, 320, 420, 540][det] || 255; this._det = det;
-    let cellW = clamp(W / div, det >= 3 ? 2.6 : 3.8, 9);
-    let cols = Math.round(W / cellW);
-    let rows = Math.round(H / (cellW * 1.72));
-    cols = clamp(cols, 120, det >= 3 ? 720 : 420); rows = clamp(rows, 40, det >= 3 ? 280 : 160);
+    const pix = !!(typeof Game !== 'undefined' && Game.settings && Game.settings.pixel); this._pix = pix;
+    let cols, rows;
+    if (pix) { // PIXEL mode: square cells, one cell = one chunky pixel. Detail picks the horizontal resolution.
+      cols = [256, 320, 400, 480, 640][det] || 400; rows = Math.round(cols * H / W);
+    } else {
+      const div = [200, 255, 320, 420, 540][det] || 255;
+      const cellW = clamp(W / div, det >= 3 ? 2.6 : 3.8, 9);
+      cols = clamp(Math.round(W / cellW), 120, det >= 3 ? 720 : 420); rows = clamp(Math.round(H / (cellW * 1.72)), 40, det >= 3 ? 280 : 160);
+    }
+    this._det = det;
     this.cols = cols; this.rows = rows;
     this.camera.aspect = W / H; this.applyFov();
     if (this.target) this.target.dispose();
@@ -190,13 +195,13 @@ const R = {
         uCellA: { value: null }, uCellB: { value: null }, uAtlas: { value: this.atlas },
         uGrid: { value: V2(160, 56) }, uTime: this.time,
         uTint: { value: V3(1, 0, 0) }, uTintAmt: { value: 0 }, uBright: { value: 1 }, uGlitch: { value: 0 }, uEdge: { value: 1 },
-        uDesat: { value: 0 }, uFlash: { value: 0 }, uFlashCol: { value: V3(1, 1, 1) }, uChroma: { value: 0 }, uVig: { value: 0 }, uWarp: { value: 0 }
+        uDesat: { value: 0 }, uFlash: { value: 0 }, uFlashCol: { value: V3(1, 1, 1) }, uChroma: { value: 0 }, uVig: { value: 0 }, uWarp: { value: 0 }, uPix: { value: 0 }
       },
       vertexShader: VS,
       fragmentShader: HF + `
 precision highp float;
 uniform sampler2D uCellA, uCellB, uAtlas;
-uniform vec2 uGrid; uniform float uTime, uTintAmt, uBright, uGlitch, uDesat, uFlash, uChroma, uVig, uWarp; uniform vec3 uTint, uFlashCol;
+uniform vec2 uGrid; uniform float uTime, uTintAmt, uBright, uGlitch, uDesat, uFlash, uChroma, uVig, uWarp, uPix; uniform vec3 uTint, uFlashCol;
 varying vec2 vUv;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float ink(float idx, vec2 loc){
@@ -214,9 +219,15 @@ vec3 cellCol(vec2 g, out float kk){
   float idx=floor(A.a*255.+.5); vec3 fg=A.rgb*2.; vec3 bg=B.rgb*2.;
 #endif
   if(uWarp>0.01){ float hh=h21(cell+floor(uTime*30.)*vec2(1.3,7.1)); if(hh<uWarp*0.16){ idx=33.+floor(h21(cell*1.7+floor(uTime*30.))*93.); fg=max(fg,vec3(0.25))*vec3(1.4,0.6,1.5); } }
+  if(uPix>0.5){ // PIXEL mode: no letters, the cell is one flat pixel coloured by how much ink its glyph would have
+    float cov=(ink(idx,vec2(.3,.25))+ink(idx,vec2(.7,.25))+ink(idx,vec2(.5,.5))+ink(idx,vec2(.3,.75))+ink(idx,vec2(.7,.75)))*0.2;
+    kk=mix(0.5,clamp(cov*1.15,0.,1.),0.25)*B.a; return mix(bg,fg,kk)*0.88;
+  }
   float k=ink(idx,loc)*B.a; kk=k;
   return mix(bg,fg,k);
 }
+float bayer4(vec2 p){ p=mod(floor(p),4.); float b=0.;
+  b+= (p.x<1.?0.:p.x<2.?8.:p.x<3.?2.:10.); b+= (p.y<1.?0.:p.y<2.?12.:p.y<3.?3.:15.) ; return fract(b/16.)-0.5; }
 void main(){
   vec2 uvp = vUv;
   float gw=max(uGlitch,uWarp);
@@ -231,6 +242,10 @@ void main(){
   vec2 q=vUv-.5; float v=dot(q,q);
   col*=1.-v*(0.5+uVig*1.8);
   col=mix(col,uTint,clamp(uTintAmt*(0.35+v*2.6),0.,1.));
+  if(uPix>0.5){ // retro palette: ordered dither into ~24 levels per channel, faint per-pixel grid
+    float d=bayer4(floor(g)); col=floor(col*24.+0.5+d)/24.;
+    vec2 f=fract(g); col*=0.93+0.07*step(0.12,f.y);
+  }
   gl_FragColor=vec4(col,1.);
 }`,
       depthTest: false, depthWrite: false

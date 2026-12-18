@@ -38,7 +38,7 @@ const PACE = {
 const Game = {
   state: 'boot', level: null, scene: null, player: null, enemies: [], npcs: [], pickups: [], props: [], projs: [], parts: [], floaters: [], lights: [],
   flags: {}, rep: {}, quests: {}, stats: { kills: 0, time: 0 }, msgs: [], difficulty: 1, pendingMusic: null, flashSky: 0, glitch: 0, shake: 0,
-  settings: { v: 3, fov: 112, sens: 1, master: 0.85, music: 0.35, sfx: 0.9, solid: false, invert: false, detail: 3, edges: true },
+  settings: { v: 4, pixel: true, fov: 112, sens: 1, master: 0.85, music: 0.35, sfx: 0.9, solid: false, invert: false, detail: 3, edges: true },
   explored: null, flow: null, flowFrom: -1, flowT: 0, endingKind: null, t: 0,
 
   diffMul() { return [{ hp: 0.75, dmg: 0.6 }, { hp: 1, dmg: 1 }, { hp: 1.25, dmg: 1.4 }][this.difficulty]; },
@@ -53,7 +53,7 @@ const Game = {
   init() {
     R.init(); VM.init();
     Input.init(R.renderer.domElement);
-    const s = Store.get('settings'); if (s) { if (!s.v) { s.v = 2; s.music = Math.min(s.music ?? 0.35, 0.35); } if (s.v < 3) { s.v = 3; s.detail = Math.max(s.detail ?? 1, 3); } Object.assign(this.settings, s); }
+    const s = Store.get('settings'); if (s) { if (!s.v) { s.v = 2; s.music = Math.min(s.music ?? 0.35, 0.35); } if (s.v < 3) { s.v = 3; s.detail = Math.max(s.detail ?? 1, 3); } if (s.v < 4) { s.v = 4; s.pixel = true; s.solid = false; } Object.assign(this.settings, s); }
     this.applySettings();
     this.loadLevel('rustline', { preview: true });
     this.setState('title');
@@ -68,8 +68,9 @@ const Game = {
   },
   applySettings() {
     Audio2.vol.master = this.settings.master; Audio2.vol.music = this.settings.music; Audio2.vol.sfx = this.settings.sfx; Audio2.vol.voice = Math.min(1.6, this.settings.sfx * 1.5 + 0.1);
-    Audio2.setVolumes(); R.solid = this.settings.solid ? 1 : 0; R.post.uniforms.uEdge.value = this.settings.edges ? 1 : 0;
-    if (R._det !== this.settings.detail) R.resize(); else R.applyFov();
+    Audio2.setVolumes(); R.solid = this.settings.solid ? 1 : this.settings.pixel ? 0.5 : 0; R.post.uniforms.uEdge.value = this.settings.edges ? 1 : 0;
+    R.post.uniforms.uPix.value = this.settings.pixel ? 1 : 0;
+    if (R._det !== this.settings.detail || R._pix !== !!this.settings.pixel) R.resize(); else R.applyFov();
     Store.set('settings', this.settings);
   },
 
@@ -389,7 +390,7 @@ const Game = {
     if (Input.hit('KeyK') || (Input.hit('KeyC') && !(p.slideT > 0) && Math.hypot(p.vx, p.vy) < P.speed() * PACE.slideMinSpeed)) { this.setState('character'); Audio2.ui('open'); return; }
     if (Input.hit('KeyJ')) { this.setState('journal'); Audio2.ui('open'); return; }
     if (Input.hit('Tab') || Input.hit('KeyM')) { this.setState('map'); Audio2.ui('open'); return; }
-    if (Input.hit('KeyG')) { this.settings.solid = !this.settings.solid; this.applySettings(); this.msg('Render mode: ' + (this.settings.solid ? 'Solid Glyphs' : 'Glyphs'), 0x80e0ff); }
+    if (Input.hit('KeyG')) { const S = this.settings, m = S.pixel ? 2 : S.solid ? 1 : 0, n = (m + 1) % 3; S.solid = n === 1; S.pixel = n === 2; this.applySettings(); this.msg('Render mode: ' + ['Glyphs', 'Solid Glyphs', 'Pixels'][n], 0x80e0ff); }
     this.updatePlayer(dt);
     this.updateWorld(dt);
   },
