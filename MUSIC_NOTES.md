@@ -39,7 +39,7 @@ Key estimates are rough: these mixes are heavily saturated, so pitch-class profi
 | `market` | 108 BPM (Release-style) French-electro groove: hypnotic 16th square arp plus glassy "crystal" bells, syncopated bass, claps, open hats |
 | `drain` | 84 BPM (Hydrogen's half-time feel): C# phrygian sub pulses, choir pad, metal clanks, slow breathing filter, b2 bass rub |
 | `tower` | 126 BPM (Hydrogen-style drive): F harmonic minor, cold 16th octave bass, huge pump, brass stabs, screaming saw lead |
-| `combat` | 140 BPM heavy industrial metal (Doom-style brief): drop-C distorted guitar chugs and open power chords with b2/tritone moves, kick locked to the riff, dry backbeat, ride, crashes, clanks; no synth melody, pads or pump; one continuous section |
+| `combat` | 160 BPM fast heist-action electronic (Payday 2-style brief): C minor i-VI-III-VII, four-on-the-floor, 16th hats, dry backbeat, light off-beat rolling bass, 16th saw arp, muted guitar 8ths, sustained lead; constant intensity, one continuous section |
 | `boss` | 150 BPM frantic: D phrygian/harmonic, double kicks, acid bass, gated snare rolls, stabs on every bar |
 | `terrace` | still a 3/4 waltz (84 BPM), darker: harpsichord and strings over a pumping sub drone, a detuned music box, a tritone undertow |
 | `ending` | 78 BPM bittersweet: vi-IV-I-V in Eb, wide pads, half-time gated snare, slow glide lead |
