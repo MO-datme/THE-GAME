@@ -2478,17 +2478,16 @@ const SONGS = {
     pad: 'saw', arp: [0, 2, 4, 7], arpRate: 4, arpInst: 'saw', stab: 'x..x..x.....x...',
     lead: MPL(['0 - - 4 - - 6 - 7 - 6 - 4 - 2 -', '4 - - - - - - - 2 - 3 - 4 - - -', '7 - - 9 - - 11 - 12 - - - 11 9 7 -', '6 - - - - - - - 4 - - - 6 - - -']), leadOct: 1, glide: 0.05
   },
-  // combat: plays whenever a fight breaks out outside a boss arena. Original track written to the brief "like Hydrogen
-  // (M|O|O|N), high energy": it shares only the 126 BPM drive, the C-minor home with a C pedal moving to F, and the
-  // sound palette (relentless four-on-the-floor, 16th hats, a gritty rolling 16th bass under a deep pump, a dark
-  // sustained saw lead). One continuous full-power section, no breakdowns. Melody, chords and drums are our own.
+  // combat: plays whenever a fight breaks out outside a boss arena. Original heavy industrial metal written to the
+  // brief "like a Doom soundtrack, high energy": drop-C distorted guitar chugs (palm-muted single steps, open
+  // power chords on held notes) with b2 and tritone movement, a kick that locks to the riff, a dry crashing
+  // backbeat, ride and industrial clanks. No synth melody, pads or pumping. Riff and drums are our own.
   combat: {
-    bpm: 126, root: 48, scale: 'harm', vol: 0.95, prog: [0, 0, 0, 0, 3, 3, 4, 4], swing: 0, block: 8, form: 'B', loop: 0,
-    kickType: 'hard', kick: 'x...x...x...x...', snare: '....x.......x...', clap: '....x.......x...', hat: 'xxxxxxxxxxxxxxxx', ohat: '..x...x...x...x.', hatGain: 1.6,
-    bass: MP('0 0 12 0 0 0 12 0 0 0 12 0 0 12 0 12'), bassType: 'roll', bassOct: -2, pump: 0.72,
-    pad: 'saw', arp: false, leadGain: 3,
-    lead: MPL(['7 - - - - - - - - - - - 6 - 7 -', '9 - - - - - - - 7 - - - 6 - 4 -', '7 - - - - - - - - - - - 6 - 7 -', '11 - - - - - 9 - 10 - - - 9 - 7 -',
-      '10 - - - - - - - 9 - - - 8 - 7 -', '8 - - - - - - - 5 - - - 7 - 8 -', '6 - - - - - - - 4 - - - 6 - - -', '8 - - - 7 - - - 6 - - - - - - -']), leadOct: 1, glide: 0.08,
+    bpm: 140, root: 36, scale: 'minor', vol: 1.0, prog: [0], swing: 0, block: 4, form: 'B', loop: 0,
+    kickType: 'hard', kickVol: 0.38, kickGtr: true, kick: 'x...............', snare: '....x.......x...', snareDry: true, clap: '', hat: '', ohat: 'x...x...x...x...', metal: '..........x.....', hatGain: 1.3,
+    crashEvery: 4, bass: null, pad: false, arp: false, pump: 0,
+    gtr: MPL(['0 0 . 0 0 . 0 0 . 0 . 0 1 . 0 .', '0 0 . 0 0 . 0 0 . 6 . 5 . 3 . 1', '0 0 . 0 0 . 0 0 . 0 . 0 1 . 0 .', '0 . 0 0 . 0 0 . 7 - - - 6 - - -',
+      '0 0 . 0 0 . 0 0 . 0 . 0 1 . 0 .', '0 0 . 0 0 . 0 0 . 6 . 5 . 3 . 1', '3 - - - 1 - - - 0 . 0 0 . 0 0 .', '0 0 0 0 0 0 0 0 6 - - - 7 - 6 -']),
     layers: [1, 1, 1]
   },
   // boss: 150 BPM frantic D phrygian-dominant, double kicks, acid bass, gated snare rolls, stabs on every bar
@@ -2647,7 +2646,8 @@ const Music = {
     const kickP = hot && S.kickHot ? S.kickHot : S.kick;
     if (drums && k !== 'I') {
       if (at(kickP, s)) { if (S.kickType === 'hard') this.hardKick(t, D[0]); else this.kick(t, D[0]); if (S.pump) this.pumpAt(t, S.pump, beat); }
-      if (at(hot && S.snareHot ? S.snareHot : S.snare, s)) this.snare(t, D[2], 0.8, true);
+      if (at(hot && S.snareHot ? S.snareHot : S.snare, s)) this.snare(t, D[2], S.snareDry ? 1 : 0.8, !S.snareDry);
+      if (S.crashEvery && s === 0 && bar % S.crashEvery === 0) this.crash(t, L2);
       if (at(S.clap, s)) this.clap(t, D[1]);
       if (at(S.ohat, s)) this.hat(t, true, L2);
       if (S.metal && at(S.metal, s)) this.metal(t, L0);
@@ -2656,7 +2656,7 @@ const Music = {
     if (S.drone && s === 0) this.bass(t, NOTE(this.degToMidi(cr, -2)), sd * N * 0.95, 'sub', P[0], 0.5);
     if (S.drone && bar % 4 === 3 && s === N / 2) this.bass(t, NOTE(this.degToMidi(0, -2) + 6), sd * N / 2, 'sub', P[0], 0.5);
     // bass
-    if (k !== 'I' && (k !== 'D' || S.bassType === 'sub')) {
+    if (S.bass && k !== 'I' && (k !== 'D' || S.bassType === 'sub')) {
       const bp = hot && S.bassHot ? S.bassHot : S.bass, b = bp[s % bp.length];
       if (b && b !== '-') {
         let len = 1; while (len < 8 && bp[(s + len) % bp.length] === '-' && s + len < N) len++;
@@ -2664,6 +2664,15 @@ const Music = {
         const type = hot && S.bassHot ? 'pulse' : S.bassType;
         if (type === 'pluck') this.harp(t, NOTE(m + 12), P[1], 0.09);
         else this.bass(t, NOTE(m), sd * len * (type === 'pulse' || type === 'acid' ? 0.85 : 0.98), type, P[1]);
+      }
+    }
+    // distorted guitar riff: a single step = palm-muted chug, a held note = open power chord; the kick doubles it
+    if (S.gtr) {
+      const mel = S.gtr[bar % S.gtr.length], n = mel && mel[s];
+      if (n && n !== '-') {
+        let len = 1; while (s + len < N && mel[s + len] === '-') len++;
+        this.chug(t, NOTE(S.root + n.n), sd * len * (len > 1 ? 0.98 : 0.8), P[1], len === 1);
+        if (S.kickGtr && !at(kickP, s)) this.hardKick(t, D[0], 0.8);
       }
     }
     // bowed string section: one sustained chord per bar
@@ -2707,10 +2716,10 @@ const Music = {
     Audio2.noiseHit(t, 0.012, out, 0.3, 'highpass', 2500);
   },
   // hardtek kick: a fast pitch dive into a long saturated tail (overdriven through its own shaper), plus a click
-  hardKick(t, out) {
+  hardKick(t, out, vol = 1) {
     const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain(), ws = c.createWaveShaper(), post = c.createGain();
     if (!this.hkCurve) { const n = 1024, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(5 * x) / Math.tanh(5); } this.hkCurve = cv; }
-    ws.curve = this.hkCurve; post.gain.value = 0.42;
+    ws.curve = this.hkCurve; post.gain.value = 0.42 * vol * ((this.song && this.song.kickVol) || 1);
     o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(62, t + 0.045); o.frequency.exponentialRampToValueAtTime(46, t + 0.26);
     g.gain.setValueAtTime(1.0, t); g.gain.setValueAtTime(0.9, t + 0.14); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
     o.connect(g); g.connect(ws); ws.connect(post); post.connect(out); o.start(t); o.stop(t + 0.3);
@@ -2740,6 +2749,31 @@ const Music = {
     A.osc('sawtooth', 110, t, d, this.layerG[2], 0.045, 880, d * 0.8);
   },
   // ---------------- synths ----------------
+  // metal guitar: root + fifth + octave from detuned saws, driven hard into a clipper, then a speaker-cab style
+  // band (high-pass 90 Hz, low-pass ~3.2 kHz with a mid scoop). muted = palm-muted: darker, short and tight.
+  chug(t, f, dur, out, muted) {
+    const A = Audio2, c = A.ctx;
+    if (!this.gtrCurve) { const n = 2048, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(9 * x) * 0.9 + 0.1 * Math.tanh(30 * x); } this.gtrCurve = cv; }
+    const pre = c.createBiquadFilter(), drive = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), scoop = c.createBiquadFilter(), g = c.createGain();
+    pre.type = 'lowpass'; pre.Q.value = 0.8;
+    if (muted) { pre.frequency.setValueAtTime(2200, t); pre.frequency.exponentialRampToValueAtTime(520, t + 0.09); } else pre.frequency.setValueAtTime(5000, t);
+    drive.gain.value = 3.2; ws.curve = this.gtrCurve; ws.oversample = '2x';
+    hp.type = 'highpass'; hp.frequency.value = 110; lp.type = 'lowpass'; lp.frequency.value = 4800; lp.Q.value = 0.9;
+    scoop.type = 'peaking'; scoop.frequency.value = 450; scoop.Q.value = 1.0; scoop.gain.value = -6;
+    const pres = c.createBiquadFilter(); pres.type = 'peaking'; pres.frequency.value = 2400; pres.Q.value = 0.8; pres.gain.value = 9;
+    const end = t + dur, vol = muted ? 0.75 : 0.6;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.004);
+    if (muted) g.gain.exponentialRampToValueAtTime(0.001, end); else { g.gain.setValueAtTime(vol * 0.85, end - 0.03); g.gain.linearRampToValueAtTime(0.0001, end); }
+    pre.connect(drive); drive.connect(ws); ws.connect(hp); hp.connect(scoop); scoop.connect(pres); pres.connect(lp); lp.connect(g); g.connect(out);
+    for (const [mul, det] of [[1, -9], [1, 9], [1.4983, -6], [1.4983, 6], [2, 0]]) {
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f * mul; o.detune.value = det + (Math.random() - 0.5) * 4;
+      o.connect(pre); o.start(t); o.stop(end + 0.02);
+    }
+    // sub weight under the chug (bypasses the distortion)
+    const so = c.createOscillator(), sg = c.createGain(); so.type = 'sine'; so.frequency.value = f / 2;
+    sg.gain.setValueAtTime(0.0001, t); sg.gain.linearRampToValueAtTime(0.1, t + 0.004); sg.gain.exponentialRampToValueAtTime(0.001, end + 0.04);
+    so.connect(sg); sg.connect(out); so.start(t); so.stop(end + 0.06);
+  },
   bass(t, f, dur, type, out, vol = 1) {
     const A = Audio2, c = A.ctx, g0 = c.createGain(), g = c.createGain(), fl = c.createBiquadFilter(); fl.type = 'lowpass';
     g0.gain.value = vol; g.connect(g0);
