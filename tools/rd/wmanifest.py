@@ -1,0 +1,16 @@
+W = {
+ 'pipe': "a length of rusty rebar wrapped in worn tape, improvised club",
+ 'katana': "a sleek cyberpunk mono-edge katana, pale silver blade, cyan glowing edge, black wrapped hilt",
+ 'baton': "a riot police shock baton, dark steel, crackling blue electric tip",
+ 'pistol': "a compact cyberpunk semi-automatic pistol, gunmetal grey slide, dark grip, thin cyan glowing accent line",
+ 'revolver': "a huge heavy silver .50 revolver, long barrel, six-shot cylinder, brown wooden grip",
+ 'smg': "a compact black submachine gun with a yellow stripe, long curved magazine",
+ 'nail': "an industrial orange nail gun rifle with a black drum magazine, rivet driver",
+ 'shotgun': "a pump action shotgun, grey steel barrel, brown wooden stock and pump",
+ 'autoshotgun': "a black automatic riot shotgun with a red drum magazine",
+ 'rail': "a long dark sniper rail rifle with glowing cyan coils along the barrel",
+ 'plasma': "a white corporate plasma rifle with teal panels and glowing cyan energy cells",
+ 'arc': "a tesla arc thrower gun with prongs, purple glowing coils, crackling lightning",
+ 'launcher': "a chunky olive green grenade launcher with a big revolving cylinder",
+ 'bio': "a grotesque living bio gun made of purple flesh, green glowing pustules, dripping acid",
+}

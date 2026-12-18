@@ -37,4 +37,6 @@ Sound effects: Kenney (kenney.nl), CC0. See `assets/CREDITS.txt`. Music is proce
 - `src/60_story.js` contains the dialogue and quests
 - `src/70_game.js` is the game loop and player
 - `src/80_ui.js` is the HUD and menus
+- `HANDOVER.md` has notes for the next agent: the art pipeline, render modes and open items
+- `tools/rd/` holds the Retro Diffusion generation scripts (key from `RETRO_DIFFUSION_API_KEY`)
 - `tools/test*.js` are headless puppeteer smoke tests. They expect a local puppeteer-core install and Chrome; adjust the paths there.
