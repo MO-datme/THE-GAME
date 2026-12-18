@@ -783,11 +783,11 @@ const SONGS = {
     lead: MPL(['0 - - 4 - - 6 - 7 - 6 - 4 - 2 -', '4 - - - - - - - 2 - 3 - 4 - - -', '7 - - 9 - - 11 - 12 - - - 11 9 7 -', '6 - - - - - - - 4 - - - 6 - - -']), leadOct: 1, glide: 0.05
   },
   // combat: plays whenever a fight breaks out outside a boss arena. Original fast heist-action electronic written
-  // to the brief "constant intensity, fast paced, like Payday 2 music, lighter bass" (then sped up 1.6x at the user's request): 256 BPM, C minor i-VI-III-VII,
+  // to the brief "constant intensity, fast paced, like Payday 2 music, lighter bass" (the band later settled at 192 BPM, the melody's speed, per the user): 192 BPM, C minor i-VI-III-VII,
   // four-on-the-floor with 16th hats and a tight backbeat, an off-beat rolling bass kept light and
   // steady muted guitar 8ths for grit; no synth lead or arp (per the user). One continuous section, never drops out.
   combat: {
-    bpm: 256, root: 48, scale: 'minor', vol: 0.95, prog: [0, 5, 2, 6], swing: 0, block: 8, form: 'BBBXBBBX', loop: 0,   // 64 bars = 60 s
+    bpm: 192, root: 48, scale: 'minor', vol: 0.95, prog: [0, 5, 2, 6], swing: 0, block: 6, form: 'BBBXBBBX', loop: 0,   // 48 bars = 60 s
     brkKick: ['x.....x...x.....', 'x.x.......x..x..', 'x.....x...x.....', 'x...x.x...x..xx.'], brkSnare: ['....x.......x..x', '....x..x....x...', '....x.......x.x.', '....x..x..x.x...'],
     brkHat: 'x.x.x.x.x.x.x.x.', brkOhat: '..............x.',
     kick: 'x...x...x...x...', snare: '....x.......x...', snareDry: true, clap: '....x.......x...', hat: 'xxxxxxxxxxxxxxxx', ohat: '..x...x...x...x.', hatGain: 1.5,
@@ -798,7 +798,7 @@ const SONGS = {
     // fast high crystal melody (brief: "a sped-up high note melody like Crystals"): our own line, C5-Eb6, 8ths with 16th runs
     lead: MPL(['11 . 9 . 7 . 9 . 11 . 14 . 11 9 7 9', '12 . 11 . 9 . 7 . 5 . 7 . 9 11 12 11', '9 . 11 . 13 . 11 . 9 . 6 . 9 11 13 14', '13 . 12 . 11 . 10 . 8 . 10 . 11 12 13 -',
       '14 . 11 . 9 . 11 . 14 . 16 . 14 11 9 11', '12 . 14 . 12 . 11 . 9 . 11 . 12 14 15 14', '13 . 11 . 9 . 11 . 13 . 16 . 13 11 9 8', '10 . 11 . 13 . 15 . 13 - - - 11 - - -']),
-    leadOct: 1, leadInst: 'crystal', leadGain: 9, leadRate: 0.75,
+    leadOct: 1, leadInst: 'crystal', leadGain: 9,
     layers: [1, 1, 1]
   },
   // boss: 150 BPM frantic D phrygian-dominant, double kicks, acid bass, gated snare rolls, stabs on every bar
