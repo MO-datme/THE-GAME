@@ -632,6 +632,8 @@ const WALKER_RUMORS = ['Shamblers in the depot again. They like the dark and the
 const SKINS = ['#5a3626', '#7a4a32', '#a06a48', '#c89070', '#e0b898', '#b89a80', '#8aa080', '#9a80a8'];
 const CLOTH = ['#2a3040', '#3a2a30', '#40506a', '#5a4030', '#2a4a3a', '#c04060', '#d07020', '#3090b0', '#6a3a8a', '#808890', '#a0a040', '#e0e0e0', '#202024'];
 const ACC = ['#40e0ff', '#ff4fb0', '#ffc040', '#a8ff3c', '#ff5040', '#c070ff', '#f0f0f0'];
+// names of the generated crowd archetypes crowd_0..7 (tools/rd/manifest.py CROWD, same order)
+const CROWD_NAMES = ['Dock Hand', 'Courier', 'Scrap Picker', 'Off-Shift Nurse', 'Night Vendor', 'Vat Worker', 'Street Kid', 'Bloom-Touched Local'];
 function makeWalkerDef(seed) {
   const r = mulberry(strHash(seed)), pk = a => a[Math.floor(r() * a.length)];
   const spr = { kind: 'humanoid', skin: pk(SKINS), cloth: pk(CLOTH), cloth2: pk(['#202024', '#2a2a30', '#303848', '#3a3028', '#1a2028']), bulk: 0.8 + r() * 0.45, hunch: r() < 0.25 ? r() * 0.2 : 0, headShape: pk(['box', 'wedge', 'skull', 'long', 'dome']), eyes: '#141414', head: 0.92 + r() * 0.2 };
@@ -647,7 +649,10 @@ function makeWalkerDef(seed) {
   if (r() < 0.1) { spr.spots = '#c0ff60'; spr.eyes = '#d0ff80'; }
   const vb = pk(VOICES_CROWD);
   const voiceProf = Object.assign({}, vb, { base: vb.base * (0.78 + r() * 0.5), formant: (vb.formant || 1) * (0.88 + r() * 0.3), speed: 12 + r() * 8, seed: seed, vib: r() * 0.03, breath: r() * 0.3, gruff: r() < 0.3 ? r() * 0.4 : 0 });
-  return { name: pk(WALKER_NAMES), voice: 'citizen1', voiceProf, dialog: 'walker', walk: true, scale: 0.92 + r() * 0.14, spr };
+  // with generated crowd art, the walker is one of those archetypes and takes its name; otherwise the procedural look above
+  const crowd = typeof Art !== 'undefined' ? CROWD_NAMES.map((_, i) => i).filter(i => Art.img['spr_crowd_' + i]) : [];
+  const ci = crowd.length ? crowd[Math.floor(r() * crowd.length)] : -1;
+  return { name: ci >= 0 ? CROWD_NAMES[ci] : pk(WALKER_NAMES), art: ci >= 0 ? 'crowd_' + ci : null, voice: 'citizen1', voiceProf, dialog: 'walker', walk: true, scale: ci >= 0 ? 0.95 + r() * 0.08 : 0.92 + r() * 0.14, spr };
 }
 
 class NPC extends Ent {
@@ -712,7 +717,10 @@ class NPC extends Ent {
       }
     }
     // where to look: the player when talking/close, the chat partner, else glance around now and then
-    if (talking || (!moving && pd2 < 2.5 * 2.5)) this.faceT = Math.atan2(p.y - this.y, p.x - this.x);
+    // track the player only while talking; a nearby player gets one glance, then the NPC holds that facing (before, NPCs
+    // kept turning to face the player as they circled them, so side and back views never showed)
+    if (pd2 > 4 * 4) this.greeted = false;
+    if (talking || (!moving && pd2 < 2.2 * 2.2 && !this.greeted)) { this.faceT = Math.atan2(p.y - this.y, p.x - this.x); if (!talking) { this.greeted = true; this.lookT = rand(4, 8); } }
     else if (this.chatT > 0 && this.chatW) this.faceT = Math.atan2(this.chatW.y - this.y, this.chatW.x - this.x);
     else if (!moving) { this.lookT -= dt; if (this.lookT <= 0) { this.lookT = rand(1.8, 5.5); this.faceT = Math.random() < 0.3 && this.homeA !== undefined ? this.homeA : this.faceA + rand(0.5, 1.6) * (Math.random() < 0.5 ? -1 : 1); } }
     if (this.homeA === undefined && !this.walk) this.homeA = this.faceA;
