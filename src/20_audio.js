@@ -240,6 +240,10 @@ const Audio2 = {
     arc: { s: [['glitch', 0.45, 1.2]], mix: 0.8 },
     launcher: { s: [['launch', 0.8], ['thump', 0.4, 1.4]], mix: 0.6 },
     bio: { s: [['slime', 0.65, 1.2]], mix: 0.6 },
+    // bio-mutant weapons (tools/bio_sfx.py, original)
+    bio_spit: { s: [['bio_spit', 0.9]], mix: 0 }, bio_glob: { s: [['bio_glob', 1]], mix: 0 }, bio_pod: { s: [['bio_pod', 1]], mix: 0 },
+    bio_squirt: { s: [['bio_squirt', 0.6]], mix: 0 }, bio_claw: { s: [['bio_claw', 0.85]], mix: 0 }, bio_reload: { s: [['bio_reload', 0.8]], mix: 0 },
+    bio_sizzle: { s: [['bio_sizzle', 0.55]], mix: 0 }, bio_splat: { s: [['bio_splat', 0.8]], mix: 0 },
     nail: { s: [['crack', 0.35, 1.5], ['metal', 0.25, 1.6]], mix: 0.7 },
     swing: { s: [['whoosh', 0.8, 1.1]], mix: 0.35 },
     swingHeavy: { s: [['whoosh', 0.9, 0.8]], mix: 0.4 },
@@ -303,7 +307,7 @@ const Audio2 = {
     ui_hover: { s: [['ui_hover', 0.35]], mix: 0 }, ui_select: { s: [['ui_select', 0.5]], mix: 0 }, ui_back: { s: [['ui_back', 0.5]], mix: 0 },
     page: { s: [['book', 0.55]], mix: 0 }
   },
-  DEDUPE: { hitmarker: 0.07, killconfirm: 0.1, headshot: 0.1, slide: 0.2, dash: 0.15, jump: 0.08, land: 0.08, coins: 0.06, shell: 0.03 },
+  DEDUPE: { bio_sizzle: 0.08, bio_splat: 0.05, hitmarker: 0.07, killconfirm: 0.1, headshot: 0.1, slide: 0.2, dash: 0.15, jump: 0.08, land: 0.08, coins: 0.06, shell: 0.03 },
   // Audio2.play(name, pos?, vol?, pitch? | { pitch, surface })  -- unknown names are silent no-ops
   play(name, pos = null, vol = 1, pitch = 1) {
     if (!this.ready || typeof name !== 'string') return;
@@ -778,17 +782,17 @@ const SONGS = {
     pad: 'saw', arp: [0, 2, 4, 7], arpRate: 4, arpInst: 'saw', stab: 'x..x..x.....x...',
     lead: MPL(['0 - - 4 - - 6 - 7 - 6 - 4 - 2 -', '4 - - - - - - - 2 - 3 - 4 - - -', '7 - - 9 - - 11 - 12 - - - 11 9 7 -', '6 - - - - - - - 4 - - - 6 - - -']), leadOct: 1, glide: 0.05
   },
-  // combat: plays whenever a fight breaks out outside a boss arena. Original fast hardtek written to the brief
-  // "like Blizzard (Light Club) in tempo": 190 BPM (Blizzard's ~95 BPM pulse at double time), C minor, a bass that
-  // rocks between Ab and G (VI-V). One continuous full-power section, no intro or breakdowns: a distorted
-  // four-on-the-floor kick, a rolling off-beat 16th bass, open hats, industrial clanks and a short looping riff.
+  // combat: plays whenever a fight breaks out outside a boss arena. Original track written to the brief "like Hydrogen
+  // (M|O|O|N), high energy": it shares only the 126 BPM drive, the C-minor home with a C pedal moving to F, and the
+  // sound palette (relentless four-on-the-floor, 16th hats, a gritty rolling 16th bass under a deep pump, a dark
+  // sustained saw lead). One continuous full-power section, no breakdowns. Melody, chords and drums are our own.
   combat: {
-    bpm: 190, root: 48, scale: 'harm', vol: 0.95, prog: [5, 5, 4, 4, 5, 5, 4, 0], swing: 0, block: 8, form: 'B', loop: 0,
-    kickType: 'hard', kick: 'x...x...x...x...', snare: '', clap: '....x.......x...', hat: 'x.xxx.xxx.xxx.xx', ohat: '..x...x...x...x.', metal: '......x.......x.', hatGain: 2.4, leadGain: 5, arpGain: 3,
-    bass: MP('. 0 0 0 . 0 0 12 . 0 0 0 . 0 12 0'), bassType: 'roll', bassOct: -2, pump: 0.5,
-    pad: false, arp: [0, 4, 7, 4], arpRate: 2, arpInst: 'square',
-    lead: MPL(['7 . 7 . 9 . 7 . 5 . 7 . 4 - 5 -', '7 . 7 . 9 . 7 . 11 - 9 - 7 - . .', '6 . 6 . 7 . 6 . 4 . 6 . 2 - 4 -', '6 . 6 . 7 . 8 . 9 - 8 - 6 - . .',
-      '7 . 7 . 9 . 7 . 5 . 7 . 4 - 5 -', '7 . 7 . 9 . 7 . 11 - 12 - 11 - 9 -', '6 . 6 . 7 . 6 . 4 . 6 . 2 - 4 -', '7 - - - 4 - - - 0 - 2 - 4 - 6 -']), leadOct: 1, glide: 0.02,
+    bpm: 126, root: 48, scale: 'harm', vol: 0.95, prog: [0, 0, 0, 0, 3, 3, 4, 4], swing: 0, block: 8, form: 'B', loop: 0,
+    kickType: 'hard', kick: 'x...x...x...x...', snare: '....x.......x...', clap: '....x.......x...', hat: 'xxxxxxxxxxxxxxxx', ohat: '..x...x...x...x.', hatGain: 1.6,
+    bass: MP('0 0 12 0 0 0 12 0 0 0 12 0 0 12 0 12'), bassType: 'roll', bassOct: -2, pump: 0.72,
+    pad: 'saw', arp: false, leadGain: 3,
+    lead: MPL(['7 - - - - - - - - - - - 6 - 7 -', '9 - - - - - - - 7 - - - 6 - 4 -', '7 - - - - - - - - - - - 6 - 7 -', '11 - - - - - 9 - 10 - - - 9 - 7 -',
+      '10 - - - - - - - 9 - - - 8 - 7 -', '8 - - - - - - - 5 - - - 7 - 8 -', '6 - - - - - - - 4 - - - 6 - - -', '8 - - - 7 - - - 6 - - - - - - -']), leadOct: 1, glide: 0.08,
     layers: [1, 1, 1]
   },
   // boss: 150 BPM frantic D phrygian-dominant, double kicks, acid bass, gated snare rolls, stabs on every bar
@@ -1010,7 +1014,7 @@ const Music = {
   hardKick(t, out) {
     const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain(), ws = c.createWaveShaper(), post = c.createGain();
     if (!this.hkCurve) { const n = 1024, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(5 * x) / Math.tanh(5); } this.hkCurve = cv; }
-    ws.curve = this.hkCurve; post.gain.value = 0.3;
+    ws.curve = this.hkCurve; post.gain.value = 0.42;
     o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(62, t + 0.045); o.frequency.exponentialRampToValueAtTime(46, t + 0.26);
     g.gain.setValueAtTime(1.0, t); g.gain.setValueAtTime(0.9, t + 0.14); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
     o.connect(g); g.connect(ws); ws.connect(post); post.connect(out); o.start(t); o.stop(t + 0.3);

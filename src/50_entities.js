@@ -141,7 +141,7 @@ class Enemy extends Ent {
     if (this.ally && (src === 'player' || src === 'ally')) return 0; // no friendly fire on allies
     if (this.dormant) { if (this.friendly || Game.flags.mother_calm) return 0; Game.wakeBoss(); }
     let res = this.T.res[dtype] || 0;
-    let d = amt * (1 - res);
+    let d = amt * (1 - res) * (this.corrode > 0 ? 1.25 : 1);   // acid-corroded flesh takes +25%
     d = Math.max(1, Math.round(d));
     this.hp -= d; this.flash = 1; this.lastSrc = src;
     const kill = this.hp <= 0;
@@ -205,7 +205,7 @@ class Enemy extends Ent {
     if (byPlayer && P.has('bloodlust')) Game.heal(6, true);
     if (byPlayer && P.has('overcharge') && opts.dtype === 'energy') Game.explode(this.x, this.y, this.z + 0.4, 1.6, 30, 'player', false, 0x40e0ff);
     const c = this.T.creds; if (c[1] > 0) { const n = randi(c[0], c[1]); if (n > 0) Game.spawnPickup(this.x + rand(-0.2, 0.2), this.y + rand(-0.2, 0.2), { creds: n }); }
-    const AMT = { bullets: 12, shells: 4, cells: 25, grenades: 2, gel: 15 };
+    const AMT = { bullets: 12, shells: 4, cells: 25, grenades: 2, gel: 15, acid: 20, goo: 4, spores: 2 };
     for (const [what, ch] of this.T.drops) if (Math.random() < ch * (Game.difficulty === 0 ? 1.3 : 1) * (AMMO[what] ? PACE.ammoDropMul : 1)) {
       if (AMMO[what]) Game.spawnPickup(this.x + rand(-0.3, 0.3), this.y + rand(-0.3, 0.3), { ammo: what, n: AMT[what] });
       else Game.spawnPickup(this.x + rand(-0.3, 0.3), this.y + rand(-0.3, 0.3), { item: what });
@@ -272,6 +272,10 @@ class Enemy extends Ent {
     // threshold in the sprite shader) so friendlies never read as glowing silhouettes
     this.mesh.material.uniforms.uFlash.value = this.ally ? this.flash * 0.3 : Math.max(this.flash * 0.8, tele);
     if (this.dead) { this.z = L.floorAt(this.x, this.y); this.zOff = 0; this.setLight(); this.place(); return; }
+    if (this.corrode > 0 || this.slow > 0) {   // bio weapon status: acid fizz / goo drip
+      this.corrode = Math.max(0, (this.corrode || 0) - dt); this.slow = Math.max(0, (this.slow || 0) - dt);
+      if (Math.random() < dt * 9) Game.particle(this.x + rand(-this.r, this.r), this.y + rand(-this.r, this.r), this.z + rand(0.2, this.h), 0, 0, this.slow > 0 ? -0.6 : 0.5, this.slow > 0 ? [0.85, 0.3, 0.7] : [0.75, 1, 0.15], 0.05, MAT.FX, 0.5, this.slow > 0 ? 4 : -0.5);
+    }
     if (this.dot > 0) { this.dot -= dt; this.dotTick = (this.dotTick || 0) + dt; if (this.dotTick > 0.5) { this.dotTick = 0; this.damage(this.dotDps * 0.5, 'toxic', 'player'); if (this.dead) return; } }
     this.flinch = Math.max(0, this.flinch - dt); this.coverCd -= dt; this.leapCd -= dt; this.hunt = Math.max(0, this.hunt - dt);
     // knockback slide
@@ -480,6 +484,7 @@ class Enemy extends Ent {
   applyFrame(f) { this.frame = f; } // texture is chosen per view in updateView()
   moveDir(mx, my, sp, dt, push = false) {
     const L = Game.level;
+    if (this.slow > 0 && !push) sp *= 0.45;   // stuck in gut goo
     const nx = this.x + mx * sp * dt, ny = this.y + my * sp * dt;
     let moved = false;
     if (Game.canStand(nx, this.y, this.r, this.z, this)) { this.x = nx; moved = true; }

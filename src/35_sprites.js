@@ -410,6 +410,9 @@ const Sprites = {
       case 'cells': box('#205a80', '#40e0ff'); break;
       case 'grenades': box('#3a5a20', '#a0ff40'); break;
       case 'gel': this.ell(g, 16, 20, 11, 10, '#5a8a20'); this.ell(g, 16, 18, 6, 5, '#c8ff40'); break;
+      case 'acid': this.rr(g, 10, 8, 12, 20, '#4a7a50', 3); this.rr(g, 11, 4, 10, 5, '#505050', 1); this.rr(g, 12, 16, 8, 10, '#d0ff30', 2); break;
+      case 'goo': this.ell(g, 16, 18, 12, 11, '#8a2a70'); this.ell(g, 14, 16, 6, 5, '#ff90e0'); break;
+      case 'spores': this.ell(g, 10, 12, 6, 6, '#d8c070'); this.ell(g, 22, 12, 6, 6, '#d8c070'); this.ell(g, 16, 20, 6, 6, '#e8d080'); this.rr(g, 14, 22, 4, 8, '#6a4a30'); break;
       case 'creds': this.ell(g, 16, 18, 11, 11, '#c09020'); this.ell(g, 16, 18, 7, 7, '#ffe070'); g.fillStyle = '#806010'; g.fillRect(14, 12, 4, 12); break;
       case 'key': this.rr(g, 5, 10, 22, 14, '#e0e8f0', 2); this.rr(g, 5, 14, 22, 4, '#202428'); this.rr(g, 20, 19, 5, 3, '#ff4040'); break;
       case 'weapon': this.rr(g, 2, 14, 26, 7, '#7a8490', 2); this.rr(g, 8, 19, 6, 10, '#3a3a3a', 1); this.rr(g, 2, 12, 10, 3, '#40e0ff'); break;

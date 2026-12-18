@@ -52,7 +52,10 @@ const AMMO = {
   shells: { name: 'Shells', max: 60, color: 0xff7040 },
   cells: { name: 'Cells', max: 300, color: 0x40e0ff },
   grenades: { name: 'Grenades', max: 30, color: 0xa0ff40 },
-  gel: { name: 'Bio-gel', max: 150, color: 0xb8ff40 }
+  gel: { name: 'Bio-gel', max: 150, color: 0xb8ff40 },
+  acid: { name: 'Acid Sacs', max: 200, color: 0xd0ff30 },
+  goo: { name: 'Gut Goo', max: 60, color: 0xe060c0 },
+  spores: { name: 'Spore Pods', max: 24, color: 0xe8d070 }
 };
 // category -> hotbar key
 const WCAT = { melee: 1, pistol: 2, shotgun: 3, auto: 4, rifle: 5, energy: 6, heavy: 7 };
@@ -84,7 +87,19 @@ const WEAPONS = {
   launcher: { name: 'Thumper GL', cat: 'heavy', art: 'launcher', snd: 'launcher', dmg: 95, rate: 1.0, spread: 0.01, ammo: 'grenades', mag: 4, reload: 2.6, dtype: 'phys', stat: 'STR', proj: { speed: 15, size: 0.12, col: 0x80ff40, splash: 2.6, grav: 9, bounce: true, fuse: 1.6, light: 0x406010 }, req: { STR: 4 }, price: 800, pal: { M: 0x4a5a3a, A: 0x202020 },
     desc: 'Bouncing grenades. Mind the walls.' },
   bio: { name: 'Bloom Spitter', cat: 'heavy', art: 'bio', snd: 'bio', dmg: 16, rate: 4, spread: 0.03, ammo: 'gel', mag: 30, reload: 1.5, dtype: 'toxic', stat: 'VIT', auto: true, proj: { speed: 16, size: 0.13, col: 0xb8ff30, splash: 1.1, dot: 6, light: 0x406000 }, req: {}, price: 650, pal: { M: 0x5a3060, A: 0x3a6a20, G: 0xc0ff40 },
-    desc: 'A living weapon grown in the Drain. It purrs when fed.' }
+    desc: 'A living weapon grown in the Drain. It purrs when fed.' },
+  // bio-mutant weapons: fx 'acid' = burn over time + corrode (target takes +25% damage), 'goo' = sticky slow,
+  // 'spore' = the pod bursts into a lingering toxic cloud. Each has its own ammo and its own wet reload (rsnd).
+  spitgland: { name: 'Spit Gland', cat: 'pistol', art: 'bio', snd: 'bio_spit', rsnd: 'bio_reload', dmg: 20, rate: 2.8, spread: 0.012, ammo: 'acid', mag: 10, reload: 1.3, dtype: 'toxic', stat: 'VIT', proj: { speed: 26, size: 0.08, col: 0xc8ff20, fx: 'acid', dot: 9, light: 0x406000 }, req: {}, price: 420, pal: { M: 0x5a3060, A: 0x3a6a20, G: 0xc8ff40 },
+    desc: 'A spitting gland on a bone grip. Acid burns and eats armour: corroded targets take +25% damage.' },
+  gutburst: { name: 'Gutburst', cat: 'shotgun', art: 'bio', snd: 'bio_glob', rsnd: 'bio_reload', dmg: 8, pellets: 6, rate: 1.1, spread: 0.09, ammo: 'goo', mag: 5, reload: 2.0, dtype: 'toxic', stat: 'STR', proj: { speed: 19, size: 0.1, col: 0xe060c0, fx: 'goo', grav: 4, life: 1.2, light: 0x501040 }, req: { STR: 3 }, price: 560, pal: { M: 0x6a3060, A: 0xd060c0, G: 0xff90e0 },
+    desc: 'Retches a spray of sticky gut goo. Anything it coats is slowed to a crawl.' },
+  hivelash: { name: 'Hivelash', cat: 'auto', art: 'bio', snd: 'bio_squirt', rsnd: 'bio_reload', dmg: 6, rate: 14, spread: 0.06, ammo: 'acid', mag: 60, reload: 1.7, dtype: 'toxic', stat: 'VIT', auto: true, proj: { speed: 17, size: 0.06, col: 0xd8ff40, fx: 'acid', dot: 5, life: 0.5 }, req: { VIT: 4 }, price: 720, pal: { M: 0xb07020, A: 0x60a020, G: 0xd8ff40 },
+    desc: 'A hive-sac that hoses a short stream of acid. Melts through crowds up close.' },
+  sporemortar: { name: 'Spore Mortar', cat: 'heavy', art: 'bio', snd: 'bio_pod', rsnd: 'bio_reload', dmg: 45, rate: 0.9, spread: 0.01, ammo: 'spores', mag: 4, reload: 2.4, dtype: 'toxic', stat: 'VIT', proj: { speed: 13, size: 0.14, col: 0xe8e070, splash: 1.6, grav: 9, fx: 'spore', light: 0x505010 }, req: { VIT: 5 }, price: 880, pal: { M: 0x6a4070, A: 0xe8e070, G: 0xfff0a0 },
+    desc: 'Lobs a fungal pod that bursts into a toxic cloud. The cloud keeps eating whatever stands in it.' },
+  chitinclaw: { name: 'Chitin Claw', cat: 'melee', art: 'blade', snd: 'bio_claw', melee: true, dmg: 26, rate: 2.1, range: 1.4, dtype: 'toxic', stat: 'VIT', fx: 'acid', dot: 8, req: {}, price: 380, pal: { M: 0x5a3070, A: 0x80ff40 },
+    desc: 'A mutant\'s severed claw, still dripping. Cuts leave burning acid in the wound.' }
 };
 const QUALITY = [
   { name: 'Rusted', mul: 0.82, price: 0.6, col: 0x8a7a6a },
@@ -160,27 +175,27 @@ const ENEMY_TYPES = {
     atk: { type: 'melee', dmg: 11, dtype: 'phys', range: 0.85, cd: 1.2, wind: 0.35 }, res: { phys: 0, energy: 0, toxic: 0.6 }, pain: 0.5, alert: 9,
     voice: { base: 70, wave: 'sawtooth', gruff: 0.7, formant: 0.8, range: 6, syl: 0.11, seed: 'sh', vol: 0.45, gvol: 0.9, kind: 'mutant', vibRate: 17 },
     spr: { kind: 'humanoid', skin: '#7a9a50', cloth: '#3a3a30', cloth2: '#2a2a24', bulk: 1.15, hunch: 0.25, tumors: '#b0d060', eyes: '#e0ff80', head: 0.9, headShape: 'skull', asym: true, ribs: '#1a2a10', eyeW: 0.24 },
-    drops: [['bullets', 0.25], ['stim', 0.06]] },
+    drops: [['bullets', 0.25], ['acid', 0.1], ['stim', 0.06]] },
   skitter: { name: 'Skitter', faction: 'mutant', hp: 18, speed: 3.4, r: 0.18, h: 0.38, w: 0.6, mat: MAT.CREATURE, xp: 7, creds: [0, 0],
     atk: { type: 'melee', dmg: 5, dtype: 'phys', range: 0.6, cd: 0.6, wind: 0.12, leap: true }, res: { phys: 0, energy: 0.1, toxic: 0.8 }, pain: 0.8, alert: 10,
     voice: { base: 260, wave: 'square', gruff: 0.5, formant: 1.5, range: 9, syl: 0.05, seed: 'sk', vol: 0.3, gvol: 0.7, kind: 'mutant', vibRate: 41, vib: 0.08 },
-    spr: { kind: 'crawler', skin: '#9a7a6a', dark: '#4a2a2a', eyes: '#ff5040' }, drops: [['gel', 0.15]] },
+    spr: { kind: 'crawler', skin: '#9a7a6a', dark: '#4a2a2a', eyes: '#ff5040' }, drops: [['gel', 0.15], ['acid', 0.12]] },
   spitter: { name: 'Spitter', faction: 'mutant', hp: 38, speed: 1.4, r: 0.24, h: 0.8, w: 0.6, mat: MAT.CREATURE, xp: 20, creds: [0, 6],
     atk: { type: 'proj', dmg: 12, dtype: 'toxic', range: 12, cd: 2.2, wind: 0.5, proj: { speed: 9, size: 0.16, col: 0xa0ff30, grav: 3, splash: 0.8, light: 0x305000 } }, res: { phys: 0, energy: 0, toxic: 1 }, pain: 0.55, alert: 12, keep: 5,
     voice: { base: 150, wave: 'sawtooth', gruff: 0.6, formant: 1.2, range: 8, syl: 0.08, seed: 'sp', vol: 0.4, kind: 'mutant', breath: 0.6, vibRate: 9 },
-    spr: { kind: 'humanoid', skin: '#8aa040', cloth: '#504020', cloth2: '#403018', bulk: 0.9, hunch: 0.15, sac: '#c8ff40', eyes: '#ffff60', head: 1.15, headShape: 'long', neck: 2.2, eye3: true, mouth: true }, drops: [['gel', 0.4], ['antitox', 0.1]] },
+    spr: { kind: 'humanoid', skin: '#8aa040', cloth: '#504020', cloth2: '#403018', bulk: 0.9, hunch: 0.15, sac: '#c8ff40', eyes: '#ffff60', head: 1.15, headShape: 'long', neck: 2.2, eye3: true, mouth: true }, drops: [['gel', 0.4], ['acid', 0.25], ['spores', 0.08], ['antitox', 0.1]] },
   brute: { name: 'Brute', faction: 'mutant', hp: 190, speed: 1.5, r: 0.38, h: 1.15, w: 0.95, mat: MAT.CREATURE, xp: 60, creds: [5, 20],
     atk: { type: 'charge', dmg: 26, dtype: 'phys', range: 1.0, cd: 1.6, wind: 0.5, chargeSpeed: 6.5 }, res: { phys: 0.25, energy: 0, toxic: 0.5 }, pain: 0.15, alert: 11,
     voice: { base: 48, wave: 'sawtooth', gruff: 0.9, formant: 0.65, range: 5, syl: 0.15, seed: 'br', vol: 0.6, gvol: 1.3, kind: 'giant' },
-    spr: { kind: 'humanoid', skin: '#a07a60', cloth: '#402828', cloth2: '#301818', bulk: 1.7, hunch: 0.35, tumors: '#d09070', eyes: '#ff8040', head: 0.7, armBig: true, headShape: 'box', spikes: '#e8dcc0', neck: 0.3, eyeW: 0.5 }, drops: [['shells', 0.5], ['medkit', 0.2]] },
+    spr: { kind: 'humanoid', skin: '#a07a60', cloth: '#402828', cloth2: '#301818', bulk: 1.7, hunch: 0.35, tumors: '#d09070', eyes: '#ff8040', head: 0.7, armBig: true, headShape: 'box', spikes: '#e8dcc0', neck: 0.3, eyeW: 0.5 }, drops: [['shells', 0.5], ['goo', 0.35], ['medkit', 0.2]] },
   stalker: { name: 'Stalker', faction: 'mutant', hp: 55, speed: 3.0, r: 0.22, h: 0.85, w: 0.55, mat: MAT.CREATURE, xp: 30, creds: [0, 8], cloak: true,
     atk: { type: 'melee', dmg: 15, dtype: 'phys', range: 0.85, cd: 0.9, wind: 0.2 }, res: { phys: 0, energy: 0.2, toxic: 0.6 }, pain: 0.4, alert: 9,
     voice: { base: 190, wave: 'sine', gruff: 0.4, formant: 1.3, range: 12, syl: 0.07, seed: 'st', vol: 0.3, kind: 'whisper', breath: 0.9 },
-    spr: { kind: 'humanoid', skin: '#6a6a90', cloth: '#202030', cloth2: '#181822', bulk: 0.75, hunch: 0.3, eyes: '#80c0ff', head: 0.85, claws: true, headShape: 'wedge', crouch: true, longArms: true, eyeW: 0.3 }, drops: [['cells', 0.3]] },
+    spr: { kind: 'humanoid', skin: '#6a6a90', cloth: '#202030', cloth2: '#181822', bulk: 0.75, hunch: 0.3, eyes: '#80c0ff', head: 0.85, claws: true, headShape: 'wedge', crouch: true, longArms: true, eyeW: 0.3 }, drops: [['cells', 0.3], ['goo', 0.15]] },
   howler: { name: 'Howler', faction: 'mutant', hp: 70, speed: 1.6, r: 0.28, h: 0.95, w: 0.7, mat: MAT.CREATURE, xp: 35, creds: [0, 10],
     atk: { type: 'scream', dmg: 9, dtype: 'energy', range: 6, cd: 4.5, wind: 0.7 }, res: { phys: 0.1, energy: 0.3, toxic: 0.5 }, pain: 0.3, alert: 14, keep: 4,
     voice: { base: 400, wave: 'sawtooth', gruff: 0.8, formant: 1.6, range: 10, syl: 0.1, seed: 'ho', vol: 0.4, kind: 'mutant', vibRate: 31, vib: 0.1 },
-    spr: { kind: 'humanoid', skin: '#b08090', cloth: '#503040', cloth2: '#3a2030', bulk: 1.0, hunch: 0.1, mouth: true, eyes: '#ff60c0', head: 1.25, headShape: 'dome', eye3: true, neck: 0.5 }, drops: [['cells', 0.3], ['battery', 0.08]] },
+    spr: { kind: 'humanoid', skin: '#b08090', cloth: '#503040', cloth2: '#3a2030', bulk: 1.0, hunch: 0.1, mouth: true, eyes: '#ff60c0', head: 1.25, headShape: 'dome', eye3: true, neck: 0.5 }, drops: [['cells', 0.3], ['spores', 0.15], ['battery', 0.08]] },
   punk: { name: 'Rotter Punk', faction: 'gang', hp: 40, speed: 1.9, r: 0.22, h: 0.78, w: 0.5, mat: MAT.HUMAN, xp: 16, creds: [4, 14],
     atk: { type: 'hitscan', dmg: 6, dtype: 'phys', range: 14, cd: 1.3, wind: 0.35, spread: 0.07, burst: 2, snd: 'enemyShot' }, res: { phys: 0, energy: 0, toxic: 0 }, pain: 0.6, alert: 12, keep: 6,
     voice: { base: 135, wave: 'sawtooth', gruff: 0.3, formant: 1, range: 7, syl: 0.075, seed: 'pu', vol: 0.45, kind: 'human', vib: 0.02 },

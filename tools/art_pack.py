@@ -49,10 +49,11 @@ def sheet_frames(path):
     return [sh.crop((i % cols * cw, i // cols * ch, i % cols * cw + cw, i // cols * ch + ch)) for i in range(n)]
 
 
-MELEE = {'pipe', 'katana', 'baton'}
+MELEE = {'pipe', 'katana', 'baton', 'chitinclaw'}
 # muzzle flash colours (core, glow) per weapon; default is a hot yellow-white
 FLASH = {'plasma': ((210, 255, 255), (40, 220, 255)), 'rail': ((230, 255, 255), (60, 200, 255)), 'arc': ((240, 220, 255), (170, 80, 255)),
-         'bio': ((220, 255, 180), (90, 230, 60)), 'nail': ((255, 250, 220), (255, 150, 40))}
+         'bio': ((220, 255, 180), (90, 230, 60)), 'spitgland': ((230, 255, 160), (120, 255, 40)), 'hivelash': ((240, 255, 170), (150, 255, 60)),
+         'gutburst': ((255, 200, 240), (220, 80, 200)), 'sporemortar': ((255, 250, 190), (220, 200, 80)), 'nail': ((255, 250, 220), (255, 150, 40))}
 
 
 def muzzle(im):

@@ -976,7 +976,8 @@ const UIS = {
 const SHOPS = {
   guns: { name: 'GRINDER\'S ARMS', voice: 'grinder', stock: [
     { w: 'pistol', q: 2 }, { w: 'revolver', q: 1 }, { w: 'smg', q: 1 }, { w: 'shotgun', q: 1 }, { w: 'autoshotgun', q: 1 }, { w: 'nail', q: 1 }, { w: 'launcher', q: 1 }, { w: 'katana', q: 1 }, { w: 'baton', q: 2 }, { w: 'plasma', q: 0 },
-    { ammo: 'bullets', n: 40, p: 24 }, { ammo: 'shells', n: 12, p: 30 }, { ammo: 'cells', n: 50, p: 40 }, { ammo: 'grenades', n: 4, p: 60 }, { ammo: 'gel', n: 30, p: 35 }] },
+    { w: 'spitgland', q: 1 }, { w: 'gutburst', q: 1 }, { w: 'hivelash', q: 1 }, { w: 'sporemortar', q: 1 }, { w: 'chitinclaw', q: 1 },
+    { ammo: 'bullets', n: 40, p: 24 }, { ammo: 'shells', n: 12, p: 30 }, { ammo: 'cells', n: 50, p: 40 }, { ammo: 'grenades', n: 4, p: 60 }, { ammo: 'gel', n: 30, p: 35 }, { ammo: 'acid', n: 40, p: 30 }, { ammo: 'goo', n: 10, p: 35 }, { ammo: 'spores', n: 4, p: 55 }] },
   armor: { name: 'PATCH\'S SECOND SKINS', voice: 'patch', stock: [
     { a: 'leathers' }, { a: 'kevlar' }, { a: 'riot' }, { a: 'insulated' }, { a: 'bioweave' }, { a: 'stealth' }, { a: 'exo' }, { a: 'riothelm' }, { a: 'gasmask' }, { a: 'visor' },
     { i: 'medkit' }, { i: 'stim' }, { i: 'antitox' }, { i: 'battery' }] },

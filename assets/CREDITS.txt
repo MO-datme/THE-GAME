@@ -14,8 +14,9 @@ Processing: mono, silence-trimmed, shortened, peak-normalised, re-encoded as Ogg
 (tools/sfx_pack.js holds the exact source -> name mapping). tools/build.js embeds them in dist/index.html.
 
 All music, voices, the lullaby and stingers are synthesised procedurally in src/20_audio.js (original).
-The combat track is an original fast hardtek piece written to the brief "like Blizzard by Light Club in tempo": it shares
-only tempo (double time), key and a VI-V bass movement with that song; no melody, recording or sample of it is used.
+The combat track is an original piece written to the brief "like Hydrogen by M|O|O|N, high energy": it shares
+only tempo (126 BPM), the C-minor home and the general sound palette with that song; no melody, recording or sample of it is used.
+Bio weapon sounds assets/sfx/bio_*.ogg are synthesised by tools/bio_sfx.py (original).
 Ambient beds assets/sfx/amb_{rain,city,drip,wind,vent}__0.ogg are synthesised by tools/amb_synth.py (original).
 
 NEON ROT - art credits
