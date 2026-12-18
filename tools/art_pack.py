@@ -3,6 +3,7 @@
   assets/art/raw/rot/<key>.png   3x3 rotation sheet (rd_advanced_animation__rotate, return_spritesheet)
   assets/art/raw/base/<key>.png  single front view (used when there is no rotation sheet, e.g. the Bloom Mother)
   assets/art/raw/head/<key>.png  120x150 headshot
+  assets/art/raw/headmask/<key>.png  its cut-out mask (white = character; made once with rembg + GrabCut), for the flat backdrop
   assets/art/raw/icon/<weapon>.png  side-view weapon icon (cropped to icon_<weapon>.png)
   assets/art/raw/wpn/fps_<weapon>.png   first-person weapon sprite (rd_core__fps_weapon, 192px)
   assets/art/raw/wpn/fire_<weapon>.png  firing clip of it padded to 240px (rd_advanced_animation__attack sheet, 3x2)
@@ -175,6 +176,26 @@ def strip(cells, box=None):
     return s
 
 
+def flat_bg(im, f):
+    """Headshot on a plain backdrop: raw/headmask/<key>.png (white = character) cuts the figure out of its painted scene
+    and puts it on one flat colour. The colour keeps the old scene's hue at one fixed muted strength and darkness, so
+    every ID photo matches. A dark 1px rim keeps the cut edge crisp. No mask -> unchanged."""
+    mp = os.path.join(RAW, 'headmask', f)
+    if not os.path.exists(mp): return im
+    import colorsys
+    from PIL import ImageChops, ImageFilter
+    m = Image.open(mp).convert('L').resize(im.size, Image.NEAREST)
+    bgpx = [p for p, k in zip(im.convert('RGB').getdata(), m.getdata()) if k < 128] or [(60, 60, 70)]
+    r, g, b = (sum(c[i] for c in bgpx) / len(bgpx) / 255 for i in range(3))
+    hh, ss, vv = colorsys.rgb_to_hsv(r, g, b)
+    col = tuple(int(c * 255) for c in colorsys.hsv_to_rgb(hh, 0.38 if ss > 0.12 else 0.08, 0.40))
+    out = Image.new('RGBA', im.size, col + (255,))
+    rim = ImageChops.subtract(m.filter(ImageFilter.MaxFilter(3)), m)
+    out.paste((18, 18, 22, 255), (0, 0), rim)
+    out.paste(im, (0, 0), m)
+    return out
+
+
 def main():
     n = 0
     for f in sorted(os.listdir(os.path.join(RAW, 'base'))):
@@ -206,7 +227,7 @@ def main():
             strip(out, pbox).save(os.path.join(OUT, f'anim_{k}.png'), optimize=True)
         strip(cells, box).save(os.path.join(OUT, f'spr_{k}.png'), optimize=True); n += 1
     for f in sorted(os.listdir(os.path.join(RAW, 'head'))):
-        dirty(Image.open(os.path.join(RAW, 'head', f)).convert('RGBA'), f, 'head').save(os.path.join(OUT, f'head_{f}'), optimize=True)
+        dirty(flat_bg(Image.open(os.path.join(RAW, 'head', f)).convert('RGBA'), f), f, 'head').save(os.path.join(OUT, f'head_{f}'), optimize=True)
     icons = os.path.join(RAW, 'icon')
     for f in sorted(os.listdir(icons)) if os.path.isdir(icons) else []:   # weapon icons (pickups, shop)
         im = Image.open(os.path.join(icons, f)).convert('RGBA'); b = im.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox()
