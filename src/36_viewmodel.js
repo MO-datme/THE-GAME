@@ -336,7 +336,10 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard;
     // the art's cut corner sits just past the screen corner; the smeared arm covers bob, recoil and swing
     m.position.set(halfW + halfH * 0.03 + dx, -halfH - halfH * 0.03 + Math.min(0, dy) + Math.max(0, dy) * 0.5, -D);
     m.rotation.set(0, 0, (rz - brz) * 0.55);
-    const s = 1 + (z - hz) * 1.2; m.scale.setScalar(Math.max(halfH * 1.25, halfW * 1.05) * (P.melee ? 1.1 : 1) * clamp(s, 0.85, 1.2));   // wide enough that the hand sits right of centre, clear of the corner
+    // sized from the screen height, as at 16:9 (1.87 x halfH), easing only gently with aspect: ultrawide no longer
+    // balloons the gun over the crosshair, and 4:3 no longer shrinks it; tall windows cap it by width so the hand stays right of centre
+    const k = clamp(Math.pow(this.cam.aspect / 1.78, 0.35), 0.75, 1.15), base = Math.min(halfH * 1.87 * k, halfW * 2.2);
+    const s = 1 + (z - hz) * 1.2; m.scale.setScalar(base * (P.melee ? 1.1 : 1) * clamp(s, 0.85, 1.2));
     m.material.uniforms.map.value = m.userData.tex[!P.melee && Weap.flash > 0 ? 1 : 0];
   },
 

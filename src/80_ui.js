@@ -452,7 +452,7 @@ const UIS = {
     this.compass();
     // --- right: weapon + ammo, ability, creds, meds ---
     const wx = L.wx, wy = L.wy, ww = L.vw;
-    HD.panel(wx, wy, ww, vh, 0x40e0ff, 0x02070a, 0.62, { r: 4 * u, edge: 0.18 });
+    HD.panel(wx, wy, ww, vh, 0x40e0ff, 0x02070a, VM.use2d && VM.use2d() ? 0.4 : 0.62, { r: 4 * u, edge: 0.18 });   // lighter over the 2D gun's arm
     const w = Weap.cur(), R0 = wx + ww - 12 * u;
     if (w) {
       const Wd = WEAPONS[w.id];
