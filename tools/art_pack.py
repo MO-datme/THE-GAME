@@ -19,10 +19,18 @@ When animation sheets exist, also writes assets/art/anim_<key>.png: 6 cells crop
 (front walk A, front walk B, front attack, side walk A, side walk B, side attack). Walk A/B are the two
 widest-stride frames half a cycle apart; attack is the frame that differs most from the start pose.
 
-    python3 tools/art_pack.py
+Every packed image gets the grunge pass from tools/grunge.py (dirt, wear, rust, a duller palette); the raw
+Retro Diffusion art stays clean.  --clean skips it.
+
+    python3 tools/art_pack.py [--clean]
 """
-import os, shutil
+import os, sys, zlib
 from PIL import Image
+from grunge import grunge
+
+DIRTY = '--clean' not in sys.argv
+def dirty(im, key, kind):  # seeded by key, so every cell of one sprite or gun gets the same dirt
+    return grunge(im, zlib.crc32(key.encode()), kind) if DIRTY else im
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 RAW = os.path.join(ROOT, 'assets', 'art', 'raw')
@@ -177,6 +185,7 @@ def main():
             cells = [sh.crop((x * cw, y * ch, x * cw + cw, y * ch + ch)) for x, y in CELLS]
         else:
             cells = [Image.open(os.path.join(RAW, 'base', f)).convert('RGBA')] * 5  # single view: same cell for every angle
+        cells = [dirty(c, k, 'sprite') for c in cells]
         box = union(cells)
         anim = {v: {a: os.path.join(RAW, 'anim', f'{k}_{v}_{a}.png') for a in ('walk', 'attack')} for v in ('front', 'side')}
         if any(os.path.exists(p) for d in anim.values() for p in d.values()):
@@ -189,7 +198,7 @@ def main():
                 w = pick(sheet_frames(anim[v]['walk']), 'walk', pbox) if os.path.exists(anim[v]['walk']) else [base, base]
                 a = pick(sheet_frames(anim[v]['attack']), 'attack', pbox) if os.path.exists(anim[v]['attack']) else [base]
                 if v == 'side' and not os.path.exists(anim['side']['attack']) and os.path.exists(anim['front']['attack']): out += out[:3]; continue
-                out += w + a
+                out += [dirty(c, k, 'sprite') for c in w + a]
             # never clip a chosen frame: if one still spills past the box, grow the box (and the static strip with it)
             if any(outside(f, pbox) for f in out):
                 u = union(out); pbox = (min(pbox[0], u[0]), min(pbox[1], u[1]), max(pbox[2], u[2]), max(pbox[3], u[3]))
@@ -197,7 +206,7 @@ def main():
             strip(out, pbox).save(os.path.join(OUT, f'anim_{k}.png'), optimize=True)
         strip(cells, box).save(os.path.join(OUT, f'spr_{k}.png'), optimize=True); n += 1
     for f in sorted(os.listdir(os.path.join(RAW, 'head'))):
-        shutil.copy(os.path.join(RAW, 'head', f), os.path.join(OUT, f'head_{f}'))
+        dirty(Image.open(os.path.join(RAW, 'head', f)).convert('RGBA'), f, 'head').save(os.path.join(OUT, f'head_{f}'), optimize=True)
     icons = os.path.join(RAW, 'icon')
     for f in sorted(os.listdir(icons)) if os.path.isdir(icons) else []:   # weapon icons (pickups, shop)
         im = Image.open(os.path.join(icons, f)).convert('RGBA'); b = im.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox()
@@ -207,6 +216,7 @@ def main():
         if not f.startswith('fps_'): continue
         k = f[4:-4]; fire = os.path.join(wd, f'fire_{k}.png')
         im = Image.open(os.path.join(wd, f)).convert('RGBA'); idle = Image.new('RGBA', (im.width + 48, im.height + 48)); idle.paste(im, (24, 24))
+        idle = dirty(idle, k, 'gun')   # before the fire frames, which are built from it
         # idle = the still sprite at the clip's padding; firing = the clip frame with the biggest flash
         # fireseq_<k> (full firing clip) -> idle + every clip frame that differs from idle, played once per shot;
         # otherwise the older fire_<k> -> idle + the single frame with the biggest flash
@@ -219,7 +229,7 @@ def main():
         strip([extend_arm(c, edge) for c in cells], box).save(os.path.join(OUT, f'gun_{k}.png'), optimize=True)
         # reload_<k> (reload clip) -> gunr_<k>, same cell size and origin as gun_<k>; ends on a frame close to idle
         if os.path.exists(rel):
-            r = grid_frames(rel)
+            r = [dirty(c, k, 'gun') for c in grid_frames(rel)]   # same seed and canvas as idle: the dirt stays put
             strip([extend_arm(c, edge) for c in r + [idle]], box).save(os.path.join(OUT, f'gunr_{k}.png'), optimize=True)
     print('packed', n, 'sprites,', len(os.listdir(os.path.join(RAW, 'head'))), 'headshots')
 
