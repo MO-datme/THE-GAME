@@ -13,8 +13,8 @@ from PIL import Image
 
 AMT = {  # desaturate, bright-paint yellowing, grime depth, speckle rate, mud, rust, grain
     'gun': dict(desat=0.32, yellow=0.24, grime=0.62, speck=0.05, mud=0.0, rust=1.0, grain=0.0),
-    'sprite': dict(desat=0.40, yellow=0.38, grime=0.78, speck=0.09, mud=0.75, rust=0.5, grain=0.0, cell=4, stain=0.7, edge=0.35, dim=0.1, glowkeep=0.75),
-    'head': dict(desat=0.32, yellow=0.22, grime=0.42, speck=0.03, mud=0.0, rust=0.0, grain=0.0, cell=6, stain=0.35, edge=0.0, dim=0.06, glowkeep=0.6),
+    'sprite': dict(desat=0.50, yellow=0.42, grime=0.9, speck=0.11, mud=0.85, rust=0.6, grain=0.0, cell=4, stain=0.85, edge=0.45, dim=0.16, glowkeep=0.75, gamma=1.18),
+    'head': dict(desat=0.42, yellow=0.28, grime=0.5, speck=0.04, mud=0.0, rust=0.0, grain=0.0, cell=6, stain=0.45, edge=0.0, dim=0.1, glowkeep=0.6, gamma=1.12),
 }
 COLORS = {'gun': 96, 'sprite': 64, 'head': 96}
 DIRT = np.array([58, 46, 32], np.float32)      # brown-black grime
@@ -96,6 +96,11 @@ def grunge(im, seed=0, kind='sprite'):
 
     # 8. overall dimming, so nothing reads as freshly laundered
     if p.get('dim'): rgb = rgb * (1 - p['dim'] * keep)
+    # grimdark grade: crush the shadows (gamma) and pull them toward a cold olive-grey
+    if p.get('gamma'):
+        v = np.clip(rgb / 255, 0, 1); dk = (1 - v.mean(2, keepdims=True)) * 0.18 * keep
+        rgb = 255 * v ** (1 + (p['gamma'] - 1) * keep)
+        rgb = rgb * (1 - dk) + np.array([34, 38, 34], np.float32) * dk
 
     # 9. grain (headshots)
     if p['grain']:
