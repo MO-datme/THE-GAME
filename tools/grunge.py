@@ -12,13 +12,13 @@ import numpy as np
 from PIL import Image
 
 AMT = {  # desaturate, bright-paint yellowing, grime depth, speckle rate, mud, rust, grain
-    'gun': dict(desat=0.32, yellow=0.24, grime=0.62, speck=0.05, mud=0.0, rust=0.85, grain=0.0),
-    'sprite': dict(desat=0.30, yellow=0.20, grime=0.5, speck=0.04, mud=0.5, rust=0.0, grain=0.0),
+    'gun': dict(desat=0.32, yellow=0.24, grime=0.62, speck=0.05, mud=0.0, rust=1.0, grain=0.0),
+    'sprite': dict(desat=0.30, yellow=0.20, grime=0.5, speck=0.04, mud=0.5, rust=0.35, grain=0.0),
     'head': dict(desat=0.22, yellow=0.10, grime=0.22, speck=0.012, mud=0.0, rust=0.0, grain=0.0),
 }
 COLORS = {'gun': 96, 'sprite': 64, 'head': 96}
 DIRT = np.array([58, 46, 32], np.float32)      # brown-black grime
-RUST = np.array([120, 62, 30], np.float32)
+RUST = np.array([132, 64, 28], np.float32)
 PAINT = np.array([0.88, 0.84, 0.74], np.float32)  # what bright paint turns into (aged, nicotine-yellow)
 
 
@@ -58,9 +58,9 @@ def grunge(im, seed=0, kind='sprite'):
     # 3. rust streaks running down from the top of metal parts (vertical stretched noise)
     if p['rust']:
         r = _noise(rng, h, w, 9, 2)
-        r = np.clip((r - 0.62) * 3.2, 0, 1) * (~glow) * (lum > 60)
+        r = np.clip((r - 0.54) * 3.2, 0, 1) * (~glow) * (lum > 60) * ((mx - mn) < 60)   # greys and metals, not skin or cloth
         r = (r * p['rust'])[..., None]
-        rgb = rgb * (1 - r * 0.55) + RUST * r * 0.55
+        rgb = rgb * (1 - r * 0.65) + RUST * r * 0.65
 
     # 4. mud rising from the feet: the bottom third of the figure darkens toward brown, broken up by noise
     if p['mud']:
