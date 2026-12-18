@@ -811,7 +811,7 @@ const Game = {
     const m = this.enemies.find(e => e.dormant); if (!m) return;
     m.dormant = false; m.friendly = false; m.state = 'chase'; m.cd = 1.5;
     Audio2.grunt(m.T.voice, 'alert', m); Audio2.play('scream', m, 1.5);
-    this.shake = 1; Music.play('boss');
+    this.shake = 1; Music.play('rotblade');
     this.msg(m.name.toUpperCase() + ' AWAKENS', 0xff60c0);
   },
   kadeFight() {
@@ -819,7 +819,7 @@ const Game = {
     this.npcs = this.npcs.filter(x => x !== n); n.destroy(); this.flags.kade_gone = true;
     const e = this.spawnEnemy('warden', n.x, n.y + 1.5, { hpMul: this.flags.kade_exposed ? 0.75 : 1 });
     e.state = 'chase'; e.cd = 2;
-    Audio2.play('stomp', e, 1.5); Music.play('boss'); this.shake = 1;
+    Audio2.play('stomp', e, 1.5); Music.play('rotblade'); this.shake = 1;
     this.msg('HELIX WARDEN ONLINE', 0xff6020);
   },
   mutate() {
