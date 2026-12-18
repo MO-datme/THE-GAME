@@ -203,12 +203,12 @@ const Story = {
     if (e.npcKill === 'saint') { this.flag('saint_dead'); this.flag('saint_rot_state', 'killed'); this.rep('rotters', -40); Game.spawnPickup(e.x, e.y, { item: 'key_drain' }); if (!Game.hasItem('ledger')) Game.spawnPickup(e.x + 0.4, e.y, { item: 'ledger' }); }
     if (e.type === 'mother') {
       this.flag('mother_killed'); this.flag('mother_done'); this.flag('mother_state', 'killed'); this.quest('mother', 'killed'); this.rep('bloom', -60);
-      Game.spawnPickup(e.x, e.y, { item: 'sample' }); Game.openLockedDoorsByFlag('mother_done'); Music.play('drain');
+      Game.spawnPickup(e.x, e.y, { item: 'sample' }); Game.openLockedDoorsByFlag('mother_done'); Music.play(Game.level.def.music);
       const s = Game.npcs.find(n => n.npc === 'elder'); if (s) { s.destroy(); Game.npcs = Game.npcs.filter(n => n !== s); }
       this.flag('elder_gone'); this.flag('sough_dead');
       this.later(() => Game.msg('Somewhere in the camp, Elder Sough stops breathing mid-sentence.', 0xb090d0), 2);
     }
-    if (e.type === 'warden') { this.flag('kade_dead'); this.quest('tower', 'done'); Music.play('tower'); Game.msg('Director Kade is finished. The Core terminal is open.', 0x60ff90); this.later(() => this.shard(6), 1.2); }
+    if (e.type === 'warden') { this.flag('kade_dead'); this.quest('tower', 'done'); Music.play(Game.level.def.music); Game.msg('Director Kade is finished. The Core terminal is open.', 0x60ff90); this.later(() => this.shard(6), 1.2); }
     if (e.isFenn) this.fennDown(e, true);
     if (e.isLemShambler) { this.flag('lem_put_down'); }
     if (e.npcKill === 'rook') { this.flag('rook_state', 'killed'); this.quest('bridge', 'killed'); this.rep('lantern', -50); }

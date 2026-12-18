@@ -74,6 +74,27 @@ CHARS = {
  'warden': (H, "a huge white bipedal mech war-frame, glass cockpit with a pilot inside, big cannon arm on the left, rocket pod on the right shoulder, cyan glowing lights", 'a cold silver-haired corporate executive inside the glass cockpit of a white mech war-frame, cyan cockpit lights', 'corporate tower core'),
  'mother': (X, "an enormous grotesque mutant flesh mound, purple and mauve fleshy body, many tentacle roots, dozens of glowing yellow eyes, dark central maw, green moss growths, glowing lime spores", 'an enormous grotesque mutant flesh mound with dozens of glowing yellow eyes and a dark central maw, purple flesh, glowing lime spores', 'glowing sewer chamber'),
 }
+# ---------------- crowd archetypes: the random street walkers draw from these (most important first) ----------------
+# key: crowd_<n>; the walker's name comes from CROWD_NAMES in src/50_entities.js, same order
+CROWD = {
+ 'crowd_0': (H, "a tired dock hand, grey knit cap, orange hi-vis work jacket, dark cargo trousers, heavy boots",
+             "a tired dock hand, grey knit cap, orange hi-vis collar, stubble, weary eyes", "rainy canal docks at night"),
+ 'crowd_1': (H, "a fast street courier, cyan cycling visor, black windbreaker with neon stripes, satchel bag, tight trousers",
+             "a young street courier, cyan visor pushed up, black windbreaker with neon stripes, alert grin", "neon market street at night"),
+ 'crowd_2': (H, "a hunched scrap picker, patched brown poncho, gas mask hanging at the neck, sack of scrap over the shoulder",
+             "a gaunt scrap picker, patched brown hood, gas mask at the neck, grimy face", "junk heap alley in rain"),
+ 'crowd_3': (H, "an off-shift nurse, pale blue scrubs under a grey rain coat, face mask pulled down, tired",
+             "an off-shift nurse, pale blue scrubs, grey rain coat collar, mask pulled down, exhausted eyes", "flickering clinic doorway at night"),
+ 'crowd_4': (H, "a night vendor woman, magenta neon apron over a dark jacket, hair in a high bun, carrying a tray of glowing snacks",
+             "a night vendor woman, magenta neon apron, high hair bun, cheerful hard eyes", "neon food stall at night"),
+ 'crowd_5': (H, "a vat worker, yellow chemical-stained overalls, rubber gloves, respirator mask, green glowing stains",
+             "a vat worker with a respirator mask, yellow stained overalls collar, tired eyes", "toxic factory gate with green lights"),
+ 'crowd_6': (H, "a teen street kid, oversized purple jacket, cracked cyan goggles, patched trousers, sneakers",
+             "a teen street kid, oversized purple jacket, cracked cyan goggles on the forehead, cheeky look", "neon alley with graffiti"),
+ 'crowd_7': (X, "a mildly mutated local, grey hoodie, lavender skin with a few glowing lime green spots, bandaged arm",
+             "a mildly mutated local in a grey hoodie, lavender skin with a few glowing lime green spots, wary eyes", "slum alley with glowing fungus"),
+}
+CHARS.update(CROWD)
 # player background headshots (character creation)
 PLAYER = {
  'bg_cop': "a former riot police officer courier, short dark hair, scar, worn black ward jacket with torn badge, alert hard eyes, glowing chip behind the ear",

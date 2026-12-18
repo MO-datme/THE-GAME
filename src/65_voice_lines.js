@@ -62,6 +62,7 @@ const LINE_EMOTIONS = {
   'T.pump_plaque': { p0: 'flat', p1: 'glitch' },
   'T.pipe_scratch': { _: 'flat' },
   'T.lantern_radio': { a: 'flat', b: 'sad@okoro', c: 'worried@okoro' },
+  'T.radio': { _: 'flat' },
   'T.kade_desk': { _: 'flat' },
   'T.lab_term': { a: 'flat', b: 'alert' },
   'T.fenn_locker': { _: 'flat' },

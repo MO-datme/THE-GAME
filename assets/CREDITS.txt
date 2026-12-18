@@ -14,6 +14,10 @@ Processing: mono, silence-trimmed, shortened, peak-normalised, re-encoded as Ogg
 (tools/sfx_pack.js holds the exact source -> name mapping). tools/build.js embeds them in dist/index.html.
 
 All music, voices, the lullaby and stingers are synthesised procedurally in src/20_audio.js (original).
+The combat track "Rotblade" (cyber-metal), the radio tracks "Fight" (dark drum & bass) and "Rave", and the area tracks "Grind", "Industrial" and "Void" are original dark techno pieces synthesised in src/20_audio.js:
+melody, riff, harmony and drums are our own; no existing melody, recording or sample is used.
+Bio weapon sounds assets/sfx/bio_*.ogg are synthesised by tools/bio_sfx.py (original).
+Ambient beds assets/sfx/amb_{rain,city,drip,wind,vent}__0.ogg are synthesised by tools/amb_synth.py (original).
 
 NEON ROT - art credits
 
