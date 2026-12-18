@@ -13,11 +13,18 @@ if (fs.existsSync(sfxDir)) for (const f of fs.readdirSync(sfxDir).sort()) {
   (sfx[m[1]] = sfx[m[1]] || [])[+m[2]] = b; sfxBytes += b.length; sfxCount++;
 }
 for (const k in sfx) sfx[k] = sfx[k].filter(Boolean);
-const sfxJs = 'const SFX_DATA = ' + JSON.stringify(sfx) + ';';
+// Retro Diffusion art (assets/art/spr_*.png view strips, head_*.png headshots; made by tools/art_pack.py) -> ART_DATA = { name: b64 }
+const artDir = path.join(root, 'assets', 'art'), art = {};
+let artBytes = 0;
+if (fs.existsSync(artDir)) for (const f of fs.readdirSync(artDir).sort()) {
+  if (!/^(spr|head)_.+\.png$/.test(f)) continue;
+  const b = fs.readFileSync(path.join(artDir, f)).toString('base64'); art[f.slice(0, -4)] = b; artBytes += b.length;
+}
+const sfxJs = 'const SFX_DATA = ' + JSON.stringify(sfx) + ';\nconst ART_DATA = ' + JSON.stringify(art) + ';';
 let html = fs.readFileSync(path.join(src, 'template.html'), 'utf8');
 if (html.includes('/*SFX*/')) html = html.replace('/*SFX*/', () => sfxJs);
 else html = html.replace('/*GAME*/', () => sfxJs + '\n/*GAME*/');
 html = html.replace('/*THREE*/', () => three).replace('/*GAME*/', () => game);
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(root, 'dist', 'index.html'), html);
-console.log('built', (html.length / 1024).toFixed(0) + ' KB', `(sfx: ${sfxCount} samples, ${(sfxBytes / 1024).toFixed(0)} KB b64)`, files.join(', '));
+console.log('built', (html.length / 1024).toFixed(0) + ' KB', `(sfx: ${sfxCount} samples, ${(sfxBytes / 1024).toFixed(0)} KB b64; art: ${Object.keys(art).length} images, ${(artBytes / 1024).toFixed(0)} KB b64)`, files.join(', '));

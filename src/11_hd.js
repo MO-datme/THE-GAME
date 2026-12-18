@@ -320,7 +320,8 @@ const Portrait = {
   forSprite(key, spr, w, h) {
     if (!spr) return null;
     const ck = 'S:' + key; if (this.cache[ck] !== undefined) return this.cache[ck];
-    let out = null;
+    let out = typeof Art !== 'undefined' ? Art.head(key) : null;
+    if (out) return this.cache[ck] = out;
     if (spr.kind === 'humanoid' && typeof Bust !== 'undefined') { try { out = Bust.paint(spr, key); } catch (e) { console.error(e); out = null; } if (out) return this.cache[ck] = out; }
     try {
       const W = 480, H = Math.round(W * h / w);

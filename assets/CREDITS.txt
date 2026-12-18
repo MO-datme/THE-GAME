@@ -14,3 +14,10 @@ Processing: mono, silence-trimmed, shortened, peak-normalised, re-encoded as Ogg
 (tools/sfx_pack.js holds the exact source -> name mapping). tools/build.js embeds them in dist/index.html.
 
 All music, voices, the lullaby and stingers are synthesised procedurally in src/20_audio.js (original).
+
+NEON ROT - art credits
+
+Character sprites (assets/art/spr_*.png, 5 view angles each, mirrored in game for 8 directions) and
+headshots (assets/art/head_*.png) were generated for this project with Retro Diffusion
+(www.retrodiffusion.ai): RD Core "scifi" and "horror" styles for the base sprites and headshots,
+and the Advanced Animation "rotate" model for the turnarounds. Raw outputs are in assets/art/raw/.

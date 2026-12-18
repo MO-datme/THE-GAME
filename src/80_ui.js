@@ -288,14 +288,18 @@ const UIS = {
         if (UI.inRect(x + 4, yy, 30, 1)) c.bg = i;
         if (UI.button(x + 4, yy, 30, b.name, { selected: c.bg === i, hl: C.pink })) { c.bg = i; }
       });
-      const b = BACKGROUNDS[c.bg], dx = x + 38, dw = W - 42;
-      UI.box(dx, by + 1, dw, 16, C.pink, C.panel, 1, b.name.toUpperCase(), false);
+      const b = BACKGROUNDS[c.bg], dx = x + 38, dw0 = W - 42;
+      UI.box(dx, by + 1, dw0, 16, C.pink, C.panel, 1, b.name.toUpperCase(), false);
+      // generated headshot of the courier for this background, on the right of the panel
+      const face = typeof Art !== 'undefined' && Art.head('bg_' + b.id);
+      const fh = 14 * HD.ch, fw = fh * 0.8, fc = face && dw0 > 60 ? Math.ceil(fw / HD.cw) + 2 : 0, dw = dw0 - fc;
+      if (fc) Portrait.card(face, (dx + dw) * HD.cw, (by + 2) * HD.ch, fw, fh, { col: C.pink, tag: 'COURIER' });
       wrap(b.desc, dw - 4).forEach((l, i) => UI.text(dx + 2, by + 3 + i, l, C.white));
       UI.text(dx + 2, by + 7, 'Bonuses: ' + Object.keys(b.stats).map(k => `+${b.stats[k]} ${k}`).join('  '), C.green);
       UI.text(dx + 2, by + 8, 'Ability: ' + ABILITIES[b.ability].name + ' (Q)', C.amber);
       wrap(ABILITIES[b.ability].desc, dw - 4).forEach((l, i) => UI.text(dx + 4, by + 9 + i, l, C.dim));
-      UI.text(dx + 2, by + 11, 'Starts with: ' + b.start.map(w => WEAPONS[w].name).join(', ') + ', ' + ARMOR[b.armor].name, C.white);
-      UI.text(dx + 2, by + 13, b.tag, 0xb0a0ff);
+      wrap('Starts with: ' + b.start.map(w => WEAPONS[w].name).join(', ') + ', ' + ARMOR[b.armor].name, dw - 4).forEach((l, i) => UI.text(dx + 2, by + 11 + i, l, C.white));
+      wrap(b.tag, dw - 4).forEach((l, i) => UI.text(dx + 2, by + 13 + i, l, 0xb0a0ff));
       if (Input.hit('Enter')) next();
     } else if (c.step === 2) {
       const b = BACKGROUNDS[c.bg];

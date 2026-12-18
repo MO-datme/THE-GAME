@@ -18,6 +18,8 @@ const Sprites = {
     return this.cache[key] = o;
   },
   buildView(o, v) {
+    const art = typeof Art !== 'undefined' && Art.sprite(o.key);
+    if (art) return Art.frames(o, v, art);
     const spr = o.spr, k = spr.kind, W = v ? 80 : 96, H = Math.round(W * o.h / o.w);
     const frames = [];
     for (let f = 0; f < 6; f++) {

@@ -1,0 +1,87 @@
+// ===================================================================
+// Art: Retro Diffusion pixel-art sprites and headshots (embedded by tools/build.js as ART_DATA).
+//   spr_<id>  a strip of 5 view cells (0 front, 1 front-3/4, 2 side, 3 back-3/4, 4 back), all facing
+//             screen-right; the entity mirrors views 5..7 with uFlip like the procedural sprites.
+//   head_<id> a 120x150 headshot for dialogue / comms ID cards.
+// Sprites and Portrait use these when present and fall back to the procedural drawings otherwise.
+// The 6 animation frames (idle, walk A, walk B, attack, pain, corpse) are derived from each view.
+// ===================================================================
+const Art = {
+  img: {}, ready: null,
+  on: !/[?&]art=0\b/.test(typeof location !== 'undefined' ? location.search : ''),   // ?art=0 shows the procedural art for comparison
+  ALIAS: { rook2: 'rook', hush2: 'hush', okoro2: 'okoro' },
+  load() {
+    const D = typeof ART_DATA !== 'undefined' ? ART_DATA : {}, ps = [];
+    for (const k in D) {
+      const im = new Image(); im.src = 'data:image/png;base64,' + D[k]; this.img[k] = im;
+      ps.push(im.decode ? im.decode().catch(() => {}) : new Promise(r => { im.onload = im.onerror = r; }));
+    }
+    return this.ready = Promise.all(ps);
+  },
+  id(key) { let k = String(key || ''); if (k.startsWith('npc_')) k = k.slice(4); return this.ALIAS[k] || k; },
+  ok(im) { return !!(im && im.complete && im.naturalWidth > 0); },
+  sprite(key) { if (!this.on) return null; const im = this.img['spr_' + this.id(key)]; return this.ok(im) ? im : null; },
+  headCache: {},
+  // 240x300 portrait canvas: the generated headshot, or a crop of the sprite's head if there is none
+  head(key) {
+    if (!this.on) return null;
+    const id = this.id(key);
+    if (this.headCache[id] !== undefined) return this.headCache[id];
+    const P = document.createElement('canvas'); P.width = 240; P.height = 300;
+    const g = P.getContext('2d'); g.imageSmoothingEnabled = false;
+    const h = this.img['head_' + id], s = this.sprite(id);
+    if (this.ok(h)) g.drawImage(h, 0, 0, 240, 300);
+    else if (s) {
+      const { cw, ch } = this.cells(s), sh = Math.min(ch, cw * 1.25 * 0.85), sw = sh * 0.8;
+      const bg = g.createLinearGradient(0, 0, 0, 300); bg.addColorStop(0, '#16202a'); bg.addColorStop(1, '#05080c'); g.fillStyle = bg; g.fillRect(0, 0, 240, 300);
+      g.drawImage(s, (cw - sw) / 2, 0, sw, sh, 0, 12, 240, 288);
+    } else return this.headCache[id] = null;
+    return this.headCache[id] = P;
+  },
+  cells(im) { const n = im.naturalWidth >= im.naturalHeight * 2 ? 5 : 1; return { n, cw: Math.floor(im.naturalWidth / n), ch: im.naturalHeight }; },
+  // frames for view v of Sprites object o -> [6 textures]
+  frames(o, v, im) {
+    const { n, cw, ch } = this.cells(im), cv = Math.min(v || 0, n - 1);
+    const W = 128, H = Math.round(W * o.h / o.w), spr = o.spr || {};
+    const s = Math.min(W * 0.98 / cw, H * 0.985 / ch), dw = cw * s, dh = ch * s, x0 = (W - dw) / 2, y0 = H - dh;
+    const th = (v || 0) * Math.PI / 4, fwd = Math.sin(th), front = Math.cos(th);
+    const gun = spr.gun || spr.kind === 'drone' || spr.kind === 'turret' || spr.kind === 'warden';
+    const out = [];
+    const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; };
+    const blit = (g) => g.drawImage(im, cv * cw, 0, cw, ch, x0, y0, dw, dh);
+    const tint = (g, col) => { g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, W, H); g.restore(); };
+    for (let f = 0; f < 6; f++) {
+      if (f === 5 && v) { out.push(o.views[0][5]); continue; }
+      const [c, g] = mk();
+      g.save();
+      if (f === 1 || f === 2) { // walk: shear from the feet + a small bob
+        const k = (f === 1 ? 1 : -1) * 0.045;
+        g.translate(W / 2, H); g.transform(1, 0, -k, 0.975, 0, 0); g.translate(-W / 2, -H); blit(g);
+      } else if (f === 3) { // attack: lunge toward the facing side, swell slightly
+        g.translate(W / 2 + fwd * W * 0.04, H); g.scale(1.05, 1.03); g.transform(1, 0, -fwd * 0.06, 1, 0, 0); g.translate(-W / 2, -H); blit(g);
+      } else if (f === 4) { // pain: recoil backwards
+        g.translate(W / 2, H); g.rotate(-0.12 - fwd * 0.05); g.translate(-W / 2, -H); blit(g);
+      } else if (f === 5) { // corpse: the front view laid flat on a pool of blood (or oil)
+        const sc = Math.min(W * 0.96 / dh, (H * 0.6) / dw), lw = dh * sc, lh = dw * sc;
+        g.fillStyle = spr.kind === 'drone' || spr.kind === 'turret' || spr.kind === 'warden' ? 'rgba(20,20,24,0.8)' : 'rgba(90,6,10,0.9)';
+        g.beginPath(); g.ellipse(W / 2, H - 3, W * 0.47, Math.max(3, H * 0.05), 0, 0, Math.PI * 2); g.fill();
+        if (spr.kind === 'humanoid') { g.translate(W / 2, H - lh / 2 - 1); g.rotate(-Math.PI / 2); g.drawImage(im, 0, 0, cw, ch, -lh / 2, -lw / 2, lh, lw); }
+        else { const sh = dh * 0.42; g.drawImage(im, 0, 0, cw, ch, x0, H - sh - 1, dw, sh); } // creatures and machines: crumpled flat
+      } else blit(g);
+      g.restore();
+      if (f === 4) tint(g, 'rgba(255,40,40,0.38)');
+      if (f === 5) tint(g, 'rgba(10,0,4,0.35)');
+      if (f === 3) {
+        tint(g, 'rgba(255,255,255,0.12)');
+        if (gun && front > -0.8) { // muzzle flash at the weapon side
+          const mx = W / 2 + (Math.abs(front) > 0.6 ? -dw * 0.12 : dw * 0.46 * Math.sign(fwd || 1)), my = y0 + dh * 0.45, r = W * 0.09;
+          g.fillStyle = '#fff2a0'; g.beginPath(); g.moveTo(mx - r, my); g.lineTo(mx, my - r * 1.2); g.lineTo(mx + r, my); g.lineTo(mx, my + r * 1.2); g.closePath(); g.fill();
+          g.fillStyle = '#ffffff'; g.beginPath(); g.arc(mx, my, r * 0.4, 0, Math.PI * 2); g.fill();
+        }
+      }
+      out.push(Sprites.tex(c));
+    }
+    return out;
+  }
+};
+Art.load();

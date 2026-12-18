@@ -27,6 +27,7 @@ window.addEventListener('error', e => { const el = document.getElementById('err'
 window.Game = Game; window.R = R; window.UI = UI; window.Weap = Weap; window.Story = Story; window.Dialog = Dialog; window.UIS = UIS; window.P = P; window.Audio2 = Audio2; window.LEVELS = LEVELS; window.Input = Input; window.Shop = Shop; window.DIALOGS = DIALOGS;
 (async () => {
   try { await Promise.race([document.fonts.load('bold 30px "IBM Plex Mono"'), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
+  try { await Promise.race([Art.ready, new Promise(r => setTimeout(r, 4000))]); } catch (e) {}
   Game.init();
 })();
 </script>
