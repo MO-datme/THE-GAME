@@ -783,11 +783,11 @@ const SONGS = {
     lead: MPL(['0 - - 4 - - 6 - 7 - 6 - 4 - 2 -', '4 - - - - - - - 2 - 3 - 4 - - -', '7 - - 9 - - 11 - 12 - - - 11 9 7 -', '6 - - - - - - - 4 - - - 6 - - -']), leadOct: 1, glide: 0.05
   },
   // combat: plays whenever a fight breaks out outside a boss arena. Original fast heist-action electronic written
-  // to the brief "constant intensity, fast paced, like Payday 2 music, lighter bass": 160 BPM, C minor i-VI-III-VII,
+  // to the brief "constant intensity, fast paced, like Payday 2 music, lighter bass" (then sped up 1.6x at the user's request): 256 BPM, C minor i-VI-III-VII,
   // four-on-the-floor with 16th hats and a tight backbeat, an off-beat rolling bass kept light and
   // steady muted guitar 8ths for grit; no synth lead or arp (per the user). One continuous section, never drops out.
   combat: {
-    bpm: 160, root: 48, scale: 'minor', vol: 0.95, prog: [0, 5, 2, 6], swing: 0, block: 8, form: 'B', loop: 0,
+    bpm: 256, root: 48, scale: 'minor', vol: 0.95, prog: [0, 5, 2, 6], swing: 0, block: 8, form: 'B', loop: 0,
     kick: 'x...x...x...x...', snare: '....x.......x...', snareDry: true, clap: '....x.......x...', hat: 'xxxxxxxxxxxxxxxx', ohat: '..x...x...x...x.', hatGain: 1.5,
     crashEvery: 8, pump: 0.35, kickVol: 0.7,
     bass: MP('. 0 12 0 . 0 12 0 . 0 12 0 . 0 12 0'), bassType: 'roll', bassOct: -2, bassVol: 0.45,
