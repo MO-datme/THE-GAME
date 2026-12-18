@@ -422,9 +422,30 @@ class Level {
     let c = 99;
     for (let ty = Math.floor(y - r); ty <= Math.floor(y + r); ty++) for (let tx = Math.floor(x - r); tx <= Math.floor(x + r); tx++) {
       const t = this.T(tx, ty); if (t.solid || t.c === null || t.c === undefined) continue;
-      const cx = clamp(x, tx, tx + 1), cy = clamp(y, ty, ty + 1); if ((x - cx) ** 2 + (y - cy) ** 2 < r * r) c = Math.min(c, t.c);
+      // an open door's slab hangs just under its tile's ceiling (and lower while it is still rising): its bottom edge is the ceiling there
+      const d = t.doorRef, tc = d && d.mesh ? Math.min(t.c, d.mesh.position.y - d.hgt / 2) : t.c;
+      const cx = clamp(x, tx, tx + 1), cy = clamp(y, ty, ty + 1); if ((x - cx) ** 2 + (y - cy) ** 2 < r * r) c = Math.min(c, tc);
     }
     return c;
+  }
+  // highest floor over open tiles within r of (x, y): a step the body can walk up (<= 0.42) still stands above a low (sliding) eye
+  floorNear(x, y, r) {
+    let f = -99;
+    for (let ty = Math.floor(y - r); ty <= Math.floor(y + r); ty++) for (let tx = Math.floor(x - r); tx <= Math.floor(x + r); tx++) {
+      const t = this.T(tx, ty); if (t.solid) continue;
+      const cx = clamp(x, tx, tx + 1), cy = clamp(y, ty, ty + 1); if ((x - cx) ** 2 + (y - cy) ** 2 < r * r) f = Math.max(f, t.f || 0);
+    }
+    return f;
+  }
+  // push the point (x, y) out to r from every wall or closed door that rises above height z; returns [x, y]
+  // (the camera uses it: the body can overlap a crate's side while it drops off the crate's top)
+  pushOut(x, y, r, z) {
+    for (let k = 0; k < 2; k++) for (let ty = Math.floor(y - r); ty <= Math.floor(y + r); ty++) for (let tx = Math.floor(x - r); tx <= Math.floor(x + r); tx++) {
+      const t = this.T(tx, ty); if (!(t.solid && (t.h ?? 99) > z) && !(t.doorRef && t.doorRef.open < 0.85)) continue;
+      const cx = clamp(x, tx, tx + 1), cy = clamp(y, ty, ty + 1), d = Math.hypot(x - cx, y - cy);
+      if (d < r && d > 1e-6) { x = cx + (x - cx) * r / d; y = cy + (y - cy) * r / d; }
+    }
+    return [x, y];
   }
   // is tile blocked for a mover standing at floor height fz
   blocked(tx, ty, fz, isEnemy = false, fly = 0) {

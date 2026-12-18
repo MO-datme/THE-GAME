@@ -371,17 +371,7 @@ const Game = {
     p.eyeK = lerp(p.eyeK || 0, p.slideT > 0 ? 1 : 0, Math.min(1, dt * 14));
     const eye = 0.62 - p.eyeK * PACE.slideEye;
     let cx = p.x + rand(-1, 1) * A, cy = p.y + rand(-1, 1) * A;
-    // radius of the near plane's farthest corner from the eye; grows with FOV (incl. dash kick) and with wide aspect ratios
-    const C = R.camera, tv = Math.tan(C.fov * Math.PI / 360), nr = C.near * Math.sqrt(1 + tv * tv * (1 + C.aspect * C.aspect));
-    const camR = Math.min(0.21, Math.max(PACE.camR, nr + 0.015)), camClear = Math.max(PACE.camClear, nr + 0.015);
-    // keep the shaken camera inside the body's radius, so its near plane never pokes into a wall
-    const L = this.level; if (L && !this.canStand(cx, cy, camR, p.z, p)) { cx = p.x; cy = p.y; }
-    let camZ = p.z + eye + Math.sin(p.bob || 0) * PACE.bob * bob - (p.landK || 0) * PACE.landDip + rand(-1, 1) * A * 0.6 + (p.dead ? -0.45 : 0);
-    // and under the ceiling: jumps, hops and bob squash the eye instead of poking through
-    if (L) camZ = Math.max(p.z + 0.12, Math.min(camZ, L.ceilNear(cx, cy, camR) - camClear));
-    R.camera.position.set(cx, camZ, cy);
-    R.camera.rotation.set(p.pitch + (p.dead ? 0.3 : 0) + rand(-1, 1) * Rr, -p.a - Math.PI / 2 + rand(-1, 1) * Rr * 0.6, p.dead ? 0.4 : (p.roll || 0) + rand(-1, 1) * Rr * 0.5);
-    // FOV kick (dash / slide / sprint), eased back
+    // FOV kick (dash / slide / sprint), eased back; set before the clamps below so they size the near plane this frame renders with
     const want = p.dead ? 0 : (p.dashT > 0 ? PACE.fovKickDash : p.slideT > 0 ? PACE.fovKickSlide : p.sprinting ? PACE.fovKickSprint : 0);
     const cur = this.fovKick || 0, nk = lerp(cur, want, Math.min(1, dt * (want > cur ? 16 : PACE.fovDecay)));
     if (Math.abs(nk - cur) > 0.002 || (nk === 0 && cur !== 0)) {
@@ -389,6 +379,19 @@ const Game = {
       if (this._fovBase === undefined || this._fovAspect !== R.camera.aspect || this._fovSet !== this.settings.fov) { R.applyFov(); this._fovBase = R.camera.fov; this._fovAspect = R.camera.aspect; this._fovSet = this.settings.fov; }
       R.camera.fov = this._fovBase + this.fovKick; R.camera.updateProjectionMatrix();
     }
+    // radius of the near plane's farthest corner from the eye; grows with FOV (incl. dash kick) and with wide aspect ratios
+    const C = R.camera, tv = Math.tan(C.fov * Math.PI / 360), nr = C.near * Math.sqrt(1 + tv * tv * (1 + C.aspect * C.aspect));
+    const camR = Math.min(0.21, Math.max(PACE.camR, nr + 0.015)), camClear = Math.max(PACE.camClear, nr + 0.015);
+    // keep the shaken camera inside the body's radius, so its near plane never pokes into a wall
+    // (canStand without `self`: passing the player made it collide with itself, which silently cancelled all sideways shake)
+    const L = this.level; if (L && !this.canStand(cx, cy, camR, p.z, null)) { cx = p.x; cy = p.y; }
+    let camZ = p.z + eye + Math.sin(p.bob || 0) * PACE.bob * bob - (p.landK || 0) * PACE.landDip + rand(-1, 1) * A * 0.6 + (p.dead ? -0.45 : 0);
+    // the body itself can sit closer than camR to a wall (dropping off a crate's edge beside it): push the eye clear
+    if (L) [cx, cy] = L.pushOut(cx, cy, camR, camZ - camR);
+    // and under the ceiling: jumps, hops and bob squash the eye instead of poking through; never closer to the floor than the near plane either
+    if (L) camZ = Math.max(p.z + 0.12, L.floorNear(cx, cy, camR) + camClear, Math.min(camZ, L.ceilNear(cx, cy, camR) - camClear));
+    R.camera.position.set(cx, camZ, cy);
+    R.camera.rotation.set(p.pitch + (p.dead ? 0.3 : 0) + rand(-1, 1) * Rr, -p.a - Math.PI / 2 + rand(-1, 1) * Rr * 0.6, p.dead ? 0.4 : (p.roll || 0) + rand(-1, 1) * Rr * 0.5);
     Audio2.listener = { x: p.x, y: p.y, a: p.a };
   },
 
