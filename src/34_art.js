@@ -4,7 +4,8 @@
 //             screen-right; the entity mirrors views 5..7 with uFlip like the procedural sprites.
 //   head_<id> a 120x150 headshot for dialogue / comms ID cards.
 // Sprites and Portrait use these when present and fall back to the procedural drawings otherwise.
-// The 6 animation frames (idle, walk A, walk B, attack, pain, corpse) are derived from each view.
+// The 6 animation frames (idle, walk A, walk B, attack, pain, corpse) are derived from each view,
+// except where anim_<id> (6 cells: front walk A/B/attack, side walk A/B/attack) supplies generated ones.
 // ===================================================================
 const Art = {
   img: {}, ready: null,
@@ -73,6 +74,8 @@ const Art = {
     const th = (v || 0) * Math.PI / 4, fwd = Math.sin(th), front = Math.cos(th);
     const gun = spr.gun || spr.kind === 'drone' || spr.kind === 'turret' || spr.kind === 'warden';
     const out = [];
+    // real generated walk/attack frames for the front (v0) and side (v2) views, when present
+    const an = this.on && (v === 0 || v === 2) && this.img['anim_' + this.id(o.key)], anOk = this.ok(an), ab = v === 2 ? 3 : 0;
     const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; };
     const blit = (g) => g.drawImage(im, cv * cw, 0, cw, ch, x0, y0, dw, dh);
     const tint = (g, col) => { g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, W, H); g.restore(); };
@@ -80,6 +83,7 @@ const Art = {
       if (f === 5 && v) { out.push(o.views[0][5]); continue; }
       const [c, g] = mk();
       g.save();
+      if (anOk && f >= 1 && f <= 3) { g.drawImage(an, (ab + f - 1) * cw, 0, cw, ch, x0, y0, dw, dh); g.restore(); out.push(Sprites.tex(c)); continue; }
       if (f === 1 || f === 2) { // walk: shear from the feet + a small bob
         const k = (f === 1 ? 1 : -1) * 0.045;
         g.translate(W / 2, H); g.transform(1, 0, -k, 0.975, 0, 0); g.translate(-W / 2, -H); blit(g);
