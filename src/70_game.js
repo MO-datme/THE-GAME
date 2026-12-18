@@ -38,7 +38,7 @@ const PACE = {
 const Game = {
   state: 'boot', level: null, scene: null, player: null, enemies: [], npcs: [], pickups: [], props: [], projs: [], parts: [], floaters: [], lights: [],
   flags: {}, rep: {}, quests: {}, stats: { kills: 0, time: 0 }, msgs: [], difficulty: 1, pendingMusic: null, flashSky: 0, glitch: 0, shake: 0,
-  settings: { v: 2, fov: 112, sens: 1, master: 0.85, music: 0.35, sfx: 0.9, solid: false, invert: false, detail: 1, edges: true },
+  settings: { v: 3, fov: 112, sens: 1, master: 0.85, music: 0.35, sfx: 0.9, solid: false, invert: false, detail: 3, edges: true },
   explored: null, flow: null, flowFrom: -1, flowT: 0, endingKind: null, t: 0,
 
   diffMul() { return [{ hp: 0.75, dmg: 0.6 }, { hp: 1, dmg: 1 }, { hp: 1.25, dmg: 1.4 }][this.difficulty]; },
@@ -53,7 +53,7 @@ const Game = {
   init() {
     R.init(); VM.init();
     Input.init(R.renderer.domElement);
-    const s = Store.get('settings'); if (s) { if (!s.v) { s.v = 2; s.music = Math.min(s.music ?? 0.35, 0.35); } Object.assign(this.settings, s); }
+    const s = Store.get('settings'); if (s) { if (!s.v) { s.v = 2; s.music = Math.min(s.music ?? 0.35, 0.35); } if (s.v < 3) { s.v = 3; s.detail = Math.max(s.detail ?? 1, 3); } Object.assign(this.settings, s); }
     this.applySettings();
     this.loadLevel('rustline', { preview: true });
     this.setState('title');

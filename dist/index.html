@@ -216,11 +216,12 @@ const R = {
     this.renderer.setPixelRatio(this.dpr);
     this.renderer.setSize(W, H, true);
     const det = (typeof Game !== 'undefined' && Game.settings && Game.settings.detail) ?? 1;
-    const div = [200, 255, 320][det] || 255; this._det = det;
-    let cellW = clamp(W / div, 3.8, 9);
+    // glyph columns across the screen per detail level: NORMAL, HIGH, ULTRA, EXTREME, MAX
+    const div = [200, 255, 320, 420, 540][det] || 255; this._det = det;
+    let cellW = clamp(W / div, det >= 3 ? 2.6 : 3.8, 9);
     let cols = Math.round(W / cellW);
     let rows = Math.round(H / (cellW * 1.72));
-    cols = clamp(cols, 120, 420); rows = clamp(rows, 40, 160);
+    cols = clamp(cols, 120, det >= 3 ? 720 : 420); rows = clamp(rows, 40, det >= 3 ? 280 : 160);
     this.cols = cols; this.rows = rows;
     this.camera.aspect = W / H; this.applyFov();
     if (this.target) this.target.dispose();
@@ -9643,7 +9644,7 @@ const PACE = {
 const Game = {
   state: 'boot', level: null, scene: null, player: null, enemies: [], npcs: [], pickups: [], props: [], projs: [], parts: [], floaters: [], lights: [],
   flags: {}, rep: {}, quests: {}, stats: { kills: 0, time: 0 }, msgs: [], difficulty: 1, pendingMusic: null, flashSky: 0, glitch: 0, shake: 0,
-  settings: { v: 2, fov: 112, sens: 1, master: 0.85, music: 0.35, sfx: 0.9, solid: false, invert: false, detail: 1, edges: true },
+  settings: { v: 3, fov: 112, sens: 1, master: 0.85, music: 0.35, sfx: 0.9, solid: false, invert: false, detail: 3, edges: true },
   explored: null, flow: null, flowFrom: -1, flowT: 0, endingKind: null, t: 0,
 
   diffMul() { return [{ hp: 0.75, dmg: 0.6 }, { hp: 1, dmg: 1 }, { hp: 1.25, dmg: 1.4 }][this.difficulty]; },
@@ -9658,7 +9659,7 @@ const Game = {
   init() {
     R.init(); VM.init();
     Input.init(R.renderer.domElement);
-    const s = Store.get('settings'); if (s) { if (!s.v) { s.v = 2; s.music = Math.min(s.music ?? 0.35, 0.35); } Object.assign(this.settings, s); }
+    const s = Store.get('settings'); if (s) { if (!s.v) { s.v = 2; s.music = Math.min(s.music ?? 0.35, 0.35); } if (s.v < 3) { s.v = 3; s.detail = Math.max(s.detail ?? 1, 3); } Object.assign(this.settings, s); }
     this.applySettings();
     this.loadLevel('rustline', { preview: true });
     this.setState('title');
@@ -10955,8 +10956,8 @@ const UIS = {
     row(3, 'Mouse sensitivity', S.sens.toFixed(1), () => { S.sens = clamp(S.sens - 0.1, 0.2, 3); Game.applySettings(); }, () => { S.sens = clamp(S.sens + 0.1, 0.2, 3); Game.applySettings(); });
     row(4, 'Render mode', S.solid ? 'SOLID' : 'GLYPH', () => { S.solid = !S.solid; Game.applySettings(); }, () => { S.solid = !S.solid; Game.applySettings(); });
     row(5, 'Invert mouse Y', S.invert ? 'ON' : 'OFF', () => { S.invert = !S.invert; Game.applySettings(); }, () => { S.invert = !S.invert; Game.applySettings(); });
-    const DET = ['NORMAL', 'HIGH', 'ULTRA'];
-    row(6, 'Glyph detail', DET[S.detail ?? 1], () => { S.detail = clamp((S.detail ?? 1) - 1, 0, 2); Game.applySettings(); }, () => { S.detail = clamp((S.detail ?? 1) + 1, 0, 2); Game.applySettings(); });
+    const DET = ['NORMAL', 'HIGH', 'ULTRA', 'EXTREME', 'MAX'];
+    row(6, 'Glyph detail', DET[S.detail ?? 3], () => { S.detail = clamp((S.detail ?? 3) - 1, 0, 4); Game.applySettings(); }, () => { S.detail = clamp((S.detail ?? 3) + 1, 0, 4); Game.applySettings(); });
     row(7, 'Edge outlines', S.edges ? 'ON' : 'OFF', () => { S.edges = !S.edges; Game.applySettings(); }, () => { S.edges = !S.edges; Game.applySettings(); });
     row(8, 'Field of view', (S.fov || 112) + '°', () => { S.fov = clamp((S.fov || 112) - 4, 90, 130); Game.applySettings(); }, () => { S.fov = clamp((S.fov || 112) + 4, 90, 130); Game.applySettings(); });
     // FX quality (post effects, particles); applied to R.quality every frame by UIS.draw

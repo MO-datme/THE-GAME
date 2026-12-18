@@ -245,8 +245,8 @@ const UIS = {
     row(3, 'Mouse sensitivity', S.sens.toFixed(1), () => { S.sens = clamp(S.sens - 0.1, 0.2, 3); Game.applySettings(); }, () => { S.sens = clamp(S.sens + 0.1, 0.2, 3); Game.applySettings(); });
     row(4, 'Render mode', S.solid ? 'SOLID' : 'GLYPH', () => { S.solid = !S.solid; Game.applySettings(); }, () => { S.solid = !S.solid; Game.applySettings(); });
     row(5, 'Invert mouse Y', S.invert ? 'ON' : 'OFF', () => { S.invert = !S.invert; Game.applySettings(); }, () => { S.invert = !S.invert; Game.applySettings(); });
-    const DET = ['NORMAL', 'HIGH', 'ULTRA'];
-    row(6, 'Glyph detail', DET[S.detail ?? 1], () => { S.detail = clamp((S.detail ?? 1) - 1, 0, 2); Game.applySettings(); }, () => { S.detail = clamp((S.detail ?? 1) + 1, 0, 2); Game.applySettings(); });
+    const DET = ['NORMAL', 'HIGH', 'ULTRA', 'EXTREME', 'MAX'];
+    row(6, 'Glyph detail', DET[S.detail ?? 3], () => { S.detail = clamp((S.detail ?? 3) - 1, 0, 4); Game.applySettings(); }, () => { S.detail = clamp((S.detail ?? 3) + 1, 0, 4); Game.applySettings(); });
     row(7, 'Edge outlines', S.edges ? 'ON' : 'OFF', () => { S.edges = !S.edges; Game.applySettings(); }, () => { S.edges = !S.edges; Game.applySettings(); });
     row(8, 'Field of view', (S.fov || 112) + '°', () => { S.fov = clamp((S.fov || 112) - 4, 90, 130); Game.applySettings(); }, () => { S.fov = clamp((S.fov || 112) + 4, 90, 130); Game.applySettings(); });
     // FX quality (post effects, particles); applied to R.quality every frame by UIS.draw

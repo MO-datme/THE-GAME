@@ -72,11 +72,12 @@ const R = {
     this.renderer.setPixelRatio(this.dpr);
     this.renderer.setSize(W, H, true);
     const det = (typeof Game !== 'undefined' && Game.settings && Game.settings.detail) ?? 1;
-    const div = [200, 255, 320][det] || 255; this._det = det;
-    let cellW = clamp(W / div, 3.8, 9);
+    // glyph columns across the screen per detail level: NORMAL, HIGH, ULTRA, EXTREME, MAX
+    const div = [200, 255, 320, 420, 540][det] || 255; this._det = det;
+    let cellW = clamp(W / div, det >= 3 ? 2.6 : 3.8, 9);
     let cols = Math.round(W / cellW);
     let rows = Math.round(H / (cellW * 1.72));
-    cols = clamp(cols, 120, 420); rows = clamp(rows, 40, 160);
+    cols = clamp(cols, 120, det >= 3 ? 720 : 420); rows = clamp(rows, 40, det >= 3 ? 280 : 160);
     this.cols = cols; this.rows = rows;
     this.camera.aspect = W / H; this.applyFov();
     if (this.target) this.target.dispose();
