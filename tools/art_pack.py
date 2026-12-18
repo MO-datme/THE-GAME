@@ -4,6 +4,9 @@
   assets/art/raw/base/<key>.png  single front view (used when there is no rotation sheet, e.g. the Bloom Mother)
   assets/art/raw/head/<key>.png  120x150 headshot
   assets/art/raw/icon/<weapon>.png  side-view weapon icon (cropped to icon_<weapon>.png)
+  assets/art/raw/wpn/fps_<weapon>.png   first-person weapon sprite (rd_core__fps_weapon, 192px)
+  assets/art/raw/wpn/fire_<weapon>.png  firing clip of it padded to 240px (rd_advanced_animation__attack sheet, 3x2)
+                                 -> gun_<weapon>.png, 2 cells [idle, firing] cropped with one box
   assets/art/raw/anim/<key>_<front|side>_<walk|attack>.png  animation sheets (rd_advanced_animation__walking/idle/attack,
                                  return_spritesheet) made from the front / side rotation cell padded by PAD px on each side
 
@@ -115,6 +118,14 @@ def main():
     for f in sorted(os.listdir(icons)) if os.path.isdir(icons) else []:   # weapon icons (pickups, shop)
         im = Image.open(os.path.join(icons, f)).convert('RGBA'); b = im.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox()
         (im.crop(b) if b else im).save(os.path.join(OUT, f'icon_{f}'), optimize=True)
+    wd = os.path.join(RAW, 'wpn')
+    for f in sorted(os.listdir(wd)) if os.path.isdir(wd) else []:
+        if not f.startswith('fps_'): continue
+        k = f[4:-4]; fire = os.path.join(wd, f'fire_{k}.png')
+        im = Image.open(os.path.join(wd, f)).convert('RGBA'); idle = Image.new('RGBA', (im.width + 48, im.height + 48)); idle.paste(im, (24, 24))
+        # idle = the still sprite at the clip's padding; firing = the clip frame with the biggest flash
+        cells = [idle, max(sheet_frames(fire), key=area)] if os.path.exists(fire) else [idle, idle]
+        strip(cells).save(os.path.join(OUT, f'gun_{k}.png'), optimize=True)
     print('packed', n, 'sprites,', len(os.listdir(os.path.join(RAW, 'head'))), 'headshots')
 
 

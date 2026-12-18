@@ -299,11 +299,45 @@ void main(){
     for (const k of ['slide', 'mag', 'pump', 'lhand', 'cyl', 'hammer', 'drum']) if (T[k]) T[k].userData.rest = T[k].position.clone();
     g.scale.setScalar(P.melee ? 0.8 : 0.66);
     this.model = g; this.root.add(g); this.P = P; this.curId = id;
+    this.build2d(id);
     this.cylA = 0; this.drumA = 0; this.offHand = null; this.pumped = true;
   },
 
+  // ---------- 2D sprite guns (Retro Diffusion art, Settings > Weapon models) ----------
+  // A flat card in front of the view camera, posed from the same bob / sway / recoil / reload / swing
+  // numbers as the 3D model, swapping to a firing frame while the muzzle flashes.
+  use2d() { return Game.settings.gunArt !== false && !!this.g2d; },
+  build2d(id) {
+    if (this.g2d) { this.root.remove(this.g2d); this.g2d.geometry.dispose(); this.g2d.material.dispose(); this.g2d = null; }
+    const im = typeof Art !== 'undefined' && Art.gun(id); if (!im) return;
+    const cw = im.naturalWidth / 2, ch = im.naturalHeight, cv = [0, 1].map(i => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; c.getContext('2d').drawImage(im, i * cw, 0, cw, ch, 0, 0, cw, ch); return Sprites.tex(c); });
+    const H = 1, Wd = H * cw / ch, geo = new THREE.PlaneGeometry(Wd, H); geo.translate(-Wd * 0.2, H / 2, 0); // origin on the bottom edge, near the gripping hand
+    const mat = new THREE.ShaderMaterial({ transparent: false, depthTest: false, depthWrite: false,
+      uniforms: { map: { value: cv[0] }, uAmb: this.uAmb, uFlash: this.uFlash, uMat: { value: MAT.ROBOT } },
+      vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader: `precision highp float; uniform sampler2D map; uniform vec3 uAmb; uniform float uFlash, uMat; varying vec2 vUv;
+void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard;
+  float am=max(uAmb.r,max(uAmb.g,uAmb.b)); vec3 tint=mix(vec3(1.),uAmb/max(am,0.001),0.35);
+  vec3 c=t.rgb*tint*clamp(am,0.9,1.15)+t.rgb*uFlash*0.25; gl_FragColor=vec4(c,(uMat+.5)/32.); }` });
+    this.g2d = new THREE.Mesh(geo, mat); this.g2d.renderOrder = 10; this.g2d.userData.tex = cv; this.g2d.userData.aspect = Wd;
+    this.root.add(this.g2d);
+  },
+  pose2d(x, y, z, rx, ry, rz) {
+    const m = this.g2d, P = this.P, on = this.use2d();
+    if (m) m.visible = on;
+    this.model.visible = !on;
+    if (!on) return;
+    const [hx, hy, hz] = P.hold, brz = (P.rz ?? -0.16) + (P.melee ? 0.42 : 0), brx = (P.rx ?? 0.04) + (P.melee ? -0.3 : 0);
+    const D = 0.5, halfH = D * Math.tan(this.cam.fov * Math.PI / 360), halfW = halfH * this.cam.aspect;
+    const dx = (x - hx) * 1.6 + (ry - P.ry) * -0.12, dy = (y - hy) * 1.6 - Math.max(0, rx - brx) * 0.12 - (z - hz) * 0.9;
+    m.position.set(halfH * 0.42 + dx, -halfH - 0.012 + dy, -D);   // the hand sits a little right of centre, on the bottom edge
+    m.rotation.set(0, 0, (rz - brz) * 0.55);
+    const s = 1 + (z - hz) * 1.2; m.scale.setScalar(halfH * (P.melee ? 1.25 : 1.15) * clamp(s, 0.85, 1.2));   // about 60% of the screen height
+    m.material.uniforms.map.value = m.userData.tex[!P.melee && Weap.flash > 0 ? 1 : 0];
+  },
+
   shell(col) {
-    const P = this.P; if (!P.eject) return;
+    const P = this.P; if (!P.eject || this.use2d()) return;
     const m = new THREE.Mesh(this.shellGeo, this.mat(col || 0xc8a040, MAT.METAL));
     const v = new THREE.Vector3(...P.eject); this.model.localToWorld(v);
     m.position.copy(v); this.scene.add(m);
@@ -475,6 +509,7 @@ void main(){
     }
     this.model.position.set(x, y, z);
     this.model.rotation.set(rx, ry, rz, 'YXZ');
+    this.pose2d(x, y, z, rx, ry, rz);
     // ejected casings
     for (let i = this.shells.length - 1; i >= 0; i--) {
       const s = this.shells[i]; s.life -= dt;

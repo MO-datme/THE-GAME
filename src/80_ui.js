@@ -229,8 +229,8 @@ const UIS = {
   },
   settings() {
     UI.fill(0, 0, R.ucols, R.urows, 0, 0.6);
-    const S = Game.settings, w = 56, x = Math.floor((R.ucols - w) / 2), y = Math.max(1, Math.floor(R.urows / 2) - 13);
-    UI.box(x, y, w, 26, C.cyan, C.dark, 0.95, 'SETTINGS');
+    const S = Game.settings, w = 56, x = Math.floor((R.ucols - w) / 2), y = Math.max(1, Math.floor(R.urows / 2) - 14);
+    UI.box(x, y, w, 28, C.cyan, C.dark, 0.95, 'SETTINGS');
     const row = (i, label, val, dec, inc) => {
       const yy = y + 2 + i * 2;
       UI.text(x + 3, yy, label, C.white);
@@ -253,8 +253,10 @@ const UIS = {
     const QN = ['LOW', 'MED', 'HIGH'], qv = S.quality ?? S.fx ?? (typeof R.quality === 'number' ? R.quality : 2);
     const setQ = v => { S.quality = clamp(v, 0, 2); S.fx = S.quality; if (typeof R.quality === 'number') { if (R.setQuality) R.setQuality(S.quality); else R.quality = S.quality; } Game.applySettings(); };
     row(9, 'Effects quality', QN[qv], () => setQ(qv - 1), () => setQ(qv + 1));
-    UI.text(x + 3, y + 22, 'Lower quality if the frame rate drops.', C.dim);
-    if (UI.button(x + w / 2 - 6, y + 24, 12, '  BACK', { selected: true }) || Input.hit('Escape')) Game.setState(this.settingsFrom || 'title');
+    const tg = () => { S.gunArt = S.gunArt === false; Game.applySettings(); };
+    row(10, 'Weapon models', S.gunArt === false ? '3D' : 'SPRITE', tg, tg);
+    UI.text(x + 3, y + 24, 'Lower quality if the frame rate drops.', C.dim);
+    if (UI.button(x + w / 2 - 6, y + 26, 12, '  BACK', { selected: true }) || Input.hit('Escape')) Game.setState(this.settingsFrom || 'title');
   },
   // ---------------- character creation ----------------
   creation() {
