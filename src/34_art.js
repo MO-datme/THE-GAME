@@ -36,7 +36,33 @@ const Art = {
       const bg = g.createLinearGradient(0, 0, 0, 300); bg.addColorStop(0, '#16202a'); bg.addColorStop(1, '#05080c'); g.fillStyle = bg; g.fillRect(0, 0, 240, 300);
       g.drawImage(s, (cw - sw) / 2, 0, sw, sh, 0, 12, 240, 288);
     } else return this.headCache[id] = null;
+    this.crt(P);
     return this.headCache[id] = P;
+  },
+  // bake the "old CRT monitor" look into a portrait: washed-out phosphor colour, lifted blacks,
+  // RGB fringing, a soft glow, an aperture-grille mask and a darkened, curved-feeling edge.
+  // Moving parts (scanlines, rolling bar, flicker) are drawn live by Portrait.card (o.crt).
+  crt(P) {
+    const W = P.width, H = P.height, g = P.getContext('2d');
+    const src = document.createElement('canvas'); src.width = W; src.height = H; src.getContext('2d').drawImage(P, 0, 0);
+    const d = g.getImageData(0, 0, W, H), a = d.data, b = src.getContext('2d').getImageData(0, 0, W, H).data;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4, iL = (y * W + Math.max(0, x - 2)) * 4, iR = (y * W + Math.min(W - 1, x + 2)) * 4;
+      let r = b[iL], gg = b[i + 1], bb = b[iR + 2];                       // chromatic fringe: red from the left, blue from the right
+      const l = r * 0.3 + gg * 0.59 + bb * 0.11;
+      r = l + (r - l) * 0.62; gg = l + (gg - l) * 0.62; bb = l + (bb - l) * 0.62;   // washed out
+      r = 26 + r * 0.8; gg = 30 + gg * 0.82; bb = 34 + bb * 0.8;          // lifted, slightly cyan-green blacks
+      const m = x % 3;                                                     // aperture grille
+      r *= m === 0 ? 1.06 : 0.94; gg *= m === 1 ? 1.06 : 0.94; bb *= m === 2 ? 1.06 : 0.94;
+      const nx = x / W * 2 - 1, ny = y / H * 2 - 1, v = 1 - 0.38 * Math.pow(Math.min(1, (nx * nx * 0.8 + ny * ny * 0.7)), 1.6);   // tube vignette
+      a[i] = Math.min(255, r * v); a[i + 1] = Math.min(255, gg * v); a[i + 2] = Math.min(255, bb * v); a[i + 3] = 255;
+    }
+    g.putImageData(d, 0, 0);
+    // phosphor glow
+    const q = document.createElement('canvas'); q.width = W / 4; q.height = H / 4; const qg = q.getContext('2d');
+    qg.drawImage(P, 0, 0, q.width, q.height);
+    g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = 0.28; g.imageSmoothingEnabled = true; g.drawImage(q, 0, 0, W, H); g.restore();
+    P.crt = true;
   },
   cells(im) { return { n: 5, cw: Math.floor(im.naturalWidth / 5), ch: im.naturalHeight }; },   // tools/art_pack.py always writes 5 cells
   // frames for view v of Sprites object o -> [6 textures]
