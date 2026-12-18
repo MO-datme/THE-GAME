@@ -320,7 +320,8 @@ const Portrait = {
   forSprite(key, spr, w, h) {
     if (!spr) return null;
     const ck = 'S:' + key; if (this.cache[ck] !== undefined) return this.cache[ck];
-    let out = null;
+    let out = typeof Art !== 'undefined' ? Art.head(key) : null;
+    if (out) return this.cache[ck] = out;
     if (spr.kind === 'humanoid' && typeof Bust !== 'undefined') { try { out = Bust.paint(spr, key); } catch (e) { console.error(e); out = null; } if (out) return this.cache[ck] = out; }
     try {
       const W = 480, H = Math.round(W * h / w);
@@ -368,6 +369,15 @@ const Portrait = {
       g.globalAlpha = o.alpha ?? 1;
       g.drawImage(img, bx + (bw - iw) / 2, by + bh - ih + (o.bob || 0), iw, ih);
       g.globalAlpha = 1;
+      if (img.crt) { // CRT monitor: scanlines, a slow rolling bright bar and a faint flicker
+        const st = Math.max(2, Math.round(2 * u)), lw = Math.max(1, Math.round(st * 0.5));
+        g.fillStyle = 'rgba(0,0,0,0.32)'; for (let yy = by; yy < by + bh; yy += st) g.fillRect(bx, yy, bw, lw);
+        const ry = by + ((t * 0.18) % 1.3 - 0.15) * bh, rg = g.createLinearGradient(0, ry - bh * 0.08, 0, ry + bh * 0.08);
+        rg.addColorStop(0, 'rgba(200,255,240,0)'); rg.addColorStop(0.5, 'rgba(200,255,240,0.07)'); rg.addColorStop(1, 'rgba(200,255,240,0)');
+        g.fillStyle = rg; g.fillRect(bx, ry - bh * 0.08, bw, bh * 0.16);
+        const fl = 0.03 + 0.025 * Math.sin(t * 47) * Math.sin(t * 13.7);
+        g.fillStyle = `rgba(210,240,255,${Math.max(0, fl).toFixed(3)})`; g.fillRect(bx, by, bw, bh);
+      }
       if (o.grade) { g.globalCompositeOperation = 'color'; g.fillStyle = HD.css(o.grade, o.gradeA ?? 0.35); g.fillRect(bx, by, bw, bh); g.globalCompositeOperation = 'source-over'; }
     } else if (o.silhouette !== false) {
       // unknown caller: generic silhouette

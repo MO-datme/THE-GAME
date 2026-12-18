@@ -10,13 +10,15 @@ const PACE = {
   groundFriction: 26,    // convergence when no input (snappier stops)
   airAccel: 11, airCap: 2.35, hopGain: 1.07,
   jumpV: 5.4, gravity: 14.5,
+  headRoom: 0.45,        // body height above the feet that bonks on ceilings
+  camR: 0.16, camClear: 0.07, // camera keeps this far off walls / below ceilings
   slideBoost: 1.75,      // slide entry speed (x base run speed), never less than current speed
   slideTime: 0.75, slideFriction: 1.3, slideCd: 0.35, slideEye: 0.24, slideMinSpeed: 0.8,
   dashSpeed: 3.4,        // x base run speed
   dashTime: 0.16, dashCd: 0.85, dashDoubleTap: 0.26, dashIframes: 0.1,
   // camera juice
   fovKickDash: 9, fovKickSlide: 6, fovKickSprint: 3, fovDecay: 7,
-  bob: 0.026, strafeTilt: 0.022, slideTilt: 0.07, landDip: 0.13, shakeAmp: 0.06, shakeRot: 0.012, shakeDecay: 3.2,
+bob: 0.026, strafeTilt: 0.022, slideTilt: 0.07, landDip: 0.13, shakeAmp: 0.06, shakeRot: 0.012, shakeDecay: 3.2,
   // weapons
   reloadMul: 0.8, swapTime: 0.28, swapTimeQuick: 0.16, recoilPitchRecover: 0.55, recoilRecoverRate: 7,
   // combat feel
@@ -38,7 +40,7 @@ const PACE = {
 const Game = {
   state: 'boot', level: null, scene: null, player: null, enemies: [], npcs: [], pickups: [], props: [], projs: [], parts: [], floaters: [], lights: [],
   flags: {}, rep: {}, quests: {}, stats: { kills: 0, time: 0 }, msgs: [], difficulty: 1, pendingMusic: null, flashSky: 0, glitch: 0, shake: 0,
-  settings: { v: 2, fov: 112, sens: 1, master: 0.85, music: 0.35, sfx: 0.9, solid: false, invert: false, detail: 1, edges: true },
+  settings: { v: 4, pixel: true, fov: 112, sens: 1, master: 0.85, music: 0.35, sfx: 0.9, solid: false, invert: false, detail: 3, edges: true },
   explored: null, flow: null, flowFrom: -1, flowT: 0, endingKind: null, t: 0,
 
   diffMul() { return [{ hp: 0.75, dmg: 0.6 }, { hp: 1, dmg: 1 }, { hp: 1.25, dmg: 1.4 }][this.difficulty]; },
@@ -53,7 +55,7 @@ const Game = {
   init() {
     R.init(); VM.init();
     Input.init(R.renderer.domElement);
-    const s = Store.get('settings'); if (s) { if (!s.v) { s.v = 2; s.music = Math.min(s.music ?? 0.35, 0.35); } Object.assign(this.settings, s); }
+    const s = Store.get('settings'); if (s) { if (!s.v) { s.v = 2; s.music = Math.min(s.music ?? 0.35, 0.35); } if (s.v < 3) { s.v = 3; s.detail = Math.max(s.detail ?? 1, 3); } if (s.v < 4) { s.v = 4; s.pixel = true; s.solid = false; } Object.assign(this.settings, s); }
     this.applySettings();
     this.loadLevel('rustline', { preview: true });
     this.setState('title');
@@ -68,8 +70,9 @@ const Game = {
   },
   applySettings() {
     Audio2.vol.master = this.settings.master; Audio2.vol.music = this.settings.music; Audio2.vol.sfx = this.settings.sfx; Audio2.vol.voice = Math.min(1.6, this.settings.sfx * 1.5 + 0.1);
-    Audio2.setVolumes(); R.solid = this.settings.solid ? 1 : 0; R.post.uniforms.uEdge.value = this.settings.edges ? 1 : 0;
-    if (R._det !== this.settings.detail) R.resize(); else R.applyFov();
+    Audio2.setVolumes(); R.solid = this.settings.solid ? 1 : this.settings.pixel ? 0.5 : 0; R.post.uniforms.uEdge.value = this.settings.edges ? 1 : 0;
+    R.post.uniforms.uPix.value = this.settings.pixel ? 1 : 0;
+    if (R._det !== this.settings.detail || R._pix !== !!this.settings.pixel) R.resize(); else R.applyFov();
     Store.set('settings', this.settings);
   },
 
@@ -367,7 +370,13 @@ const Game = {
     // eye height: slide crouch eases in/out
     p.eyeK = lerp(p.eyeK || 0, p.slideT > 0 ? 1 : 0, Math.min(1, dt * 14));
     const eye = 0.62 - p.eyeK * PACE.slideEye;
-    R.camera.position.set(p.x + rand(-1, 1) * A, p.z + eye + Math.sin(p.bob || 0) * PACE.bob * bob - (p.landK || 0) * PACE.landDip + rand(-1, 1) * A * 0.6 + (p.dead ? -0.45 : 0), p.y + rand(-1, 1) * A);
+    let cx = p.x + rand(-1, 1) * A, cy = p.y + rand(-1, 1) * A;
+    // keep the shaken camera inside the body's radius, so its near plane never pokes into a wall
+    const L = this.level; if (L && !this.canStand(cx, cy, PACE.camR, p.z, p)) { cx = p.x; cy = p.y; }
+    let camZ = p.z + eye + Math.sin(p.bob || 0) * PACE.bob * bob - (p.landK || 0) * PACE.landDip + rand(-1, 1) * A * 0.6 + (p.dead ? -0.45 : 0);
+    // and under the ceiling: jumps, hops and bob squash the eye instead of poking through
+    if (L) camZ = Math.max(p.z + 0.12, Math.min(camZ, L.ceilNear(cx, cy, PACE.camR) - PACE.camClear));
+    R.camera.position.set(cx, camZ, cy);
     R.camera.rotation.set(p.pitch + (p.dead ? 0.3 : 0) + rand(-1, 1) * Rr, -p.a - Math.PI / 2 + rand(-1, 1) * Rr * 0.6, p.dead ? 0.4 : (p.roll || 0) + rand(-1, 1) * Rr * 0.5);
     // FOV kick (dash / slide / sprint), eased back
     const want = p.dead ? 0 : (p.dashT > 0 ? PACE.fovKickDash : p.slideT > 0 ? PACE.fovKickSlide : p.sprinting ? PACE.fovKickSprint : 0);
@@ -389,7 +398,7 @@ const Game = {
     if (Input.hit('KeyK') || (Input.hit('KeyC') && !(p.slideT > 0) && Math.hypot(p.vx, p.vy) < P.speed() * PACE.slideMinSpeed)) { this.setState('character'); Audio2.ui('open'); return; }
     if (Input.hit('KeyJ')) { this.setState('journal'); Audio2.ui('open'); return; }
     if (Input.hit('Tab') || Input.hit('KeyM')) { this.setState('map'); Audio2.ui('open'); return; }
-    if (Input.hit('KeyG')) { this.settings.solid = !this.settings.solid; this.applySettings(); this.msg('Render mode: ' + (this.settings.solid ? 'Solid Glyphs' : 'Glyphs'), 0x80e0ff); }
+    if (Input.hit('KeyG')) { const S = this.settings, m = S.pixel ? 2 : S.solid ? 1 : 0, n = (m + 1) % 3; S.solid = n === 1; S.pixel = n === 2; this.applySettings(); this.msg('Render mode: ' + ['Glyphs', 'Solid Glyphs', 'Pixels'][n], 0x80e0ff); }
     this.updatePlayer(dt);
     this.updateWorld(dt);
   },
@@ -492,6 +501,9 @@ const Game = {
     if (fz > p.z && (p.vz || 0) <= 0) p.z = Math.min(fz, p.z + dt * 4.5);
     else {
       p.vz = (p.vz || 0) - PACE.gravity * dt; p.z += p.vz * dt;
+      // head bonk: the body can't rise into a low ceiling (or a door lintel it jumped under)
+      const cz = L.ceilNear(p.x, p.y, 0.22) - PACE.headRoom;
+      if (p.z > cz && p.vz > 0) { if (p.vz > 2) Audio2.play('land', null, 0.3, 1.2); p.vz = 0; p.z = Math.max(fz, Math.min(p.z, cz)); }
       if (p.z <= fz) {
         const impact = -p.vz;
         if (impact > 2.2) { Audio2.play('land', null, clamp(impact / 9, 0.25, 1.1), clamp(1.2 - impact / 20, 0.7, 1.1)); p.landK = clamp(impact / 9, 0.15, 1); Bus.emit('land', impact); if (impact > 7) this.shake = Math.max(this.shake, 0.25); }

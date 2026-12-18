@@ -18,6 +18,8 @@ const Sprites = {
     return this.cache[key] = o;
   },
   buildView(o, v) {
+    const art = typeof Art !== 'undefined' && Art.sprite(o.key);
+    if (art) return Art.frames(o, v, art);
     const spr = o.spr, k = spr.kind, W = v ? 80 : 96, H = Math.round(W * o.h / o.w);
     const frames = [];
     for (let f = 0; f < 6; f++) {
@@ -389,6 +391,9 @@ const Sprites = {
   // ---------- small billboard icons for pickups & props ----------
   icon(key) {
     if (this.cache['i_' + key]) return this.cache['i_' + key];
+    const wi = key.startsWith('w_') && typeof Art !== 'undefined' && Art.icon(key.slice(2));
+    if (wi) { const c = document.createElement('canvas'); c.width = wi.naturalWidth; c.height = wi.naturalHeight; c.getContext('2d').drawImage(wi, 0, 0); return this.cache['i_' + key] = this.tex(c); }
+    if (key.startsWith('w_')) key = 'weapon';
     const W = 32, H = 32;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const g = cv.getContext('2d');

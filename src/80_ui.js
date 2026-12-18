@@ -229,8 +229,8 @@ const UIS = {
   },
   settings() {
     UI.fill(0, 0, R.ucols, R.urows, 0, 0.6);
-    const S = Game.settings, w = 56, x = Math.floor((R.ucols - w) / 2), y = Math.max(1, Math.floor(R.urows / 2) - 13);
-    UI.box(x, y, w, 26, C.cyan, C.dark, 0.95, 'SETTINGS');
+    const S = Game.settings, w = 56, x = Math.floor((R.ucols - w) / 2), y = Math.max(1, Math.floor(R.urows / 2) - 14);
+    UI.box(x, y, w, 28, C.cyan, C.dark, 0.95, 'SETTINGS');
     const row = (i, label, val, dec, inc) => {
       const yy = y + 2 + i * 2;
       UI.text(x + 3, yy, label, C.white);
@@ -243,18 +243,21 @@ const UIS = {
     row(1, 'Music volume', pct(S.music), () => { S.music = clamp(S.music - 0.1, 0, 1); Game.applySettings(); }, () => { S.music = clamp(S.music + 0.1, 0, 1); Game.applySettings(); });
     row(2, 'Effects & voices', pct(S.sfx), () => { S.sfx = clamp(S.sfx - 0.1, 0, 1); Game.applySettings(); }, () => { S.sfx = clamp(S.sfx + 0.1, 0, 1); Game.applySettings(); });
     row(3, 'Mouse sensitivity', S.sens.toFixed(1), () => { S.sens = clamp(S.sens - 0.1, 0.2, 3); Game.applySettings(); }, () => { S.sens = clamp(S.sens + 0.1, 0.2, 3); Game.applySettings(); });
-    row(4, 'Render mode', S.solid ? 'SOLID' : 'GLYPH', () => { S.solid = !S.solid; Game.applySettings(); }, () => { S.solid = !S.solid; Game.applySettings(); });
+    const RM = ['GLYPH', 'SOLID', 'PIXEL'], rm = S.pixel ? 2 : S.solid ? 1 : 0, setRM = n => { n = (n + 3) % 3; S.solid = n === 1; S.pixel = n === 2; Game.applySettings(); };
+    row(4, 'Render mode', RM[rm], () => setRM(rm - 1), () => setRM(rm + 1));
     row(5, 'Invert mouse Y', S.invert ? 'ON' : 'OFF', () => { S.invert = !S.invert; Game.applySettings(); }, () => { S.invert = !S.invert; Game.applySettings(); });
-    const DET = ['NORMAL', 'HIGH', 'ULTRA'];
-    row(6, 'Glyph detail', DET[S.detail ?? 1], () => { S.detail = clamp((S.detail ?? 1) - 1, 0, 2); Game.applySettings(); }, () => { S.detail = clamp((S.detail ?? 1) + 1, 0, 2); Game.applySettings(); });
+    const DET = ['NORMAL', 'HIGH', 'ULTRA', 'EXTREME', 'MAX'];
+    row(6, S.pixel ? 'Pixel resolution' : 'Glyph detail', S.pixel ? ([256, 320, 400, 480, 640][S.detail ?? 3] + ' px') : DET[S.detail ?? 3], () => { S.detail = clamp((S.detail ?? 3) - 1, 0, 4); Game.applySettings(); }, () => { S.detail = clamp((S.detail ?? 3) + 1, 0, 4); Game.applySettings(); });
     row(7, 'Edge outlines', S.edges ? 'ON' : 'OFF', () => { S.edges = !S.edges; Game.applySettings(); }, () => { S.edges = !S.edges; Game.applySettings(); });
     row(8, 'Field of view', (S.fov || 112) + '°', () => { S.fov = clamp((S.fov || 112) - 4, 90, 130); Game.applySettings(); }, () => { S.fov = clamp((S.fov || 112) + 4, 90, 130); Game.applySettings(); });
     // FX quality (post effects, particles); applied to R.quality every frame by UIS.draw
     const QN = ['LOW', 'MED', 'HIGH'], qv = S.quality ?? S.fx ?? (typeof R.quality === 'number' ? R.quality : 2);
     const setQ = v => { S.quality = clamp(v, 0, 2); S.fx = S.quality; if (typeof R.quality === 'number') { if (R.setQuality) R.setQuality(S.quality); else R.quality = S.quality; } Game.applySettings(); };
     row(9, 'Effects quality', QN[qv], () => setQ(qv - 1), () => setQ(qv + 1));
-    UI.text(x + 3, y + 22, 'Lower quality if the frame rate drops.', C.dim);
-    if (UI.button(x + w / 2 - 6, y + 24, 12, '  BACK', { selected: true }) || Input.hit('Escape')) Game.setState(this.settingsFrom || 'title');
+    const tg = () => { S.gunArt = S.gunArt === false; Game.applySettings(); };
+    row(10, 'Weapon models', S.gunArt === false ? '3D' : 'SPRITE', tg, tg);
+    UI.text(x + 3, y + 24, 'Lower quality if the frame rate drops.', C.dim);
+    if (UI.button(x + w / 2 - 6, y + 26, 12, '  BACK', { selected: true }) || Input.hit('Escape')) Game.setState(this.settingsFrom || 'title');
   },
   // ---------------- character creation ----------------
   creation() {
@@ -288,14 +291,18 @@ const UIS = {
         if (UI.inRect(x + 4, yy, 30, 1)) c.bg = i;
         if (UI.button(x + 4, yy, 30, b.name, { selected: c.bg === i, hl: C.pink })) { c.bg = i; }
       });
-      const b = BACKGROUNDS[c.bg], dx = x + 38, dw = W - 42;
-      UI.box(dx, by + 1, dw, 16, C.pink, C.panel, 1, b.name.toUpperCase(), false);
+      const b = BACKGROUNDS[c.bg], dx = x + 38, dw0 = W - 42;
+      UI.box(dx, by + 1, dw0, 16, C.pink, C.panel, 1, b.name.toUpperCase(), false);
+      // generated headshot of the courier for this background, on the right of the panel
+      const face = typeof Art !== 'undefined' && Art.head('bg_' + b.id);
+      const fh = 14 * HD.ch, fw = fh * 0.8, fc = face && dw0 > 60 ? Math.ceil(fw / HD.cw) + 2 : 0, dw = dw0 - fc;
+      if (fc) Portrait.card(face, (dx + dw) * HD.cw, (by + 2) * HD.ch, fw, fh, { col: C.pink, tag: 'COURIER' });
       wrap(b.desc, dw - 4).forEach((l, i) => UI.text(dx + 2, by + 3 + i, l, C.white));
       UI.text(dx + 2, by + 7, 'Bonuses: ' + Object.keys(b.stats).map(k => `+${b.stats[k]} ${k}`).join('  '), C.green);
       UI.text(dx + 2, by + 8, 'Ability: ' + ABILITIES[b.ability].name + ' (Q)', C.amber);
       wrap(ABILITIES[b.ability].desc, dw - 4).forEach((l, i) => UI.text(dx + 4, by + 9 + i, l, C.dim));
-      UI.text(dx + 2, by + 11, 'Starts with: ' + b.start.map(w => WEAPONS[w].name).join(', ') + ', ' + ARMOR[b.armor].name, C.white);
-      UI.text(dx + 2, by + 13, b.tag, 0xb0a0ff);
+      wrap('Starts with: ' + b.start.map(w => WEAPONS[w].name).join(', ') + ', ' + ARMOR[b.armor].name, dw - 4).forEach((l, i) => UI.text(dx + 2, by + 11 + i, l, C.white));
+      wrap(b.tag, dw - 4).forEach((l, i) => UI.text(dx + 2, by + 13 + i, l, 0xb0a0ff));
       if (Input.hit('Enter')) next();
     } else if (c.step === 2) {
       const b = BACKGROUNDS[c.bg];
@@ -1056,7 +1063,9 @@ const Shop = {
     UI.box(dx, ly - 1, dw, h - 6, 0x806020, C.panel, 1, 'DETAILS', false);
     let yy = ly + 1; const line = (t, c = C.white) => wrap(t, dw - 4).forEach(l => UI.text(dx + 2, yy++, l, c));
     if (sel && UIS.shopTab === 0) {
-      if (sel.w) { const W = WEAPONS[sel.w]; line(this.label(sel), QUALITY[sel.q].col); yy++; line(W.desc, C.dim); yy++; line(`Damage ${Math.round(W.dmg * QUALITY[sel.q].mul)}${W.pellets ? ' x' + W.pellets : ''} ${W.dtype} · ${W.rate}/s`); if (!W.melee) line(`Ammo: ${AMMO[W.ammo].name}`); if (Object.keys(W.req).length) line('Requires ' + P.reqText(W.req), P.meetsReq(W.req) ? C.green : C.red); }
+      if (sel.w) { const W = WEAPONS[sel.w]; line(this.label(sel), QUALITY[sel.q].col); yy++;
+        const wi = typeof Art !== 'undefined' && Art.icon(sel.w);   // generated weapon art, pixel-crisp
+        if (wi) { const iw = Math.min((dw - 4) * HD.cw, 200 * HD.u), ih = iw * wi.naturalHeight / wi.naturalWidth, g = HD.g; g.save(); g.imageSmoothingEnabled = false; g.drawImage(wi, (dx + 2) * HD.cw, yy * HD.ch, iw, ih); g.restore(); yy += Math.ceil(ih / HD.ch) + 1; } line(W.desc, C.dim); yy++; line(`Damage ${Math.round(W.dmg * QUALITY[sel.q].mul)}${W.pellets ? ' x' + W.pellets : ''} ${W.dtype} · ${W.rate}/s`); if (!W.melee) line(`Ammo: ${AMMO[W.ammo].name}`); if (Object.keys(W.req).length) line('Requires ' + P.reqText(W.req), P.meetsReq(W.req) ? C.green : C.red); }
       else if (sel.a) { const A = ARMOR[sel.a]; line(A.name, C.cyan); yy++; line(A.desc, C.dim); yy++; line(`Resist P${Math.round(A.res.phys * 100)}% E${Math.round(A.res.energy * 100)}% T${Math.round(A.res.toxic * 100)}%`); if (A.speed && A.speed !== 1) line('Speed x' + A.speed, C.amber); if (Object.keys(A.req).length) line('Requires ' + P.reqText(A.req), P.meetsReq(A.req) ? C.green : C.red); }
       else if (sel.i) { line(ITEMS[sel.i].name, C.cyan); yy++; line(ITEMS[sel.i].desc, C.dim); }
       else if (sel.ammo) { line(this.label(sel), AMMO[sel.ammo].color); yy++; line(`You carry ${p.ammo[sel.ammo]} / ${P.ammoMax(sel.ammo)}`); }

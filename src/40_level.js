@@ -417,6 +417,15 @@ class Level {
   doorAt(x, y) { const t = this.T(x, y); return t.doorRef || null; }
   floorAt(x, y) { const t = this.T(x, y); if (t.solid) return t.h; return t.f || 0; }
   ceilAt(x, y) { const t = this.T(x, y); return t.c === null || t.c === undefined ? 99 : t.c; }
+  // lowest ceiling over open tiles within r of (x, y): keeps the player's head and the camera's near plane under it
+  ceilNear(x, y, r) {
+    let c = 99;
+    for (let ty = Math.floor(y - r); ty <= Math.floor(y + r); ty++) for (let tx = Math.floor(x - r); tx <= Math.floor(x + r); tx++) {
+      const t = this.T(tx, ty); if (t.solid || t.c === null || t.c === undefined) continue;
+      const cx = clamp(x, tx, tx + 1), cy = clamp(y, ty, ty + 1); if ((x - cx) ** 2 + (y - cy) ** 2 < r * r) c = Math.min(c, t.c);
+    }
+    return c;
+  }
   // is tile blocked for a mover standing at floor height fz
   blocked(tx, ty, fz, isEnemy = false, fly = 0) {
     const t = this.T(tx, ty);
