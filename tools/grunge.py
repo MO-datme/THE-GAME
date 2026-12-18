@@ -120,3 +120,76 @@ def grunge(im, seed=0, kind='sprite'):
     # back to a limited palette: keeps the pixel-art look and keeps the PNGs (embedded in the build) small
     res = Image.fromarray(np.dstack([out, alpha]), 'RGBA')
     return res.quantize(COLORS[kind], method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).convert('RGBA')
+
+
+# ---------------- headshot backdrops: one assigned colour per character, each with its own kind of grit ----------------
+GRITS = ['concrete', 'drips', 'scratches', 'peeling', 'rust', 'tiles', 'weave', 'soot']
+
+
+def backdrop(w, h, col, seed, grits=None):
+    """A flat colour wall with grit. grits: list of GRITS names (default: two picked from the seed).
+    Returns an RGB uint8 array (h, w, 3)."""
+    rng = np.random.default_rng(seed & 0xffffffff)
+    if grits is None: grits = list(rng.choice(GRITS, 2, replace=False))
+    c = np.array(col, np.float32)
+    img = np.ones((h, w, 3), np.float32) * c
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    shade = lambda m, k, tint=DIRT: (m[..., None] * k)
+
+    def mix(img, m, to, k):
+        m = np.clip(m, 0, 1)[..., None] * k
+        return img * (1 - m) + np.array(to, np.float32) * m
+
+    for g in grits:
+        if g == 'concrete':      # pitted render: fine pits and mottled patches
+            img = mix(img, (_noise(rng, h, w, 9, 9) - 0.5) * 2, (20, 20, 22), 0.35)
+            img = mix(img, (rng.random((h, w)) < 0.06).astype(np.float32), (15, 15, 18), 0.5)
+            img = mix(img, (rng.random((h, w)) < 0.03).astype(np.float32), c * 1.5 + 20, 0.35)
+        elif g == 'drips':       # water stains running down from the top edge
+            x0 = rng.integers(0, w, rng.integers(6, 12))
+            m = np.zeros((h, w), np.float32)
+            for x in x0:
+                L = rng.uniform(0.3, 0.95) * h; wd = rng.integers(1, 4)
+                col_ = np.clip(1 - yy[:, x:x + wd] / L, 0, 1) ** 0.6
+                m[:, x:x + wd] = np.maximum(m[:, x:x + wd], col_)
+            m = np.maximum(m, np.clip(1 - yy / (h * 0.12), 0, 1) * 0.6)
+            img = mix(img, m * (0.6 + 0.4 * _noise(rng, h, w, 4, 2)), (30, 26, 18), 0.55)
+        elif g == 'scratches':   # knife scratches: thin pale diagonals with dark lips
+            m = np.zeros((h, w), np.float32); d = np.zeros((h, w), np.float32)
+            for _ in range(rng.integers(14, 26)):
+                x, y = rng.uniform(0, w), rng.uniform(0, h); a = rng.uniform(-1.2, -0.3) if rng.random() < 0.7 else rng.uniform(0.3, 1.2)
+                L = rng.uniform(8, 40)
+                for t in np.linspace(0, L, int(L * 2)):
+                    px, py = int(x + np.cos(a) * t), int(y + np.sin(a) * t)
+                    if 0 <= px < w and 0 <= py < h:
+                        m[py, px] = 1
+                        if py + 1 < h: d[py + 1, px] = 1
+            img = mix(img, d, (12, 12, 14), 0.5); img = mix(img, m, c * 1.6 + 30, 0.55)
+        elif g == 'peeling':     # flaking paint showing dark primer, with pale lifted edges
+            n = _noise(rng, h, w, 11, 11) * 0.7 + _noise(rng, h, w, 4, 4) * 0.3
+            hole = (n > 0.62).astype(np.float32)
+            edge = ((n > 0.57) & (n <= 0.62)).astype(np.float32)
+            img = mix(img, hole, (36, 32, 30), 0.85); img = mix(img, edge, c * 1.4 + 25, 0.6)
+        elif g == 'rust':        # rust bloom spreading from bolts and seams
+            n = _noise(rng, h, w, 8, 8) * 0.6 + _noise(rng, h, w, 3, 3) * 0.4
+            img = mix(img, (n - 0.55) * 3, (118, 60, 26), 0.7)
+            img = mix(img, (n - 0.75) * 4, (60, 28, 14), 0.6)
+        elif g == 'tiles':       # grimy tiles: dark grout lines, uneven tile shade
+            s = int(rng.integers(12, 20))
+            grout = ((xx % s) < 1) | ((yy % s) < 1)
+            tshade = rng.random((h // s + 2, w // s + 2))[(yy // s).astype(int), (xx // s).astype(int)]
+            img = img * (0.82 + 0.3 * tshade[..., None])
+            img = mix(img, grout.astype(np.float32), (14, 14, 12), 0.75)
+            img = mix(img, (_noise(rng, h, w, 6, 6) - 0.5) * 2, (30, 28, 20), 0.3)
+        elif g == 'weave':       # stained sackcloth / canvas: cross weave plus big stains
+            wv = ((xx + (yy // 2) % 2) % 3 < 1) | ((yy + (xx // 2) % 2) % 3 < 1)
+            img = mix(img, wv.astype(np.float32), (18, 18, 20), 0.22)
+            img = mix(img, (_noise(rng, h, w, 14, 14) - 0.6) * 3, (40, 34, 18), 0.6)
+        elif g == 'soot':        # soot and burn: dark smoke rising from the bottom, smudges
+            m = np.clip((yy - h * 0.35) / (h * 0.65), 0, 1) * (0.5 + 0.5 * _noise(rng, h, w, 10, 6))
+            img = mix(img, m, (8, 8, 8), 0.7)
+            img = mix(img, (_noise(rng, h, w, 5, 5) - 0.7) * 3, (6, 6, 6), 0.5)
+    # common: a soft vignette so the figure sits forward
+    v = ((xx - w / 2) / (w * 0.75)) ** 2 + ((yy - h * 0.45) / (h * 0.75)) ** 2
+    img = img * (1 - np.clip(v, 0, 1)[..., None] * 0.3)
+    return np.clip(img, 0, 255).astype(np.uint8)

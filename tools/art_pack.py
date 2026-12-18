@@ -176,22 +176,39 @@ def strip(cells, box=None):
     return s
 
 
+# each headshot's backdrop colour, by key (characters not listed get a hue from their name)
+HEAD_BG = {
+ 'okoro': (52, 92, 70), 'rook': (96, 78, 46), 'vance': (128, 100, 24), 'hush': (66, 44, 88), 'pixel': (124, 50, 84),
+ 'noodle': (120, 70, 36), 'beggar': (80, 70, 52), 'lem2': (60, 74, 46), 'grinder': (110, 52, 30), 'patch': (112, 36, 40),
+ 'wen': (92, 30, 34), 'tally': (40, 60, 104), 'saint': (70, 96, 20), 'preacher': (46, 52, 40), 'drunk': (84, 66, 40),
+ 'marrow': (44, 86, 92), 'elder': (78, 40, 84), 'bloomkin': (58, 46, 80), 'kade': (34, 48, 62), 'fenn': (70, 56, 46),
+ 'aubade': (118, 104, 70), 'pharmacist': (40, 96, 74), 'resident1': (96, 70, 110), 'resident2': (78, 96, 76),
+ 'resident3': (108, 92, 64), 'gardener': (54, 84, 38), 'citizenA': (34, 86, 90), 'citizenB': (110, 40, 56),
+ 'shambler': (60, 70, 34), 'skitter': (96, 44, 44), 'spitter': (82, 90, 30), 'brute': (100, 40, 26), 'stalker': (36, 52, 70),
+ 'howler': (96, 46, 90), 'punk': (40, 100, 44), 'gunner': (70, 44, 74), 'trooper': (56, 72, 88), 'drone': (100, 90, 40),
+ 'turret': (100, 34, 30), 'warden': (40, 70, 96), 'mother': (90, 60, 30),
+ 'crowd_0': (118, 66, 28), 'crowd_1': (30, 84, 96), 'crowd_2': (86, 72, 48), 'crowd_3': (60, 84, 100), 'crowd_4': (112, 40, 96),
+ 'crowd_5': (110, 100, 30), 'crowd_6': (76, 46, 110), 'crowd_7': (74, 64, 92),
+ 'bg_cop': (40, 48, 70), 'bg_medic': (100, 36, 36), 'bg_runner': (30, 80, 84), 'bg_fighter': (90, 64, 40),
+}
+
+
 def flat_bg(im, f):
-    """Headshot on a plain backdrop: raw/headmask/<key>.png (white = character) cuts the figure out of its painted scene
-    and puts it on one flat colour. The colour keeps the old scene's hue at one fixed muted strength and darkness, so
-    every ID photo matches. A dark 1px rim keeps the cut edge crisp. No mask -> unchanged."""
+    """Headshot on its own backdrop: raw/headmask/<key>.png (white = character) cuts the figure out of its painted
+    scene and puts it on the character's assigned colour (HEAD_BG), textured with its own grit (grunge.backdrop picks
+    two grit kinds from the name). A dark 1px rim keeps the cut edge crisp. No mask -> unchanged."""
     mp = os.path.join(RAW, 'headmask', f)
     if not os.path.exists(mp): return im
     import colorsys
     from PIL import ImageChops, ImageFilter
+    from grunge import backdrop
+    k = f[:-4]; seed = zlib.crc32(('bg:' + k).encode())
+    col = HEAD_BG.get(k) or tuple(int(c * 255) for c in colorsys.hsv_to_rgb((seed % 360) / 360, 0.5, 0.42))
+    col = tuple(min(255, int(c * 1.55)) for c in col)   # the grime pass darkens it again later
     m = Image.open(mp).convert('L').resize(im.size, Image.NEAREST)
-    bgpx = [p for p, k in zip(im.convert('RGB').getdata(), m.getdata()) if k < 128] or [(60, 60, 70)]
-    r, g, b = (sum(c[i] for c in bgpx) / len(bgpx) / 255 for i in range(3))
-    hh, ss, vv = colorsys.rgb_to_hsv(r, g, b)
-    col = tuple(int(c * 255) for c in colorsys.hsv_to_rgb(hh, 0.38 if ss > 0.12 else 0.08, 0.40))
-    out = Image.new('RGBA', im.size, col + (255,))
+    out = Image.fromarray(backdrop(im.width, im.height, col, seed)).convert('RGBA')
     rim = ImageChops.subtract(m.filter(ImageFilter.MaxFilter(3)), m)
-    out.paste((18, 18, 22, 255), (0, 0), rim)
+    out.paste((14, 14, 16, 255), (0, 0), rim)
     out.paste(im, (0, 0), m)
     return out
 
