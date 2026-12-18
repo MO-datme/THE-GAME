@@ -1,20 +1,21 @@
 // Pace / combat-feel test (w2). Usage: node tools/test_pace.js [path/to/index.html]
-const puppeteer = require('/tmp/npm3/node_modules/puppeteer-core');
+const { launch, fastMode, shooter, outDir, watchdog } = require('./testlib');
+watchdog(420);
 const path = require('path'), fs = require('fs');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const SHOTS = '/tmp/shots_w2'; fs.mkdirSync(SHOTS, { recursive: true });
+const SHOTS = outDir('pace');
 (async () => {
   const file = process.argv[2] || path.join(__dirname, '..', 'dist', 'index.html');
-  const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await launch();
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 720 });
   const logs = [];
   page.on('console', m => { if (!m.text().includes('GPU stall')) logs.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', e => logs.push('PAGEERROR: ' + e.message));
-  await page.goto('file://' + path.resolve(file));
+  await page.goto('file://' + path.resolve(file)); await new Promise(r => setTimeout(r, 3000)); await fastMode(page);
   await sleep(3500);
   const ev = async (code) => { try { return await page.evaluate(code); } catch (e) { return 'EVAL ERR: ' + e.message; } };
-  const shot = n => page.screenshot({ path: `${SHOTS}/${n}.png` });
+  const shot = shooter(page, SHOTS);
   await ev(`Input.requestLock=()=>{}; Game.noLockHint=true; Audio2.unlock();
     window.__ev = {}; for (const k of ['jump','land','slide','dash','headshot','multikill','kill','hit','ambush','allyDown']) Bus.on(k, (...a) => { (__ev[k] = __ev[k] || []).push(a.map(x => typeof x === 'object' ? (x && x.type) : x)); });
     Game.startNew({name:'PACE',bg:'cop',stats:{STR:5,REF:5,TEC:4,VIT:6,NRV:5},diff:1}); Game.setState('play'); Game.flags.no_ambush = true; Game.ambushZones = []; Game.giveWeapon('shotgun');`);
@@ -90,7 +91,7 @@ const SHOTS = '/tmp/shots_w2'; fs.mkdirSync(SHOTS, { recursive: true });
   console.log('ambush', await ev(`(() => { const p=Game.player; const out=Game.ambush(3, ['punk','shambler']); return JSON.stringify({ n:out.length, visible: out.filter(e=>Game.level.los(p.x,p.y,p.z+0.6,e.x,e.y,e.z+0.5)).length, dists: out.map(e=>+Math.hypot(e.x-p.x,e.y-p.y).toFixed(1)), states: out.map(e=>e.state) }); })()`));
   await sleep(2500); await shot('06_ambush');
   // Overlay blocking hook
-  console.log('overlay', await ev(`(async () => { window.Overlay = { blocking:true, u:0, d:0, update(){this.u++}, draw(){this.d++} }; const t0=Game.stats.time; await new Promise(r=>setTimeout(r,500)); const frozen = Game.stats.time===t0; Overlay.blocking=false; await new Promise(r=>setTimeout(r,300)); const res = JSON.stringify({ frozenWhileBlocking:frozen, resumed: Game.stats.time>t0, updates:Overlay.u, draws:Overlay.d }); delete window.Overlay; return res; })()`));
+  console.log('overlay', await ev(`(async () => { Overlay.blocking = true; const t0=Game.stats.time; await new Promise(r=>setTimeout(r,500)); const frozen = Game.stats.time===t0; Overlay.blocking=false; await new Promise(r=>setTimeout(r,300)); const res = JSON.stringify({ frozenWhileBlocking:frozen, resumed: Game.stats.time>t0, updates:Overlay.u, draws:Overlay.d }); delete window.Overlay; return res; })()`));
   // doors open faster
   console.log('door', await ev(`(async () => { const d=Game.level.doors.find(d=>!d.lock); if(!d) return 'none'; d.target=0; d.open=0; Game.openDoor(d); const t0=Game.stats.time; await new Promise(r=>{ const id=setInterval(()=>{ if(d.open>=1||Game.stats.time-t0>3){clearInterval(id); r();} },10); }); return 'open in '+(Game.stats.time-t0).toFixed(2)+'s game time'; })()`));
   // death -> quick restart
