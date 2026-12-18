@@ -1,6 +1,6 @@
 // Headless audio smoke test: decodes the embedded Kenney samples and fires every mapped sound,
 // UI sound, lullaby, sting, comm bed, ambience and song. Fails (exit 1) on errors or decode failures.
-const puppeteer = require('/tmp/npm3/node_modules/puppeteer-core');
+const puppeteer = require(require('fs').existsSync('/tmp/npm3/node_modules/puppeteer-core') ? '/tmp/npm3/node_modules/puppeteer-core' : 'puppeteer-core');
 const path = require('path');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
@@ -27,6 +27,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // unknown names / bad args must be silent no-ops
     A.play('no_such_sound'); A.play(undefined); A.play(42, null, NaN, -1); A.play('ui_nope'); A.ui('nope');
     for (const k of ['click', 'move', 'open', 'close', 'error', 'type', 'select', 'back', 'hover', 'toggle', 'page', 'confirm', 'scroll']) A.ui(k);
+    // rooms, staged reloads for every weapon, district one-shots and the live mix
+    for (const k of [...Object.keys(A.ROOMS), 'bogus']) { try { A.setRoom(k); } catch (e) { out.push('AMB room ' + k + ' ' + e.message); } }
+    for (const id of Object.keys(WEAPONS)) { try { A.reload(WEAPONS[id], 0.4, null); } catch (e) { out.push('SFX reload ' + id + ' ' + e.message); } }
+    for (const n of Object.keys(A.LAYERS).filter(n => n.startsWith('rl_') || n === 'swap')) { if (!A.synth(n, A.sfxBus)) out.push('SFX no recipe ' + n); }
+    for (const f of ['drip', 'rattle', 'farShots', 'train', 'pa', 'ding', 'clubBleed', 'clank', 'rats', 'gush', 'hiss', 'lift', 'chimes', 'gust', 'mix', 'enemySteps']) { try { f === 'drip' ? Ambience.drip({ x: 1, y: 1 }) : Ambience[f](); } catch (e) { out.push('AMB ' + f + ' ' + e.message); } }
+    A.lowAmmoTick('pistol'); A.play('pistol'); A.play('enemyShot', { x: 5, y: 5 });
     const lul = A.lullaby(); out.push('lullaby ' + lul.toFixed(2) + 's');
     if (!(lul > 6 && lul < 11)) out.push('LULLABY length out of range');
     for (const k of ['reveal', 'quest', 'danger', 'shard', 'call', 'multikill', 'bogus']) A.sting(k);

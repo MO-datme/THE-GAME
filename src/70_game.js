@@ -1010,7 +1010,7 @@ const Weap = {
   select(i) {
     const p = Game.player; if (i === p.cur || !p.weapons[i] || this.reload > 0) return;
     p.cur = i; this.swap = this.swapT = P.has('quick') ? PACE.swapTimeQuick : PACE.swapTime; this.cd = Math.max(this.cd, this.swap * 0.75);
-    Audio2.play('reload', null, 0.4, 1.4);
+    Audio2.play('swap', null, 0.6);
   },
   update(dt) {
     const p = Game.player;
@@ -1036,7 +1036,7 @@ const Weap = {
     const W = WEAPONS[w.id]; if (!W.mag || w.mag >= W.mag) return;
     const have = Game.player.ammo[W.ammo]; if (have <= 0) return;
     this.reload = this.reloadT = W.reload * PACE.reloadMul * (1 - (P.stat('REF') - 3) * 0.05) * (P.has('quick') ? 0.6 : 1);
-    Audio2.play(W.rsnd || 'reload');
+    Audio2.reload(W, this.reloadT, w);   // staged mag-out / mag-in / rack, timed to this reload
   },
   finishReload(w) { const W = WEAPONS[w.id], p = Game.player; const need = W.mag - w.mag; const take = Math.min(need, p.ammo[W.ammo]); w.mag += take; p.ammo[W.ammo] -= take; },
   fire(w) {
