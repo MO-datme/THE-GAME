@@ -25,6 +25,7 @@ const Art = {
   ok(im) { return !!(im && im.complete && im.naturalWidth > 0); },
   sprite(key) { if (!this.on) return null; const im = this.img['spr_' + this.id(key)]; return this.ok(im) ? im : null; },
   gun(id) { if (!this.on) return null; const im = this.img['gun_' + id]; return this.ok(im) ? im : null; },
+  gunReload(id) { if (!this.on) return null; const im = this.img['gunr_' + id]; return this.ok(im) ? im : null; },   // optional reload frames strip
   icon(id) { if (!this.on) return null; const im = this.img['icon_' + id]; return this.ok(im) ? im : null; },
   headCache: {},
   // 240x300 portrait canvas: the generated headshot, or a crop of the sprite's head if there is none

@@ -3,7 +3,9 @@ Usage from other scripts: from rd import gen; imgs, cost = gen(payload, tag)
 Each paid call is journaled in /tmp/rdout/journal.jsonl (tag, idempotency key, task id, cost)."""
 import base64, json, os, time, uuid, requests
 
-KEY = os.environ["RETRO_DIFFUSION_API_KEY"]
+# the key comes from the env var, or is added by the environment's network secret for api.retrodiffusion.ai (header X-RD-Token)
+KEY = os.environ.get("RETRO_DIFFUSION_API_KEY")
+AUTH = {"X-RD-Token": KEY} if KEY else {}
 URL = "https://api.retrodiffusion.ai/v2/inferences"
 J = "/tmp/rdout/journal.jsonl"
 
@@ -15,7 +17,7 @@ def _log(d):
 
 def cost(payload):
     p = dict(payload, check_cost=True)
-    r = requests.post(URL, headers={"X-RD-Token": KEY}, json=p, timeout=60)
+    r = requests.post(URL, headers=AUTH, json=p, timeout=60)
     r.raise_for_status()
     return r.json().get("balance_cost")
 
@@ -24,7 +26,7 @@ def gen(payload, tag, tries=2):
     for attempt in range(tries):
         ik = str(uuid.uuid4())
         _log({"tag": tag, "ik": ik, "stage": "submit"})
-        h = {"X-RD-Token": KEY, "Idempotency-Key": ik}
+        h = dict(AUTH, **{"Idempotency-Key": ik})
         for k in range(4):
             try:
                 r = requests.post(URL, headers=h, json=payload, timeout=90)
@@ -42,7 +44,7 @@ def gen(payload, tag, tries=2):
         while True:
             time.sleep(3)
             try:
-                t = requests.get(f"{URL}/tasks/{tid}", headers={"X-RD-Token": KEY}, timeout=60).json()
+                t = requests.get(f"{URL}/tasks/{tid}", headers=AUTH, timeout=60).json()
             except requests.RequestException:
                 continue
             if t["status"] in ("pending", "running", "accepted", "queued"):

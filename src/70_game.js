@@ -996,7 +996,7 @@ const Weap = {
     if (this.reload > 0) { this.reload -= dt; if (this.reload <= 0) this.finishReload(w); return; }
     if (Input.hit('KeyR')) this.startReload(w);
     const trigger = W.auto ? Input.mouseDown[0] : Input.clicked[0];
-    if (trigger && Input.locked && this.cd <= 0 && this.swap <= 0) this.fire(w);
+    if (trigger && (Input.locked || Input.free) && this.cd <= 0 && this.swap <= 0) this.fire(w);
     else if (trigger && !Input.locked && Input.clicked[0] && this.cd <= 0 && this.swap <= 0 && !UI.hover && Game.state === 'play') this.fire(w);
   },
   startReload(w) {

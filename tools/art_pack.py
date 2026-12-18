@@ -40,6 +40,57 @@ def sheet_frames(path):
     return [sh.crop((i % cols * cw, i // cols * ch, i % cols * cw + cw, i // cols * ch + ch)) for i in range(n)]
 
 
+MELEE = {'pipe', 'katana', 'baton'}
+# muzzle flash colours (core, glow) per weapon; default is a hot yellow-white
+FLASH = {'plasma': ((210, 255, 255), (40, 220, 255)), 'rail': ((230, 255, 255), (60, 200, 255)), 'arc': ((240, 220, 255), (170, 80, 255)),
+         'bio': ((220, 255, 180), (90, 230, 60)), 'nail': ((255, 250, 220), (255, 150, 40))}
+
+
+def muzzle(im):
+    """Guns point up-left toward the screen centre: the muzzle is the opaque pixel furthest along that direction."""
+    a = im.getchannel('A').load(); best, bp = None, (0, 0)
+    for y in range(im.height):
+        for x in range(im.width):
+            if a[x, y] > 100 and (best is None or x + 1.3 * y < best): best, bp = x + 1.3 * y, (x, y)
+    return bp
+
+
+def burst(size, col, glow, r, seed):
+    """A pixel-art starburst: jagged rays plus a hot core, drawn at 1/2 scale then doubled so it reads as pixel art."""
+    import math, random
+    from PIL import ImageDraw
+    rnd = random.Random(seed); h = size // 2; im = Image.new('RGBA', (h, h)); d = ImageDraw.Draw(im); c = h / 2; rr = r / 2
+    for i in range(9):
+        t = i / 9 * math.tau + rnd.uniform(-0.25, 0.25); L = rr * rnd.uniform(0.55, 1.0); w = rr * 0.22
+        pts = [(c + math.cos(t) * L, c + math.sin(t) * L), (c + math.cos(t + 1.5708) * w, c + math.sin(t + 1.5708) * w), (c + math.cos(t - 1.5708) * w, c + math.sin(t - 1.5708) * w)]
+        d.polygon(pts, fill=glow + (255,))
+    d.ellipse((c - rr * 0.32, c - rr * 0.32, c + rr * 0.32, c + rr * 0.32), fill=col + (255,))
+    d.ellipse((c - rr * 0.14, c - rr * 0.14, c + rr * 0.14, c + rr * 0.14), fill=(255, 255, 255, 255))
+    return im.resize((size, size), Image.NEAREST)
+
+
+def fire_frames(idle, k):
+    """Firing clip from the idle art: kick + full flash, half flash, recover, settle. Every frame is the same drawing,
+    only moved, so it joins the idle frame seamlessly at both ends."""
+    mx, my = muzzle(idle); col, glow = FLASH.get(k, ((255, 250, 210), (255, 170, 60)))
+    out = []
+    for kick, rot, fl in ((9, 2.5, 1.0), (6, 1.6, 0.55), (3, 0.8, 0), (1, 0.25, 0)):
+        f = idle.rotate(-rot, resample=Image.NEAREST, center=(idle.width, idle.height), translate=(kick * 0.6, kick))
+        if fl:
+            r = int(15 * fl) * 2; b = burst(r * 2, col, glow, r, hash(k) & 0xffff)
+            f.alpha_composite(b, (max(0, int(mx + kick * 0.6 - r)), max(0, int(my + kick - r))))
+        out.append(f)
+    return out
+
+
+def grid_frames(path):
+    """Split an animation sheet whose layout is read from its shape: 4x2 (8 frames), 3x2 (6), or a single row of squares."""
+    sh = Image.open(path).convert('RGBA'); r = sh.width / sh.height
+    cols, rows = (4, 2) if abs(r - 2) < 0.2 else (3, 2) if abs(r - 1.5) < 0.2 else (max(1, round(r)), 1)
+    cw, ch = sh.width // cols, sh.height // rows
+    return [sh.crop((i % cols * cw, i // cols * ch, i % cols * cw + cw, i // cols * ch + ch)) for i in range(cols * rows)]
+
+
 def stride(f):  # width of the opaque pixels in the bottom quarter (legs apart)
     q = f.crop((0, f.height * 3 // 4, f.width, f.height)).getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox()
     return q[2] - q[0] if q else 0
@@ -157,10 +208,19 @@ def main():
         k = f[4:-4]; fire = os.path.join(wd, f'fire_{k}.png')
         im = Image.open(os.path.join(wd, f)).convert('RGBA'); idle = Image.new('RGBA', (im.width + 48, im.height + 48)); idle.paste(im, (24, 24))
         # idle = the still sprite at the clip's padding; firing = the clip frame with the biggest flash
-        cells = [idle, max(sheet_frames(fire), key=area)] if os.path.exists(fire) else [idle, idle]
+        # fireseq_<k> (full firing clip) -> idle + every clip frame that differs from idle, played once per shot;
+        # otherwise the older fire_<k> -> idle + the single frame with the biggest flash
+        seq, rel = os.path.join(wd, f'fireseq_{k}.png'), os.path.join(wd, f'reload_{k}.png')
+        if os.path.exists(seq): cells = [idle] + [c for c in grid_frames(seq) if diff(c, idle) > 30]
+        elif k not in MELEE: cells = [idle] + fire_frames(idle, k)   # built from the idle art itself, so it can't drift
+        else: cells = [idle, idle]
         edge = 24 + im.width - 1                                   # last row / column of the generated art
-        cells = [extend_arm(c, edge) for c in cells]
-        strip(cells, (0, 0, edge + 1 + GUN_EXT, edge + 1 + GUN_EXT)).save(os.path.join(OUT, f'gun_{k}.png'), optimize=True)
+        box = (0, 0, edge + 1 + GUN_EXT, edge + 1 + GUN_EXT)
+        strip([extend_arm(c, edge) for c in cells], box).save(os.path.join(OUT, f'gun_{k}.png'), optimize=True)
+        # reload_<k> (reload clip) -> gunr_<k>, same cell size and origin as gun_<k>; ends on a frame close to idle
+        if os.path.exists(rel):
+            r = grid_frames(rel)
+            strip([extend_arm(c, edge) for c in r + [idle]], box).save(os.path.join(OUT, f'gunr_{k}.png'), optimize=True)
     print('packed', n, 'sprites,', len(os.listdir(os.path.join(RAW, 'head'))), 'headshots')
 
 

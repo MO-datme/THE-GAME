@@ -17,7 +17,7 @@ for (const k in sfx) sfx[k] = sfx[k].filter(Boolean);
 const artDir = path.join(root, 'assets', 'art'), art = {};
 let artBytes = 0;
 if (fs.existsSync(artDir)) for (const f of fs.readdirSync(artDir).sort()) {
-  if (!/^(spr|head|anim|icon|gun)_.+\.png$/.test(f)) continue;
+  if (!/^(spr|head|anim|icon|gun|gunr)_.+\.png$/.test(f)) continue;
   const b = fs.readFileSync(path.join(artDir, f)).toString('base64'); art[f.slice(0, -4)] = b; artBytes += b.length;
 }
 const sfxJs = 'const SFX_DATA = ' + JSON.stringify(sfx) + ';\nconst ART_DATA = ' + JSON.stringify(art) + ';';
