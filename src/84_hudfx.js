@@ -102,7 +102,7 @@ Object.assign(UIS, {
         x0 += HD.key(x0, yy, 'R', col, fs * 0.85) + 6 * u; HD.txt('reload', x0, yy, fs, C.dim, 1, 'left', 600);
       }
     }
-    if (!Input.locked && !Game.noLockHint) { const fs = 14 * u, tw = HD.measure('Click to capture the mouse', fs, 600); HD.rr(cx - tw / 2 - 12 * u, cy - 84 * u - 13 * u, tw + 24 * u, 26 * u, 4 * u); g.fillStyle = HD.css(0, 0.6); g.fill(); HD.txt('Click to capture the mouse', cx, cy - 84 * u, fs, C.amber, 1, 'center', 600, 0, 0, 0, false); }
+    if (!Input.locked && !Game.noLockHint && !(Input.free && performance.now() - (Input.freeAt || 0) > 6000)) { const fs = 14 * u, hint = Input.free ? 'Free-look: move the mouse or hold it at an edge. Click to capture' : 'Click to capture the mouse', tw = HD.measure(hint, fs, 600); HD.rr(cx - tw / 2 - 12 * u, cy - 84 * u - 13 * u, tw + 24 * u, 26 * u, 4 * u); g.fillStyle = HD.css(0, 0.6); g.fill(); HD.txt(hint, cx, cy - 84 * u, fs, C.amber, 1, 'center', 600, 0, 0, 0, false); }
     // interaction prompt: key cap + label in a pill
     if (it) {
       const lab = String(it.label || ''), fs = 14 * u, pulse = 0.75 + 0.25 * Math.sin(Game.t * 6);

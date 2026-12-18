@@ -409,6 +409,7 @@ const Game = {
   updatePlayer(dt) {
     const p = this.player, L = this.level;
     if (p.dead) return;
+    Input.edgeTurn(dt);
     const sens = 0.0022 * this.settings.sens;
     p.a += Input.mouseDX * sens;
     p.pitch = clamp(p.pitch - Input.mouseDY * sens * (this.settings.invert ? -1 : 1), -1.15, 1.15);

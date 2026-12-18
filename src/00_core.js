@@ -80,21 +80,36 @@ const Input = {
     window.addEventListener('mouseup', e => { this.mouseDown[e.button] = false; });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('mousemove', e => {
-      if (this.locked) { this.mouseDX += e.movementX; this.mouseDY += e.movementY; }
+      if (this.locked || (this.free && Game.wantsPointerLock())) { this.mouseDX += e.movementX || 0; this.mouseDY += e.movementY || 0; }
       this.mx = e.clientX; this.my = e.clientY;
     });
     canvas.addEventListener('wheel', e => { this.wheel += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
-      if (!this.locked && Game.state === 'play') Game.openPause();
+      if (this.locked) this.free = false;
+      if (!this.locked && Game.state === 'play' && !this.free) Game.openPause();
     });
+    // free-look fallback: where the browser refuses pointer lock (sandboxed frames, embedded previews), plain mouse
+    // movement still turns the view, and holding the cursor near a screen edge keeps turning
+    document.addEventListener('pointerlockerror', () => { this.free = true; });
+    if (!('requestPointerLock' in canvas)) this.free = true;
     // touch: minimal support (tap = click)
     canvas.addEventListener('touchstart', e => { const t = e.touches[0]; this.mx = t.clientX; this.my = t.clientY; this.clicked[0] = true; Audio2.unlock(); }, { passive: true });
   },
   requestLock(canvas) {
-    try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { }
+    try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => { this.free = true; }); } catch (e) { this.free = true; }
+    // some frames neither lock nor report an error: fall back to free-look if nothing happened shortly after
+    clearTimeout(this._lockT); this._lockT = setTimeout(() => { if (!this.locked && Game.wantsPointerLock()) this.free = true; }, 700);
   },
   releaseLock() { try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { } },
+  // edge-turn for free-look: called once per frame before the player reads mouseDX
+  edgeTurn(dt) {
+    if (this.free && !this._wasFree) this.freeAt = performance.now(); this._wasFree = this.free;
+    if (!this.free || this.locked || !Game.wantsPointerLock()) return;
+    const W = window.innerWidth, H = window.innerHeight, ex = W * 0.06, ey = H * 0.06;
+    if (this.mx < ex) this.mouseDX -= (1 - this.mx / ex) * 900 * dt; else if (this.mx > W - ex) this.mouseDX += (1 - (W - this.mx) / ex) * 900 * dt;
+    if (this.my < ey) this.mouseDY -= (1 - this.my / ey) * 500 * dt; else if (this.my > H - ey) this.mouseDY += (1 - (H - this.my) / ey) * 500 * dt;
+  },
   hit(code) { return !!this.pressed[code]; },
   endFrame() { this.pressed = {}; this.clicked = [false, false, false]; this.mouseDX = 0; this.mouseDY = 0; this.wheel = 0; this.typed = []; }
 };
