@@ -482,17 +482,22 @@ const Audio2 = {
       const rm = c.createGain(); rm.gain.value = 0; const car = c.createOscillator(); car.type = 'square'; car.frequency.value = prof.ring || 70; const cg = c.createGain(); cg.gain.value = 1; car.connect(cg); cg.connect(rm.gain); post.connect(rm); post = rm; oscs.push(car);
       const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 220; post.connect(hp); post = hp;
     }
+    // mouth-open filter: profiled voices are muffled slightly between words
+    let mouth = null;
+    if (prof.npc_id) { mouth = c.createBiquadFilter(); mouth.type = 'lowpass'; mouth.Q.value = 0.7; mouth.frequency.setValueAtTime(1100 * fs, t0); post.connect(mouth); post = mouth; }
     const env = c.createGain(); env.gain.setValueAtTime(0.0001, t0); post.connect(env); env.connect(out);
     // ---- syllable automation ----
     for (const sy of sylls) {
-      const [f1, f2, f3] = this.VOWELS[sy.v];
-      const k = 0.012;
-      F[0].frequency.setTargetAtTime(f1 * fs, sy.t, k); F[1].frequency.setTargetAtTime(f2 * fs, sy.t, k); F[2].frequency.setTargetAtTime(f3 * fs, sy.t, k);
-      const f0 = sy.f0;
-      o1.frequency.setTargetAtTime(f0, sy.t, 0.018); o2.frequency.setTargetAtTime(f0, sy.t, 0.018);
+      const [f1, f2, f3] = this.VOWELS[sy.v] || this.VOWELS.a;
+      const k = 0.012, fj = fs * (sy.fj || 1);   // sy.fj: per-syllable formant jitter, a different "take" each time
+      F[0].frequency.setTargetAtTime(f1 * fj, sy.t, k); F[1].frequency.setTargetAtTime(f2 * fj, sy.t, k); F[2].frequency.setTargetAtTime(f3 * fj, sy.t, k);
+      const f0 = sy.f0, gl = prof.npc_id ? 0.035 : 0.018;   // profiled voices glide into each word's pitch (~0.1 s)
+      o1.frequency.setTargetAtTime(f0, sy.t, gl); o2.frequency.setTargetAtTime(f0, sy.t, gl);
+      if (mouth) { mouth.frequency.setTargetAtTime(5200 * fs, sy.t, 0.01); if (!sy.join) mouth.frequency.setTargetAtTime(1100 * fs, sy.t + sy.dur * 0.75, 0.03); }
       if (sub) sub.frequency.setTargetAtTime(f0 / 2, sy.t, 0.02);
-      o1.frequency.setTargetAtTime(f0 * (prof.droop || 0.94), sy.t + sy.dur * 0.45, sy.dur * 0.4);
-      o2.frequency.setTargetAtTime(f0 * (prof.droop || 0.94), sy.t + sy.dur * 0.45, sy.dur * 0.4);
+      const dr = sy.glide || prof.droop || 0.94;   // sy.glide: sentence-ending syllable's pitch move
+      o1.frequency.setTargetAtTime(f0 * dr, sy.t + sy.dur * 0.45, sy.dur * 0.4);
+      o2.frequency.setTargetAtTime(f0 * dr, sy.t + sy.dur * 0.45, sy.dur * 0.4);
       env.gain.setTargetAtTime(vol * sy.amp, sy.t, 0.008);
       env.gain.setTargetAtTime(vol * sy.amp * 0.7, sy.t + sy.dur * 0.35, 0.03);
       env.gain.setTargetAtTime(sy.join ? vol * 0.25 : 0.0001, sy.t + sy.dur * 0.72, sy.dur * 0.12);
@@ -502,8 +507,9 @@ const Audio2 = {
     for (const o of oscs) { o.start(t0); o.stop(end + 0.1); }
     return end;
   },
-  // speak text with a voice profile; returns seconds
-  speak(text, prof, pos = null) {
+  // speak text with a voice profile; returns seconds. Profiled NPC voices (31_voices.js)
+  // go through Voice.plan(): emotion, punctuation, habits, sentence endings, seeded.
+  speak(text, prof, pos = null, emo = null, plan = null) {
     if (!this.ready) return 0;
     this.stopVoice();
     const c = this.ctx;
@@ -512,6 +518,13 @@ const Audio2 = {
     out.connect(sp);
     this.voiceOut = out;
     const t0 = c.currentTime + 0.03;
+    if (prof.npc_id && typeof Voice !== 'undefined') {
+      if (!plan) plan = Voice.plan(text, prof.npc_id, emo);
+      if (!plan.sylls.length) return 0;
+      const end = this.utter(plan.sylls.map(sy => Object.assign({}, sy, { t: t0 + sy.t })), Object.assign({}, prof, plan.prof), out, t0);
+      if (this.musicBus) { const g = this.musicBus.gain; g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(this.vol.music * 0.45, c.currentTime, 0.08); g.setTargetAtTime(this.vol.music, end + 0.3, 0.4); }
+      return end - c.currentTime;
+    }
     let t = t0;
     const step = 1 / (prof.speed || 16);
     const s = String(text).slice(0, 240);

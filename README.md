@@ -28,6 +28,7 @@ Sound effects: Kenney (kenney.nl), CC0. See `assets/CREDITS.txt`. Music is proce
 - `src/10_render.js` is the renderer and ASCII post shader
 - `src/20_audio.js` contains procedural SFX, music and the formant voice engine
 - `src/30_data.js` has the weapons, armor, enemies and items
+- `src/31_voices.js` has the NPC voice profiles and the mumble-speak planner; `src/65_voice_lines.js` tags every line with an emotion. See `docs/npc-voices.md`
 - `src/34_art.js` loads the Retro Diffusion sprites and headshots from `assets/art/` (embedded at build time) and derives each view's animation frames. Add `?art=0` to the page URL to see the old procedural art
 - `src/35_sprites.js` draws the procedural 8-angle sprites, used for anything without generated art (random walkers, props)
 - `tools/art_pack.py` turns the raw Retro Diffusion sheets in `assets/art/raw/` into the view strips the build embeds

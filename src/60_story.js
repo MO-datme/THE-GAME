@@ -278,9 +278,14 @@ const Dialog = {
     this.nodeId = id; this.node = n;
     this.text = typeof n.text === 'function' ? n.text() : n.text;
     this.shown = 0; this.t = 0; this.sel = 0;
-    const prof = (this.speaker && this.speaker.voiceProf) || VOICES[this.cur.voice] || VOICES.citizen1;
+    // emotion tag for this line (65_voice_lines.js, or n.emo); 'emo@voice' hands the line to another speaker
+    const tag = (typeof Voice !== 'undefined') ? Voice.parseTag(n.emo || Voice.tagFor(this.cur.key, id)) : {};
+    const prof = (tag.voice && VOICES[tag.voice]) || (this.speaker && this.speaker.voiceProf) || VOICES[this.cur.voice] || VOICES.citizen1;
     this.speed = prof.speed || 15;
-    Audio2.speak(this.text, prof, null);
+    this.emo = tag.emo || null;
+    // the voice plan also times the typewriter, so each character appears as it is spoken
+    this.plan = prof.npc_id ? Voice.plan(this.text, prof.npc_id, tag.emo, { sig: tag.sig, emphasis: n.emph }) : null;
+    Audio2.speak(this.text, prof, null, tag.emo, this.plan);
   },
   close() {
     Audio2.stopVoice();
@@ -307,7 +312,8 @@ const Dialog = {
   update(dt) {
     if (!this.node) return;
     this.t += dt;
-    this.shown = Math.min(this.text.length, Math.floor(this.t * this.speed * 1.05));
+    if (this.plan) { const T = this.plan.charT; let k = 0; while (k < T.length && T[k] <= this.t) k++; this.shown = k; }
+    else this.shown = Math.min(this.text.length, Math.floor(this.t * this.speed * 1.05));
     const opts = this.options();
     const full = this.shown >= this.text.length;
     if (Input.hit('Space') || Input.hit('Enter') || Input.hit('KeyE')) {

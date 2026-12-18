@@ -2112,17 +2112,22 @@ const Audio2 = {
       const rm = c.createGain(); rm.gain.value = 0; const car = c.createOscillator(); car.type = 'square'; car.frequency.value = prof.ring || 70; const cg = c.createGain(); cg.gain.value = 1; car.connect(cg); cg.connect(rm.gain); post.connect(rm); post = rm; oscs.push(car);
       const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 220; post.connect(hp); post = hp;
     }
+    // mouth-open filter: profiled voices are muffled slightly between words
+    let mouth = null;
+    if (prof.npc_id) { mouth = c.createBiquadFilter(); mouth.type = 'lowpass'; mouth.Q.value = 0.7; mouth.frequency.setValueAtTime(1100 * fs, t0); post.connect(mouth); post = mouth; }
     const env = c.createGain(); env.gain.setValueAtTime(0.0001, t0); post.connect(env); env.connect(out);
     // ---- syllable automation ----
     for (const sy of sylls) {
-      const [f1, f2, f3] = this.VOWELS[sy.v];
-      const k = 0.012;
-      F[0].frequency.setTargetAtTime(f1 * fs, sy.t, k); F[1].frequency.setTargetAtTime(f2 * fs, sy.t, k); F[2].frequency.setTargetAtTime(f3 * fs, sy.t, k);
-      const f0 = sy.f0;
-      o1.frequency.setTargetAtTime(f0, sy.t, 0.018); o2.frequency.setTargetAtTime(f0, sy.t, 0.018);
+      const [f1, f2, f3] = this.VOWELS[sy.v] || this.VOWELS.a;
+      const k = 0.012, fj = fs * (sy.fj || 1);   // sy.fj: per-syllable formant jitter, a different "take" each time
+      F[0].frequency.setTargetAtTime(f1 * fj, sy.t, k); F[1].frequency.setTargetAtTime(f2 * fj, sy.t, k); F[2].frequency.setTargetAtTime(f3 * fj, sy.t, k);
+      const f0 = sy.f0, gl = prof.npc_id ? 0.035 : 0.018;   // profiled voices glide into each word's pitch (~0.1 s)
+      o1.frequency.setTargetAtTime(f0, sy.t, gl); o2.frequency.setTargetAtTime(f0, sy.t, gl);
+      if (mouth) { mouth.frequency.setTargetAtTime(5200 * fs, sy.t, 0.01); if (!sy.join) mouth.frequency.setTargetAtTime(1100 * fs, sy.t + sy.dur * 0.75, 0.03); }
       if (sub) sub.frequency.setTargetAtTime(f0 / 2, sy.t, 0.02);
-      o1.frequency.setTargetAtTime(f0 * (prof.droop || 0.94), sy.t + sy.dur * 0.45, sy.dur * 0.4);
-      o2.frequency.setTargetAtTime(f0 * (prof.droop || 0.94), sy.t + sy.dur * 0.45, sy.dur * 0.4);
+      const dr = sy.glide || prof.droop || 0.94;   // sy.glide: sentence-ending syllable's pitch move
+      o1.frequency.setTargetAtTime(f0 * dr, sy.t + sy.dur * 0.45, sy.dur * 0.4);
+      o2.frequency.setTargetAtTime(f0 * dr, sy.t + sy.dur * 0.45, sy.dur * 0.4);
       env.gain.setTargetAtTime(vol * sy.amp, sy.t, 0.008);
       env.gain.setTargetAtTime(vol * sy.amp * 0.7, sy.t + sy.dur * 0.35, 0.03);
       env.gain.setTargetAtTime(sy.join ? vol * 0.25 : 0.0001, sy.t + sy.dur * 0.72, sy.dur * 0.12);
@@ -2132,8 +2137,9 @@ const Audio2 = {
     for (const o of oscs) { o.start(t0); o.stop(end + 0.1); }
     return end;
   },
-  // speak text with a voice profile; returns seconds
-  speak(text, prof, pos = null) {
+  // speak text with a voice profile; returns seconds. Profiled NPC voices (31_voices.js)
+  // go through Voice.plan(): emotion, punctuation, habits, sentence endings, seeded.
+  speak(text, prof, pos = null, emo = null, plan = null) {
     if (!this.ready) return 0;
     this.stopVoice();
     const c = this.ctx;
@@ -2142,6 +2148,13 @@ const Audio2 = {
     out.connect(sp);
     this.voiceOut = out;
     const t0 = c.currentTime + 0.03;
+    if (prof.npc_id && typeof Voice !== 'undefined') {
+      if (!plan) plan = Voice.plan(text, prof.npc_id, emo);
+      if (!plan.sylls.length) return 0;
+      const end = this.utter(plan.sylls.map(sy => Object.assign({}, sy, { t: t0 + sy.t })), Object.assign({}, prof, plan.prof), out, t0);
+      if (this.musicBus) { const g = this.musicBus.gain; g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(this.vol.music * 0.45, c.currentTime, 0.08); g.setTargetAtTime(this.vol.music, end + 0.3, 0.4); }
+      return end - c.currentTime;
+    }
     let t = t0;
     const step = 1 / (prof.speed || 16);
     const s = String(text).slice(0, 240);
@@ -3014,6 +3027,339 @@ function repPriceMul(faction) {
   return { hunted: Infinity, wary: 1.25, neutral: 1, trusted: 0.85, sworn: 0.75 }[repTier(faction)];
 }
 const SHOP_FACTION = { guns: 'rotters', armor: 'rotters', bar: 'lantern' };
+
+// ---- 31_voices.js ----
+// ===================================================================
+// NPC mumble-speak (see docs/npc-voices.md)
+// One voice profile per speaker in the brief's schema, a shared emotion
+// table, and Voice.plan(), which turns a line + emotion into syllables
+// for the formant engine in 20_audio.js and a per-character reveal time
+// for the dialogue typewriter, so the text appears as the voice speaks.
+// Line emotion tags live in 65_voice_lines.js.
+// ===================================================================
+
+// Habits: one signature quirk per character (the brief's starting archetypes)
+const VOICE_HABITS = {
+  none: 'no quirk',
+  lift_end: 'statements lift slightly at the end',
+  rise: 'rises across each sentence',
+  shy: 'short wait before speaking, last word fades',
+  fall_last: 'falls gently on the last word',
+  punch: 'punches the first syllable of each word',
+  flat_q: 'questions barely rise',
+  fall: 'falls across each sentence',
+  sag: 'sags and slows toward the end of the line'
+};
+
+// Emotions: pitch offset (st), speed, volume, wobble scale, pitch contour across
+// the sentence, and how the sentence-ending syllable moves. Optional extra
+// breath, roughness and tremor. Contour shape carries more emotion than level.
+const VOICE_EMOTIONS = {
+  neutral: { st: 0, spd: 1, vol: 1, wob: 1, contour: 'fall', end: 'fall' },
+  warm: { st: 0, spd: 0.95, vol: 1, wob: 1, contour: 'arch', end: 'fall' },
+  cheerful: { st: 2, spd: 1.1, vol: 1.05, wob: 1.25, contour: 'rise', end: 'lift' },
+  excited: { st: 3, spd: 1.2, vol: 1.15, wob: 1.5, contour: 'jumpy', end: 'rise' },
+  amused: { st: 1, spd: 1.05, vol: 1, wob: 1.2, contour: 'arch', end: 'lift' },
+  smug: { st: -1, spd: 0.95, vol: 1, wob: 0.8, contour: 'arch', end: 'fall' },
+  sly: { st: -1, spd: 0.9, vol: 0.85, wob: 0.7, contour: 'dip', end: 'lift' },
+  gossipy: { st: 1, spd: 1.15, vol: 0.85, wob: 1.2, contour: 'jumpy', end: 'lift' },
+  stern: { st: -2, spd: 0.95, vol: 1.1, wob: 0.6, contour: 'fall', end: 'clip' },
+  gruff: { st: -1, spd: 0.95, vol: 1.1, wob: 0.8, rough: 0.15, contour: 'fall', end: 'clip' },
+  angry: { st: -1, spd: 1.1, vol: 1.25, wob: 1.3, rough: 0.25, contour: 'fall', end: 'clip', punch: true },
+  cold: { st: -2, spd: 0.9, vol: 0.9, wob: 0.3, contour: 'flat', end: 'fall' },
+  sad: { st: -2, spd: 0.82, vol: 0.8, wob: 0.6, breath: 0.15, contour: 'fall', end: 'trail' },
+  worried: { st: 1, spd: 1.05, vol: 0.9, wob: 1.1, trem: 0.5, contour: 'jumpy', end: 'rise' },
+  nervous: { st: 2, spd: 1.2, vol: 0.9, wob: 1.4, trem: 0.6, contour: 'jumpy', end: 'lift' },
+  scared: { st: 3, spd: 1.2, vol: 0.85, wob: 1.5, trem: 1, breath: 0.2, contour: 'jumpy', end: 'rise' },
+  pleading: { st: 2, spd: 0.9, vol: 0.9, wob: 1, trem: 0.5, contour: 'rise', end: 'rise' },
+  hesitant: { st: 0, spd: 0.8, vol: 0.8, wob: 0.7, contour: 'dip', end: 'trail' },
+  guarded: { st: -1, spd: 0.95, vol: 0.9, wob: 0.5, contour: 'flat', end: 'clip' },
+  guilty: { st: -2, spd: 0.85, vol: 0.8, wob: 0.6, contour: 'fall', end: 'trail' },
+  solemn: { st: -2, spd: 0.82, vol: 0.9, wob: 0.4, contour: 'fall', end: 'fall' },
+  gentle: { st: 0, spd: 0.85, vol: 0.8, wob: 0.8, breath: 0.15, contour: 'arch', end: 'fall' },
+  grateful: { st: 1, spd: 0.9, vol: 0.95, wob: 1, contour: 'arch', end: 'lift' },
+  tender: { st: 0, spd: 0.8, vol: 0.8, wob: 0.8, breath: 0.2, contour: 'arch', end: 'trail' },
+  wary: { st: 0, spd: 0.9, vol: 0.85, wob: 0.6, contour: 'flat', end: 'clip' },
+  proud: { st: 1, spd: 1, vol: 1.1, wob: 1, contour: 'rise', end: 'fall' },
+  firm: { st: -1, spd: 1, vol: 1.05, wob: 0.6, contour: 'fall', end: 'clip' },
+  bored: { st: -1, spd: 0.85, vol: 0.85, wob: 0.4, contour: 'flat', end: 'fall' },
+  sleepy: { st: -3, spd: 0.65, vol: 0.7, wob: 0.5, breath: 0.2, contour: 'fall', end: 'trail' },
+  urgent: { st: 2, spd: 1.25, vol: 1.1, wob: 1.1, contour: 'fall', end: 'clip' },
+  hopeful: { st: 2, spd: 1, vol: 1, wob: 1.1, contour: 'rise', end: 'rise' },
+  polite: { st: 1, spd: 0.95, vol: 0.95, wob: 0.8, contour: 'arch', end: 'lift' },
+  sorry: { st: -1, spd: 0.85, vol: 0.85, wob: 0.7, contour: 'fall', end: 'trail' },
+  pained: { st: -1, spd: 0.75, vol: 0.8, wob: 0.9, trem: 0.6, breath: 0.3, contour: 'fall', end: 'trail' },
+  rattled: { st: 2, spd: 1.1, vol: 1, wob: 1.2, trem: 0.4, contour: 'jumpy', end: 'rise' },
+  gleeful: { st: 3, spd: 1.15, vol: 1.15, wob: 1.6, contour: 'jumpy', end: 'lift' },
+  zealous: { st: 2, spd: 1.15, vol: 1.2, wob: 1.4, contour: 'rise', end: 'rise' },
+  gracious: { st: 1, spd: 0.9, vol: 0.95, wob: 0.6, contour: 'arch', end: 'lift' },
+  shaken: { st: 0, spd: 0.8, vol: 0.75, wob: 0.9, trem: 0.5, contour: 'dip', end: 'trail' },
+  annoyed: { st: -1, spd: 1.1, vol: 1.05, wob: 0.9, contour: 'fall', end: 'clip' },
+  dreaming: { st: 0, spd: 0.8, vol: 0.9, wob: 1.3, breath: 0.2, contour: 'arch', end: 'trail' },
+  overwhelming: { st: -2, spd: 0.9, vol: 1.3, wob: 2, rough: 0.2, contour: 'jumpy', end: 'fall' },
+  flat: { st: 0, spd: 1, vol: 1, wob: 0, contour: 'flat', end: 'clip' },
+  alert: { st: 3, spd: 1.1, vol: 1.1, wob: 0.3, contour: 'flat', end: 'rise' },
+  glitch: { st: 0, spd: 1.1, vol: 1, wob: 2.5, contour: 'jumpy', end: 'clip' }
+};
+
+// Profiles, in the brief's schema. `timbre` picks the engine's source model
+// (human, robot, mutant, giant, whisper); `sylls` is the banjo-style syllable set.
+const VOICE_PROFILES = {
+  okoro: { style: 'animalese', archetype: 'Warm / steady', base_pitch: 4, wobble: 1.3, speed: 0.9, syllable_length: 0.85, size: 0.93, breathiness: 0.2, roughness: 0.05, melody: 0.6, habit: 'fall_last',
+    emotions: ['warm', 'stern', 'amused', 'sad', 'worried'], signature_sound: { desc: 'tutting "tsk-hm"', sylls: ['tsk', 'hm'] }, seed: 1101 },
+  rook: { style: 'animalese', archetype: 'Aloof', base_pitch: -1, wobble: 0.6, speed: 0.88, syllable_length: 0.75, size: 1.08, breathiness: 0.15, roughness: 0.15, melody: 0.25, habit: 'flat_q',
+    emotions: ['neutral', 'guarded', 'hesitant', 'sad', 'warm'], signature_sound: { desc: 'low "hm."', sylls: ['hm'] }, seed: 1202 },
+  vance: { style: 'animalese', archetype: 'Grumpy', base_pitch: -8, wobble: 1.2, speed: 0.85, syllable_length: 0.8, size: 1.2, breathiness: 0.1, roughness: 0.35, melody: 0.3, habit: 'fall',
+    emotions: ['stern', 'bored', 'guilty', 'angry'], signature_sound: { desc: 'grumbling "hrmph"', sylls: ['hrm', 'pf'] }, seed: 1303 },
+  hush: { style: 'banjo', archetype: 'Shy', base_pitch: 11, wobble: 0.8, speed: 0.72, syllable_length: 1, size: 0.82, breathiness: 0.7, roughness: 0, melody: 0.8, habit: 'shy', timbre: 'human',
+    emotions: ['scared', 'gentle', 'grateful', 'wary', 'sad'], sylls: ['hu', 'mm', 'ah', 'shi', 'oo', 'ha', 'hm', 'nu'], signature_sound: { desc: 'long breathy "hhhh"', sylls: ['hhh', 'aah'] }, seed: 1404 },
+  pixel: { style: 'animalese', archetype: 'Cute', base_pitch: 9, wobble: 3, speed: 1.35, syllable_length: 0.65, size: 0.78, breathiness: 0.1, roughness: 0, melody: 0.9, habit: 'lift_end',
+    emotions: ['excited', 'cheerful', 'worried', 'sad'], signature_sound: { desc: 'squeaky "beep-boop"', sylls: ['bip', 'bup'] }, seed: 1505 },
+  tally: { style: 'animalese', archetype: 'Jock (fast talker)', base_pitch: 5, wobble: 2.2, speed: 1.3, syllable_length: 0.6, size: 0.96, breathiness: 0.05, roughness: 0.05, melody: 0.7, habit: 'punch',
+    emotions: ['smug', 'amused', 'sly', 'annoyed'], signature_sound: { desc: 'clicky "tch-tch"', sylls: ['tch', 'ti'] }, seed: 1606 },
+  grinder: { style: 'banjo', archetype: 'Grumpy', base_pitch: -11, wobble: 1.5, speed: 0.85, syllable_length: 0.9, size: 1.3, breathiness: 0.2, roughness: 0.7, melody: 0.3, habit: 'fall', timbre: 'mutant',
+    emotions: ['gruff', 'proud', 'solemn', 'sleepy'], sylls: ['gra', 'hru', 'guh', 'bah', 'dug', 'mur', 'kah'], signature_sound: { desc: 'chesty "hrrm-hah"', sylls: ['hrr', 'hah'] }, seed: 1707 },
+  patch: { style: 'animalese', archetype: 'Cheerful', base_pitch: 3, wobble: 2.4, speed: 1.2, syllable_length: 0.7, size: 0.9, breathiness: 0.1, roughness: 0.1, melody: 0.75, habit: 'rise',
+    emotions: ['cheerful', 'nervous', 'firm'], signature_sound: { desc: 'chirpy "hup!"', sylls: ['hup'] }, seed: 1808 },
+  wen: { style: 'animalese', archetype: 'Warm / steady (old)', base_pitch: -3, wobble: 1.2, speed: 0.75, syllable_length: 0.9, size: 1.0, breathiness: 0.3, roughness: 0.25, melody: 0.5, habit: 'none',
+    emotions: ['warm', 'sly', 'firm', 'solemn'], signature_sound: { desc: 'dry "mm-hm"', sylls: ['mm', 'hm'] }, seed: 1909 },
+  saint: { style: 'animalese', archetype: 'Jock (showman)', base_pitch: -6, wobble: 2.8, speed: 1.15, syllable_length: 0.75, size: 1.15, breathiness: 0.1, roughness: 0.45, melody: 0.9, habit: 'punch',
+    emotions: ['smug', 'angry', 'scared', 'gleeful', 'solemn'], signature_sound: { desc: 'preacher "ha-LAY"', sylls: ['ha', 'lay'] }, seed: 2010 },
+  marrow: { style: 'animalese', archetype: 'Neutral (anxious)', base_pitch: 3, wobble: 0.9, speed: 1.2, syllable_length: 0.7, size: 0.92, breathiness: 0.2, roughness: 0, melody: 0.4, habit: 'none',
+    emotions: ['urgent', 'guilty', 'neutral', 'hopeful', 'sad'], signature_sound: { desc: 'quick intake "hah-"', sylls: ['ha'] }, seed: 2111 },
+  kade: { style: 'animalese', archetype: 'Aloof', base_pitch: -7, wobble: 0.3, speed: 0.9, syllable_length: 0.85, size: 1.1, breathiness: 0.05, roughness: 0.1, melody: 0.15, habit: 'flat_q', timbre: 'robot',
+    emotions: ['smug', 'cold', 'rattled', 'angry'], signature_sound: { desc: 'clipped "mm."', sylls: ['mm'] }, seed: 2212 },
+  mother: { style: 'banjo', archetype: 'Giant', base_pitch: -17, wobble: 3, speed: 0.55, syllable_length: 1, size: 1.6, breathiness: 0.4, roughness: 0.8, melody: 0.9, habit: 'sag', timbre: 'giant',
+    emotions: ['overwhelming', 'dreaming', 'tender'], sylls: ['hhm', 'mmm', 'oom', 'haa', 'uu', 'rr'], signature_sound: { desc: 'chorus "hmmmm"', sylls: ['hhm', 'mmm'] }, seed: 2313 },
+  elder: { style: 'animalese', archetype: 'Sleepy', base_pitch: -10, wobble: 0.7, speed: 0.62, syllable_length: 1, size: 1.2, breathiness: 0.6, roughness: 0.25, melody: 0.5, habit: 'sag',
+    emotions: ['solemn', 'wary', 'gentle', 'sad'], signature_sound: { desc: 'slow "hhhh"', sylls: ['hhh'] }, seed: 2414 },
+  fenn: { style: 'animalese', archetype: 'Warm / steady (polite)', base_pitch: -2, wobble: 1, speed: 1.0, syllable_length: 0.8, size: 1.02, breathiness: 0.1, roughness: 0.05, melody: 0.45, habit: 'lift_end',
+    emotions: ['polite', 'sorry', 'cold', 'pained'], signature_sound: { desc: 'apologetic "ah-hm"', sylls: ['ah', 'hm'] }, seed: 2515 },
+  aubade: { style: 'animalese', archetype: 'Aloof', base_pitch: 5, wobble: 0.4, speed: 0.88, syllable_length: 0.9, size: 0.9, breathiness: 0.25, roughness: 0, melody: 0.6, habit: 'flat_q',
+    emotions: ['amused', 'gracious', 'cold', 'shaken'], signature_sound: { desc: 'tinkly "oh-ho"', sylls: ['oh', 'ho'] }, seed: 2616 },
+  lumen: { style: 'animalese', archetype: 'Cheerful (preacher)', base_pitch: 0, wobble: 3, speed: 1.2, syllable_length: 0.8, size: 1.05, breathiness: 0.1, roughness: 0.25, melody: 1, habit: 'rise',
+    emotions: ['zealous', 'warm', 'angry', 'sad'], signature_sound: { desc: 'sung "aaa-men"', sylls: ['aa', 'men'] }, seed: 2717 },
+  juno: { style: 'animalese', archetype: 'Cute (scared)', base_pitch: 8, wobble: 2, speed: 0.85, syllable_length: 0.9, size: 0.85, breathiness: 0.4, roughness: 0, melody: 0.7, habit: 'shy',
+    emotions: ['scared', 'tender', 'sleepy'], signature_sound: { desc: 'small "mm?"', sylls: ['mm'] }, seed: 2818 },
+  lem: { style: 'animalese', archetype: 'Cheerful (twitchy)', base_pitch: 2, wobble: 3.2, speed: 1.35, syllable_length: 0.6, size: 0.95, breathiness: 0.15, roughness: 0.15, melody: 0.8, habit: 'punch',
+    emotions: ['nervous', 'cheerful', 'scared', 'pleading'], signature_sound: { desc: 'giggly "heh-heh"', sylls: ['he', 'he'] }, seed: 2919 },
+  resident: { style: 'animalese', archetype: 'Aloof', base_pitch: 9, wobble: 0.5, speed: 0.9, syllable_length: 0.85, size: 0.88, breathiness: 0.15, roughness: 0, melody: 0.4, habit: 'flat_q',
+    emotions: ['bored', 'polite', 'smug', 'wary'], signature_sound: { desc: 'airy "mm"', sylls: ['mm'] }, seed: 3020 },
+  citizen1: { style: 'animalese', archetype: 'Neutral', base_pitch: 1, wobble: 1.5, speed: 1.0, syllable_length: 0.8, size: 1.0, breathiness: 0.1, roughness: 0.1, melody: 0.5, habit: 'none',
+    emotions: ['neutral', 'cheerful', 'wary', 'sleepy'], signature_sound: { desc: 'plain "huh"', sylls: ['huh'] }, seed: 3121 },
+  citizen2: { style: 'animalese', archetype: 'Neutral (gossip)', base_pitch: 5, wobble: 1.8, speed: 1.15, syllable_length: 0.7, size: 0.92, breathiness: 0.05, roughness: 0, melody: 0.6, habit: 'lift_end',
+    emotions: ['neutral', 'gossipy', 'wary'], signature_sound: { desc: 'gasp "ooh"', sylls: ['oo'] }, seed: 3222 },
+  terminal: { style: 'animalese', archetype: 'Machine', base_pitch: 18, wobble: 0, speed: 1.7, syllable_length: 0.5, size: 0.62, breathiness: 0, roughness: 0, melody: 0, habit: 'none', timbre: 'robot',
+    emotions: ['flat', 'alert', 'glitch'], signature_sound: { desc: 'two-tone chirp', sylls: ['bi', 'di'] }, seed: 3323 }
+};
+
+const Voice = {
+  // Turn a brief-style profile into the engine fields 20_audio.js reads. Mutates
+  // VOICES[id] in place, because enemy types hold references to those objects.
+  compile() {
+    for (const id in VOICE_PROFILES) {
+      const P = VOICE_PROFILES[id], v = VOICES[id] || (VOICES[id] = { wave: 'sawtooth', vol: 0.5 });
+      const cps = 15 * P.speed;
+      Object.assign(v, {
+        npc_id: id, base: Math.round(150 * Math.pow(2, P.base_pitch / 12)), speed: cps,
+        syl: (1 / cps) * 1.3 * P.syllable_length, formant: 1 / P.size,
+        breath: P.breathiness, gruff: P.roughness * 0.8, seed: String(P.seed)
+      });
+      if (P.timbre && P.timbre !== 'human') v.kind = P.timbre; else if (P.timbre === 'human') delete v.kind;
+    }
+  },
+  // Parse a line tag: 'emotion', 'emotion+sig', 'emotion@voice' (another speaker on this node)
+  parseTag(tag) {
+    if (!tag) return {};
+    const m = /^([a-z_]+)(\+sig)?(?:@([a-z0-9_]+))?$/.exec(tag);
+    return m ? { emo: m[1], sig: !!m[2], voice: m[3] || null } : {};
+  },
+  tagFor(treeKey, nodeId) {
+    if (typeof LINE_EMOTIONS === 'undefined' || !treeKey) return null;
+    const t = LINE_EMOTIONS[treeKey];
+    return t ? (t[nodeId] || t._ || null) : null;
+  },
+  // Map a banjo syllable ('hru', 'shi', 'mm') to an engine vowel + consonant
+  _syl(s) {
+    const v = (/[aeiouy]/.exec(s) || [])[0] || (/m|n/.test(s) ? 'm' : (/r/.test(s) ? 'r' : 'a'));
+    const c0 = s[0];
+    return { v: 'mn'.includes(v) ? 'm' : v, cons: 'aeiouy'.includes(c0) ? null : (c0 === 's' ? 's' : c0 === 't' ? 't' : c0 === 'k' ? 'k' : c0 === 'h' ? 'h' : null) };
+  },
+  // The core: text + profile id + emotion -> { sylls, charT, dur, prof, emo }.
+  // Times are seconds from the start of the line. Deterministic per (npc, line).
+  plan(text, id, emo, opt = {}) {
+    const P = VOICE_PROFILES[id];
+    const s = String(text || '');
+    const charT = new Array(s.length).fill(0);
+    if (!P) return { sylls: [], charT, dur: 0, prof: {}, emo: null };
+    if (!emo || !VOICE_EMOTIONS[emo]) emo = P.emotions[0];
+    const E = VOICE_EMOTIONS[emo];
+    const rnd = mulberry(strHash(id + '|' + s + '|' + P.seed));
+    const habit = P.habit || 'none', mel = P.melody, wob = P.wobble * (E.wob ?? 1);
+    let step = 1 / (15 * P.speed * E.spd);
+    const base = 150 * Math.pow(2, (P.base_pitch + E.st) / 12);
+    const VMAP = Audio2.vk ? (lc) => Audio2.vk(lc, P.seed) : () => 'a';
+    // ---- tokenise: words, punctuation, spaces; (stage directions) and *actions* are not voiced ----
+    const toks = [];
+    let depth = 0, star = false;
+    for (let i = 0; i < s.length;) {
+      const ch = s[i];
+      if (ch === '(') depth++;
+      if (depth > 0 || ch === '*' || star) {
+        if (ch === '*') star = !star;
+        toks.push({ k: 'skip', i0: i, i1: i + 1 }); if (ch === ')') depth = Math.max(0, depth - 1); i++; continue;
+      }
+      if (/[A-Za-z0-9']/.test(ch)) { let j = i; while (j < s.length && /[A-Za-z0-9']/.test(s[j])) j++; toks.push({ k: 'w', s: s.slice(i, j), i0: i, i1: j }); i = j; continue; }
+      if (ch === ' ' || ch === '\n') { toks.push({ k: 'sp', i0: i, i1: i + 1 }); i++; continue; }
+      let j = i; while (j < s.length && /[.!?,;:…\-"/]/.test(s[j])) j++;
+      if (j === i) j = i + 1;
+      toks.push({ k: 'p', s: s.slice(i, j), i0: i, i1: j }); i = j;
+    }
+    // ---- group words into sentences, each with its ending ----
+    const sentences = []; let cur = { words: [], end: 'stop' };
+    const endOf = p => /\?!|!\?/.test(p) ? 'shock' : /\.\.\.|…/.test(p) ? 'trail' : p.includes('?') ? 'q' : p.includes('!') ? 'excl' : p.includes('.') ? 'stop' : null;
+    for (const t of toks) {
+      if (t.k === 'w') { t.sent = cur; cur.words.push(t); }
+      else if (t.k === 'p') { const e = endOf(t.s); if (e) { if (cur.words.length) { cur.end = e; sentences.push(cur); cur = { words: [], end: 'stop' }; } else if (sentences.length && e === 'trail') sentences[sentences.length - 1].end = 'trail'; } else if (/[,;:\-]/.test(t.s) && cur.words.length) cur.words[cur.words.length - 1].comma = true; }
+    }
+    if (cur.words.length) sentences.push(cur);
+    const letters = s.replace(/[^A-Za-z]/g, ''), mostlyCaps = letters.length > 4 && letters.replace(/[^A-Z]/g, '').length / letters.length > 0.6;
+    const emph = new Set((opt.emphasis || []).map(w => w.toLowerCase()));
+    for (const se of sentences) {
+      const n = se.words.length;
+      se.words.forEach((w, k) => {
+        w.p = n > 1 ? k / (n - 1) : 1; w.k = k; w.last = k === n - 1;
+        w.caps = !mostlyCaps && w.s.length >= 2 && /^[A-Z0-9']+$/.test(w.s) && /[A-Z]/.test(w.s) && w.s !== 'I';
+        w.emph = w.caps || emph.has(w.s.toLowerCase()) || (se.end === 'excl' && k === 0);
+      });
+    }
+    // ---- pitch per word (glided in the engine), never per letter ----
+    const contour = (p, w) => {
+      switch (E.contour) {
+        case 'rise': return 2.5 * p;
+        case 'fall': return 1 - 2.5 * p;
+        case 'arch': return 2.5 * Math.sin(Math.PI * p) - 0.5;
+        case 'dip': return -2 * Math.sin(Math.PI * p) + 0.5;
+        case 'jumpy': return (w.k % 2 ? 1.6 : -1.2) + (rnd() - 0.5) * 1.5;
+        default: return 0;
+      }
+    };
+    const totalWords = sentences.reduce((a, se) => a + se.words.length, 0);
+    let wi = 0, prevComma = false;
+    for (const se of sentences) for (const w of se.words) {
+      let st = contour(w.p, w) * mel * 1.4;
+      st += -1.6 * w.p;                                   // declination, resets each sentence
+      st += (rnd() * 2 - 1) * wob;                        // wobble
+      if (prevComma) st += 0.8;                           // slight lift after , ; :
+      let amp = 1, glide = null;
+      if (habit === 'rise') st += 2.5 * w.p;
+      if (habit === 'fall') st -= 2.5 * w.p;
+      if (habit === 'sag') st -= 2.5 * (wi / Math.max(1, totalWords - 1));
+      if (se.end === 'excl' && w.p < 0.5) { st += 2; amp *= 1.15; }
+      if (se.end === 'shock') { st += 2 + 2 * w.p; amp *= 1.15; }
+      if (se.end === 'trail') { amp *= 1 - 0.35 * w.p; st -= 1.5 * w.p; }
+      if (w.caps) { st += 3; amp *= 1.35; }
+      else if (w.emph) { st += 1.5; amp *= 1.15; }
+      if (w.last) {
+        const end = se.end === 'q' ? (habit === 'flat_q' ? 'lift' : 'rise') : se.end === 'shock' ? 'shock' : se.end === 'trail' ? 'trail' : se.end === 'excl' ? (E.end === 'clip' ? 'clip' : 'lift') : (habit === 'lift_end' ? 'lift' : E.end);
+        glide = { fall: 0.86, rise: 1.22, lift: 1.07, trail: 0.8, clip: 0.97, shock: 1.3 }[end];
+        if (end === 'rise' || end === 'shock') st += 3;
+        if (end === 'trail') amp *= 0.8;
+        if (habit === 'fall_last') { st -= 1.5; glide = Math.min(glide, 0.9); }
+        if (habit === 'shy' && wi === totalWords - 1) amp *= 0.55;
+        w.endKind = end;
+      }
+      w.st = st; w.amp = amp * E.vol; w.glide = glide; w.wi = wi++;
+      prevComma = !!w.comma;
+    }
+    // ---- lay syllables out in time ----
+    const sylls = []; let t = 0;
+    const sigSylls = (P.signature_sound && P.signature_sound.sylls) || [];
+    if (habit === 'shy') t += 0.25;
+    if (opt.sig && sigSylls.length) {
+      sigSylls.forEach((sy, k) => { const m = this._syl(sy); sylls.push({ t, dur: step * 2.2, v: m.v, cons: m.cons, f0: base * Math.pow(2, (k ? 2.5 : 0.5) / 12), amp: 0.95 * E.vol, join: k < sigSylls.length - 1, glide: k === sigSylls.length - 1 ? 0.9 : null }); t += step * 2.4; });
+      t += step * 3;
+    }
+    const VOICE_CAP = opt.cap || 220;                      // stop babbling after ~3 sentences; the rest types silently
+    let voiced = true, prevKey = '', prevBanjo = -1, lastSent = null;
+    const sTime = (i) => { charT[i] = t; };
+    for (let ti = 0; ti < toks.length; ti++) {
+      const tk = toks[ti];
+      if (tk.k === 'skip') { for (let i = tk.i0; i < tk.i1; i++) { sTime(i); t += 0.006; } continue; }
+      if (tk.k === 'sp') { sTime(tk.i0); t += voiced ? step * 0.9 : step * 0.35; continue; }
+      if (tk.k === 'p') {
+        for (let i = tk.i0; i < tk.i1; i++) sTime(i);
+        const e = endOf(tk.s);
+        if (!voiced) { t += step * 0.6; continue; }
+        if (sylls.length) sylls[sylls.length - 1].join = false;
+        t += step * (e === 'trail' ? 7 : e ? 4 : /[,;:]/.test(tk.s) ? 2.5 : 0.5);
+        if (e && tk.i1 > VOICE_CAP) voiced = false;
+        continue;
+      }
+      // word
+      const w = tk, f0w = base * Math.pow(2, w.st / 12);
+      if (!voiced) { for (let i = w.i0; i < w.i1; i++) { sTime(i); t += step * 0.35; } continue; }
+      let wstep = step;
+      if (habit === 'sag') wstep *= 1 + 0.6 * (w.wi / Math.max(1, totalWords - 1));
+      if (w.sent.end === 'trail' && w.p > 0.6) wstep *= 1.25;
+      const startSyl = sylls.length;
+      if (P.style === 'banjo') {
+        const nsy = Math.max(1, Math.round(w.s.length / 3)), per = (w.i1 - w.i0) / nsy;
+        for (let q = 0; q < nsy; q++) {
+          let idx = Math.floor(rnd() * P.sylls.length);
+          if (idx === prevBanjo) idx = (idx + 1 + Math.floor(rnd() * (P.sylls.length - 1))) % P.sylls.length;   // never the same syllable twice in a row
+          prevBanjo = idx;
+          const m = this._syl(P.sylls[idx]);
+          const i0 = Math.round(w.i0 + q * per), i1 = Math.round(w.i0 + (q + 1) * per);
+          for (let i = i0; i < i1; i++) charT[i] = t + (i - i0) * wstep;
+          const dur = wstep * per * 1.1 * P.syllable_length;
+          sylls.push({ t, dur, v: m.v, cons: m.cons, f0: f0w * Math.pow(2, (rnd() - 0.5) * 0.6 / 12), amp: w.amp, join: q < nsy - 1, fj: 0.95 + rnd() * 0.1 });
+          t += wstep * per;
+        }
+      } else {
+        let n = 0;
+        for (let i = w.i0; i < w.i1; i++) {
+          sTime(i);
+          const ch = s[i];
+          if (ch === "'") continue;
+          n++;
+          if (n % 2 === 0 && i > w.i0) { t += wstep; continue; }
+          const lc = ch.toLowerCase();
+          let v = VMAP(lc);
+          let key = lc + v;
+          if (key === prevKey) { v = 'aeiou'[(('aeiou'.indexOf(v) + 1 + Math.floor(rnd() * 4)) % 5)]; key = lc + v; }   // no identical syllable twice in a row
+          prevKey = key;
+          const first = i === w.i0;
+          let amp = w.amp * (first ? 1 : 0.85);
+          if (first && (habit === 'punch' || E.punch)) amp *= 1.3;
+          sylls.push({ t, dur: (1 / (15 * P.speed)) * 1.3 * P.syllable_length * (first ? 1.3 : 1) * (wstep / step), v, f0: f0w * Math.pow(2, ((rnd() - 0.5) * 0.5 + (first && habit === 'punch' ? 1 : 0)) / 12), amp, join: true, cons: 'sztfhckxqpj'.includes(lc) ? lc : null, fj: 0.95 + rnd() * 0.1 });
+          t += wstep;
+        }
+      }
+      if (sylls.length > startSyl) {
+        const last = sylls[sylls.length - 1];
+        last.join = false;
+        if (w.glide) { last.glide = w.glide; last.dur *= w.endKind === 'clip' ? 0.9 : 1.55; t += step * 0.6; }   // the sentence-ending syllable
+      }
+      lastSent = w.sent;
+    }
+    // characters after the last voiced token (closing quotes etc.)
+    for (let i = 0; i < s.length; i++) if (i > 0 && charT[i] < charT[i - 1]) charT[i] = charT[i - 1];
+    const dur = sylls.length ? Math.max(t, sylls[sylls.length - 1].t + sylls[sylls.length - 1].dur) : t;
+    const prof = {};
+    if (E.breath) prof.breath = Math.min(1, P.breathiness + E.breath);
+    if (E.rough) prof.gruff = Math.min(1, P.roughness * 0.8 + E.rough);
+    if (E.trem) { prof.vib = 0.014 + 0.02 * E.trem; prof.vibRate = 7; }
+    return { sylls, charT, dur, prof, emo, voiced: sylls.length > 0 };
+  },
+  // Play a line for a profile id. Returns seconds of speech.
+  say(text, id, emo, pos = null, opt = {}) {
+    const prof = VOICES[id]; if (!prof) return 0;
+    const plan = this.plan(text, id, emo, opt);
+    return Audio2.speak(text, prof, pos, emo, plan);
+  }
+};
+Voice.compile();
 
 // ---- 34_art.js ----
 // ===================================================================
@@ -7976,8 +8322,8 @@ class Enemy extends Ent {
       // slow drift toward player
       if (d > 3) this.moveDir(dx / d, dy / d, this.speed, dt);
     } else if (this.type === 'warden') {
-      if (hpf < 0.5 && this.phase === 0) { this.phase = 1; Audio2.speak('Security! Deploy everything!', VOICES.kade, this); for (let i = 0; i < 3; i++) { const e = Game.spawnEnemy('drone', this.x + rand(-2, 2), this.y + rand(-2, 2)); if (e) { e.friendly = false; e.faction = 'helix'; e.alert(); } } }
-      if (hpf < 0.25 && this.phase === 1) { this.phase = 2; Audio2.speak('You think this ends with me?', VOICES.kade, this); this.speed *= 1.4; }
+      if (hpf < 0.5 && this.phase === 0) { this.phase = 1; Audio2.speak('Security! Deploy everything!', VOICES.kade, this, 'angry'); for (let i = 0; i < 3; i++) { const e = Game.spawnEnemy('drone', this.x + rand(-2, 2), this.y + rand(-2, 2)); if (e) { e.friendly = false; e.faction = 'helix'; e.alert(); } } }
+      if (hpf < 0.25 && this.phase === 1) { this.phase = 2; Audio2.speak('You think this ends with me?', VOICES.kade, this, 'rattled'); this.speed *= 1.4; }
       if (this.laser > 0) {
         this.laser -= dt; this.bossFrame = 3;
         this.laserA += angDiff(this.laserA, Math.atan2(dy, dx)) * dt * 1.3;
@@ -8475,9 +8821,14 @@ const Dialog = {
     this.nodeId = id; this.node = n;
     this.text = typeof n.text === 'function' ? n.text() : n.text;
     this.shown = 0; this.t = 0; this.sel = 0;
-    const prof = (this.speaker && this.speaker.voiceProf) || VOICES[this.cur.voice] || VOICES.citizen1;
+    // emotion tag for this line (65_voice_lines.js, or n.emo); 'emo@voice' hands the line to another speaker
+    const tag = (typeof Voice !== 'undefined') ? Voice.parseTag(n.emo || Voice.tagFor(this.cur.key, id)) : {};
+    const prof = (tag.voice && VOICES[tag.voice]) || (this.speaker && this.speaker.voiceProf) || VOICES[this.cur.voice] || VOICES.citizen1;
     this.speed = prof.speed || 15;
-    Audio2.speak(this.text, prof, null);
+    this.emo = tag.emo || null;
+    // the voice plan also times the typewriter, so each character appears as it is spoken
+    this.plan = prof.npc_id ? Voice.plan(this.text, prof.npc_id, tag.emo, { sig: tag.sig, emphasis: n.emph }) : null;
+    Audio2.speak(this.text, prof, null, tag.emo, this.plan);
   },
   close() {
     Audio2.stopVoice();
@@ -8504,7 +8855,8 @@ const Dialog = {
   update(dt) {
     if (!this.node) return;
     this.t += dt;
-    this.shown = Math.min(this.text.length, Math.floor(this.t * this.speed * 1.05));
+    if (this.plan) { const T = this.plan.charT; let k = 0; while (k < T.length && T[k] <= this.t) k++; this.shown = k; }
+    else this.shown = Math.min(this.text.length, Math.floor(this.t * this.speed * 1.05));
     const opts = this.options();
     const full = this.shown >= this.text.length;
     if (Input.hit('Space') || Input.hit('Enter') || Input.hit('KeyE')) {
@@ -8881,7 +9233,7 @@ Object.assign(Story, {
       fact: ['Down in the sewers, 114? Then let me tell you who you were, since nobody else will.'].concat(bgLine, ['Everybody has a price. I just keep the receipts.']),
       bargain: [`${Story.name()}. You see? I can learn a name, when it\'s worth it.`, 'There is a corner office on floor ninety with real windows. An Evergreen subscription. A long life. A very long one.', 'Bring me the key. Everybody gets bought. I\'m offering you the good price.', 'The Core is north. I\'ll be waiting. I\'m always waiting.']
     }[kind];
-    SX.call({ name: 'DIRECTOR KADE // CHIP LINE', voice: 'kade', portrait: 'kade', lines: C, onEnd: () => {
+    SX.call({ name: 'DIRECTOR KADE // CHIP LINE', voice: 'kade', emo: 'smug', portrait: 'kade', lines: C, onEnd: () => {
       if (kind === 'offer' || kind === 'threat') this.later(() => this.chipMenu(), 0.6);
       if (kind === 'threat' && !f.kade_line_dead) this.later(() => this.quest('fenn', this.stage('fenn') ? this.stage('fenn') : 'start'), 1);
     } });
@@ -9041,7 +9393,7 @@ Object.assign(Story, {
     v.t += dt; v.spawnT -= dt;
     FX.vignette = Math.max(FX.vignette || 0, 0.35);
     const LINES = ['Talk to me. About anything. Noodles. Talk about noodles.', 'It\'s singing. It wants to know what I\'m scared of. I\'m scared of the dark.', 'You\'re still there? ...You\'re still there.', 'My mum used to say the rain is only rain. Stupid. It\'s only rain.', 'I owe Sun eleven creds. If I go wrong, don\'t tell him.', 'It\'s asking who I am. I\'m telling it. I\'m Lem. I\'m Lem. I\'m Lem.'];
-    if (v.t > v.line * 6.5 + 1 && v.line < LINES.length) { const l = LINES[v.line++]; Game.msg('LEM: ' + l, 0xd0ff80); if (Audio2.speak) Audio2.speak(l, VOICES.lem, n); }
+    if (v.t > v.line * 6.5 + 1 && v.line < LINES.length) { const l = LINES[v.line++]; Game.msg('LEM: ' + l, 0xd0ff80); if (Audio2.speak) Audio2.speak(l, VOICES.lem, n, v.line < 3 ? 'scared' : 'pleading'); }
     if (v.spawnT <= 0 && v.spawned < (f.lem_medic ? 4 : 7)) {
       v.spawnT = f.lem_medic ? 5 : 4.2; v.spawned++;
       const sx = pick([7.5, 8.5, 9.5]), e = Game.spawnEnemy(v.spawned % 3 === 2 ? 'skitter' : 'shambler', sx, 16.5, { name: 'Shambler at the Shutters' });
@@ -9674,6 +10026,87 @@ Object.assign(Story, {
     return r;
   };
 }
+
+// ---- 65_voice_lines.js ----
+// ===================================================================
+// Emotion tag for every dialogue and terminal line, keyed by tree then node.
+// Each emotion must be in the speaker's VOICE_PROFILES[...].emotions list
+// (tools/test_voice.js checks this). Tag syntax:
+//   'sad'          the emotion
+//   'amused+sig'   also play the character's signature sound first
+//   'sad@okoro'    another speaker voices this node (e.g. Okoro on the radio)
+// A node can also carry its own `emo` (and `emph: ['Word']`), which wins.
+// '_' is a tree default, used only for terminals and signs.
+// ===================================================================
+const LINE_EMOTIONS = {
+  okoro: { intro: 'warm', barcode: 'amused', named: 'warm', place: 'sad', chip: 'worried', job: 'stern', haggle: 'amused+sig', yes: 'warm',
+    remind: 'stern', crate: 'warm', tracker: 'stern+sig', thanks: 'worried', why_alone: 'stern', shun: 'stern', shun_lem: 'stern', after: 'amused+sig',
+    heal: 'warm', lem: 'warm', photo: 'sad', pixel: 'sad' },
+  okoro2: { a: 'worried', sing: 'warm', after: 'warm', grave: 'sad' },
+  rook: { intro: 'neutral', why: 'guarded', where: 'hesitant', lantern: 'neutral', advice: 'neutral', again: 'neutral+sig', flinch: 'guarded' },
+  rook2: { know: 'hesitant', confess: 'sad', why: 'sad', forgive: 'warm', ladder: 'warm', ladder2: 'warm', reject: 'sad', kill: 'sad', again: 'sad' },
+  vance: { intro: 'stern', again: 'bored+sig', need: 'bored', took: 'bored', cop: 'guilty', twice: 'guilty', bridge: 'guilty', bribe: 'bored', talk: 'angry',
+    fight: 'angry', open: 'bored' },
+  hush: { scared: 'scared+sig', saved: 'grateful', woke: 'gentle', helix: 'wary', take: 'gentle', after: 'gentle+sig' },
+  hush2: { a: 'wary', after: 'gentle', ada: 'sad', walk: 'gentle+sig' },
+  bloomkin: { a: 'gentle' },
+  pixel: { intro: 'excited', thx: 'excited', again: 'worried', found: 'excited+sig', cam: 'worried', after: 'cheerful+sig', cough: 'sad' },
+  noodle: { a: 'cheerful', eat: 'cheerful', warn: 'wary', rumor: 'wary' },
+  walker: { a: 'neutral', b: 'neutral' },
+  citizenA: { a: 'neutral' },
+  citizenB: { a: 'gossipy' },
+  gardener: { a: 'neutral' },
+  beggar: { a: 'nervous', b: 'cheerful', c: 'nervous', turning: 'scared' },
+  lem2: { a: 'cheerful+sig' },
+  grinder: { refuse_shop: 'gruff', a: 'proud+sig', b: 'gruff', box: 'solemn', bio: 'proud' },
+  drunk: { a: 'sleepy', b: 'sleepy', c: 'gruff' },
+  patch: { refuse_shop: 'nervous', a: 'cheerful+sig' },
+  wen: { refuse_shop: 'firm', first: 'warm', a: 'sly+sig', who: 'sly', info: 'sly', tip: 'sly', name: 'warm', ledger: 'firm', cast: 'solemn' },
+  tally: { intro: 'smug', how: 'smug', saint: 'sly', ping: 'amused', own: 'annoyed', again: 'smug+sig', who_shot: 'sly', shot: 'smug', sold: 'sly', unsold: 'annoyed' },
+  saint: { intro: 'smug+sig', price: 'gleeful', paid: 'gleeful', lift: 'smug', bluff: 'scared', scared: 'scared', fan: 'gleeful', rematch: 'gleeful+sig',
+    fan2: 'gleeful', fight: 'angry', done: 'smug', crown: 'solemn', blackmail: 'angry' },
+  fenn_rust: { a: 'polite+sig', who: 'polite', doubt: 'cold', run: 'sorry' },
+  fenn_market: { a: 'polite', doubt: 'sorry', fight: 'cold' },
+  fenn_down: { a: 'pained', same: 'pained', spare: 'sorry', kill: 'sorry' },
+  preacher: { a: 'zealous+sig', b: 'zealous', ask: 'warm', take: 'warm', stop: 'angry', after: 'sad' },
+  marrow: { intro: 'urgent+sig', drug: 'guilty', note: 'urgent', core: 'urgent', cure: 'hopeful', log7: 'guilty', juno: 'guilty', spike: 'hopeful',
+    nosample: 'sad', again: 'neutral', sample: 'hopeful' },
+  elder: { intro: 'wary+sig', who: 'solemn', past: 'solemn', name: 'gentle', mother: 'solemn', stone: 'gentle', give: 'gentle', warn: 'wary', again: 'solemn' },
+  mother: { nostone: 'overwhelming+sig', a: 'overwhelming', okoro: 'dreaming', juno_okoro: 'tender', sung: 'dreaming', gift: 'dreaming', mutate: 'dreaming', refuse: 'tender' },
+  kade: { a: 'smug', why: 'cold', juno: 'cold', evergreen: 'smug', ledger: 'rattled', sell: 'smug', fight: 'angry' },
+  aubade: { a: 'amused+sig', down: 'amused', board: 'gracious', b: 'gracious', ledger: 'amused', leverage: 'cold', eg: 'gracious', look: 'shaken' },
+  pharmacist: { a: 'polite', b: 'wary' },
+  resident1: { a: 'bored' },
+  resident2: { a: 'bored' },
+  resident3: { a: 'smug' },
+  freight: { _: 'flat' },
+  core: { locked: 'alert', a: 'flat', notune: 'flat', confirm: 'alert', sub: 'flat', nosig: 'alert' },
+  // terminals and signs: machine voice by default, alarms marked alert
+  'T.rust_term': { a: 'flat', b: 'alert' },
+  'T.depot_term': { _: 'flat' },
+  'T.okoro_cabinet': { _: 'flat' },
+  'T.tally_term': { _: 'flat' },
+  'T.pitboard': { p0: 'alert', p1: 'flat' },
+  'T.marrow_term': { _: 'flat', c: 'glitch' },
+  'T.safe_note': { _: 'flat' },
+  'T.pump_plaque': { p0: 'flat', p1: 'glitch' },
+  'T.pipe_scratch': { _: 'flat' },
+  'T.lantern_radio': { a: 'flat', b: 'sad@okoro', c: 'worried@okoro' },
+  'T.kade_desk': { _: 'flat' },
+  'T.lab_term': { a: 'flat', b: 'alert' },
+  'T.fenn_locker': { _: 'flat' },
+  'T.lobby_screen': { _: 'flat' },
+  'T.railing_sign': { _: 'flat' },
+  'T.pharmacy': { _: 'flat' },
+  'T.complaints': { _: 'flat' },
+  'T.invitation': { _: 'flat' },
+  'T.bench': { _: 'flat' },
+  'T.freight': { _: 'flat' }
+};
+
+// Stamp each dialogue tree with its key so Dialog.go can look its lines up here.
+for (const k in DIALOGS) { const f = DIALOGS[k]; DIALOGS[k] = (...a) => { const t = f(...a); if (t && !t.key) t.key = k; return t; }; }
+for (const k in TERMINALS) { const f = TERMINALS[k]; TERMINALS[k] = (...a) => { const t = f(...a); if (t && !t.key) t.key = 'T.' + k; return t; }; }
 
 // ---- 70_game.js ----
 // ===================================================================
@@ -11912,7 +12345,7 @@ const Comms = {
   _line(c) {
     const text = String(c.lines[c.i] || '');
     let dur = 0;
-    try { const prof = (typeof VOICES !== 'undefined' && VOICES[c.voice]) || null; if (prof) dur = Audio2.speak(text, prof) || 0; } catch (e) { dur = 0; }
+    try { const prof = (typeof VOICES !== 'undefined' && VOICES[c.voice]) || null; if (prof) dur = Audio2.speak(text, prof, null, c.emo || null) || 0; } catch (e) { dur = 0; }
     c.phase = 'talk'; c.t = 0; c.typed = 0;
     c.dur = dur > 0 ? dur : text.length / 22 + 0.4;
     c.cps = Math.max(18, text.length / Math.max(0.5, c.dur * 0.92));

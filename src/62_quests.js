@@ -37,7 +37,7 @@ Object.assign(Story, {
     v.t += dt; v.spawnT -= dt;
     FX.vignette = Math.max(FX.vignette || 0, 0.35);
     const LINES = ['Talk to me. About anything. Noodles. Talk about noodles.', 'It\'s singing. It wants to know what I\'m scared of. I\'m scared of the dark.', 'You\'re still there? ...You\'re still there.', 'My mum used to say the rain is only rain. Stupid. It\'s only rain.', 'I owe Sun eleven creds. If I go wrong, don\'t tell him.', 'It\'s asking who I am. I\'m telling it. I\'m Lem. I\'m Lem. I\'m Lem.'];
-    if (v.t > v.line * 6.5 + 1 && v.line < LINES.length) { const l = LINES[v.line++]; Game.msg('LEM: ' + l, 0xd0ff80); if (Audio2.speak) Audio2.speak(l, VOICES.lem, n); }
+    if (v.t > v.line * 6.5 + 1 && v.line < LINES.length) { const l = LINES[v.line++]; Game.msg('LEM: ' + l, 0xd0ff80); if (Audio2.speak) Audio2.speak(l, VOICES.lem, n, v.line < 3 ? 'scared' : 'pleading'); }
     if (v.spawnT <= 0 && v.spawned < (f.lem_medic ? 4 : 7)) {
       v.spawnT = f.lem_medic ? 5 : 4.2; v.spawned++;
       const sx = pick([7.5, 8.5, 9.5]), e = Game.spawnEnemy(v.spawned % 3 === 2 ? 'skitter' : 'shambler', sx, 16.5, { name: 'Shambler at the Shutters' });

@@ -30,7 +30,7 @@ const Comms = {
   _line(c) {
     const text = String(c.lines[c.i] || '');
     let dur = 0;
-    try { const prof = (typeof VOICES !== 'undefined' && VOICES[c.voice]) || null; if (prof) dur = Audio2.speak(text, prof) || 0; } catch (e) { dur = 0; }
+    try { const prof = (typeof VOICES !== 'undefined' && VOICES[c.voice]) || null; if (prof) dur = Audio2.speak(text, prof, null, c.emo || null) || 0; } catch (e) { dur = 0; }
     c.phase = 'talk'; c.t = 0; c.typed = 0;
     c.dur = dur > 0 ? dur : text.length / 22 + 0.4;
     c.cps = Math.max(18, text.length / Math.max(0.5, c.dur * 0.92));
