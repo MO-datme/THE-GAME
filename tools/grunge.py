@@ -13,7 +13,7 @@ from PIL import Image
 
 AMT = {  # desaturate, bright-paint yellowing, grime depth, speckle rate, mud, rust, grain
     'gun': dict(desat=0.32, yellow=0.24, grime=0.62, speck=0.05, mud=0.0, rust=1.0, grain=0.0),
-    'sprite': dict(desat=0.50, yellow=0.42, grime=0.9, speck=0.11, mud=0.85, rust=0.6, grain=0.0, cell=4, stain=0.85, edge=0.45, dim=0.16, glowkeep=0.75, gamma=1.18, face='band'),
+    'sprite': dict(desat=0.50, yellow=0.42, grime=0.74, speck=0.055, lift=0.5, mud=0.85, rust=0.5, grain=0.0, cell=4, stain=0.72, edge=0.45, dim=0.16, glowkeep=0.75, gamma=1.18, face='band'),
     'head': dict(desat=0.42, yellow=0.28, grime=0.5, speck=0.04, mud=0.0, rust=0.0, grain=0.0, cell=6, stain=0.45, edge=0.0, dim=0.1, glowkeep=0.6, gamma=1.12, face='oval'),
 }
 COLORS = {'gun': 96, 'sprite': 64, 'head': 96}
@@ -63,7 +63,7 @@ def grunge(im, seed=0, kind='sprite'):
     c = p.get('cell', 7)
     n = 0.65 * _noise(rng, h, w, c, c) + 0.35 * _noise(rng, h, w, 3, 3)
     n = np.clip((n - 0.38) * 2.4, 0, 1)
-    dark = 1 - np.clip(lum / 255, 0, 1) * 0.2
+    dark = 1 - np.clip(lum / 255, 0, 1) * p.get('lift', 0.2)   # lift: how much pale surfaces are spared
     g = (n * dark * p['grime'])[..., None] * dk
     rgb = rgb * (1 - g) + DIRT * g * 0.6
 
