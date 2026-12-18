@@ -135,7 +135,7 @@ LEVELS.market = (() => {
   m.set(37, 33, 'O');
   m.set(35, 3, 'S'); m.set(43, 23, 'Y'); m.set(30, 5, 'X'); m.set(37, 27, 'W'); m.set(8, 16, 'J');
   return {
-    id: 'market', name: 'NEON MARKET', subtitle: 'District 2 / Glasswater Bazaar', music: 'market', ambience: 'market', rain: 0.35,
+    id: 'market', name: 'NEON MARKET', subtitle: 'District 2 / Glasswater Bazaar', music: 'grind', ambience: 'market', rain: 0.35,
     sky: { top: 0x080410, bot: 0x2a0a28, city: 0x1a1430, win: 0xff60c0, glow: 0x601040 }, fog: { color: 0x0a0410, near: 7, far: 32 },
     grid: m.rows(),
     legend: {
@@ -206,7 +206,7 @@ LEVELS.drain = (() => {
   m.set(19, 3, 'X');
   m.set(28, 30, '6'); m.set(26, 10, '7'); m.set(34, 24, '8'); m.set(14, 8, '9'); m.set(12, 14, 'U');
   return {
-    id: 'drain', name: 'THE DRAIN', subtitle: 'District 3 / Undercroft Sewers', music: 'drain', ambience: 'sewer', rain: 0, exposure: 2.9,
+    id: 'drain', name: 'THE DRAIN', subtitle: 'District 3 / Undercroft Sewers', music: 'void', ambience: 'sewer', rain: 0, exposure: 2.9,
     sky: null, fog: { color: 0x030602, near: 3, far: 17 },
     grid: m.rows(),
     legend: {
@@ -275,7 +275,7 @@ LEVELS.tower = (() => {
   m.set(20, 35, 'L'); m.set(20, 34, 'E'); m.set(20, 36, 'E');
   m.set(44, 3, '3'); m.set(12, 24, '4'); m.set(21, 31, '5'); m.set(28, 33, '6');
   return {
-    id: 'tower', name: 'HELIX TOWER', subtitle: 'District 4 / The Spire of Helix BioDyne', music: 'tower', ambience: 'tower', rain: 0, exposure: 1.7,
+    id: 'tower', name: 'HELIX TOWER', subtitle: 'District 4 / The Spire of Helix BioDyne', music: 'industrial', ambience: 'tower', rain: 0, exposure: 1.7,
     sky: null, fog: { color: 0x02060a, near: 6, far: 26 },
     grid: m.rows(),
     legend: {
