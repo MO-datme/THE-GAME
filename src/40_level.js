@@ -55,7 +55,7 @@ LEVELS.rustline = (() => {
   m.str(18, 12, 'c').str(44, 15, 'cc').str(44, 16, 'c');
   // markers
   m.set(8, 25, '@'); m.set(5, 21, '1'); m.set(12, 20, '6'); m.set(36, 5, '2'); m.set(7, 3, '3'); m.set(17, 17, '4');
-  m.set(22, 11, '5'); m.set(27, 17, '7');
+  m.set(22, 11, '5'); m.set(20, 11, '!'); m.set(27, 17, '7');
   m.set(5, 4, 'p'); m.set(10, 3, 'p'); m.set(11, 4, 'g');
   m.set(41, 14, 's'); m.set(43, 12, 's'); m.set(25, 9, 'p'); m.set(35, 7, 'r'); m.set(37, 4, 'r');
   m.set(30, 21, 's'); m.set(35, 25, 's'); m.set(38, 21, 'k'); m.set(37, 26, 'k'); m.set(29, 26, 'k'); m.set(39, 24, 't'); m.set(33, 27, 's');
@@ -85,7 +85,7 @@ LEVELS.rustline = (() => {
       'o': TL.indoor({ f: 0.1, c: 1.3, floor: 'wood', wall: 'concrete', lf: 0x6a5a40, lc: 0x40382a, lt: 0x5a5040, lb: 0x3a3020, lth: 0xa09070 })
     },
     marks: {
-      '@': { player: true }, '1': { npc: 'okoro' }, '6': { npc: 'rook' }, '2': { npc: 'vance' }, '3': { npc: 'hush' }, '4': { npc: 'pixel' }, '5': { npc: 'noodle' }, '7': { npc: 'beggar' },
+      '!': { prop: 'terminal', id: 'radio', light: 0xff9040, r: 2 }, '@': { player: true }, '1': { npc: 'okoro' }, '6': { npc: 'rook' }, '2': { npc: 'vance' }, '3': { npc: 'hush' }, '4': { npc: 'pixel' }, '5': { npc: 'noodle' }, '7': { npc: 'beggar' },
       'p': { enemy: 'punk' }, 'g': { enemy: 'gunner' }, 's': { enemy: 'shambler' }, 'k': { enemy: 'skitter' }, 't': { enemy: 'spitter' }, 'r': { enemy: 'drone' },
       'y': { item: 'key_depot' }, 'M': { item: 'crate_meds' }, 'Y': { item: 'bip' }, '+': { item: 'medkit' }, 'a': { ammo: 'bullets', n: 24 }, 'e': { ammo: 'shells', n: 8 },
       'q': { weapon: 'smg', q: 0 }, 'v': { armor: 'hardhat' }, '$': { creds: 40 }, 'z': { item: 'stim' },
@@ -126,7 +126,7 @@ LEVELS.market = (() => {
   // neon signs on plaza walls
   m.set(12, 7, 'n').set(26, 7, 'o').set(7, 18, 'o').set(38, 11, 'n').set(38, 24, 'o').set(14, 28, 'n').set(30, 28, 'n');
   // markers
-  m.set(22, 32, '@'); m.set(3, 12, '1'); m.set(3, 22, '2'); m.set(20, 3, '3'); m.set(33, 3, '4'); m.set(46, 17, '5');
+  m.set(22, 32, '@'); m.set(3, 12, '1'); m.set(3, 22, '2'); m.set(20, 3, '3'); m.set(19, 1, '!'); m.set(33, 3, '4'); m.set(46, 17, '5');
   m.set(15, 10, '6'); m.set(31, 24, '7'); m.set(11, 25, '8'); m.set(24, 3, '9');
   m.set(44, 11, 'p'); m.set(47, 13, 'p'); m.set(44, 22, 'p'); m.set(47, 21, 'u'); m.set(47, 17, 'u'); m.set(40, 16, 'p'); m.set(45, 17, 'p');
   m.set(34, 34, 's'); m.set(37, 32, 's'); m.set(36, 34, 'q');
@@ -156,7 +156,7 @@ LEVELS.market = (() => {
       'x': TL.indoor({ f: 0.1, c: 1.4, floor: 'grate', wall: 'sewer', ceil: 'ceilDark', exit: 'drain', lf: 0x405020 })
     },
     marks: {
-      '@': { player: true }, '1': { npc: 'grinder' }, '2': { npc: 'patch' }, '3': { npc: 'wen' }, '4': { npc: 'tally' }, '5': { npc: 'saint' },
+      '!': { prop: 'terminal', id: 'radio', light: 0xff9040, r: 2 }, '@': { player: true }, '1': { npc: 'grinder' }, '2': { npc: 'patch' }, '3': { npc: 'wen' }, '4': { npc: 'tally' }, '5': { npc: 'saint' },
       '6': { npc: 'citizenA' }, '7': { npc: 'citizenB' }, '8': { npc: 'preacher' }, '9': { npc: 'drunk' },
       'p': { enemy: 'punk', tag: 'rotter' }, 'u': { enemy: 'gunner', tag: 'rotter' }, 's': { enemy: 'shambler' }, 'q': { enemy: 'skitter' },
       'A': { armor: 'kevlar' }, '+': { item: 'medkit' }, 'B': { ammo: 'shells', n: 12 }, '$': { creds: 80 }, 'z': { item: 'antitox' },
