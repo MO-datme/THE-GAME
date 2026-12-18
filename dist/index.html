@@ -2483,16 +2483,18 @@ const SONGS = {
   // four-on-the-floor with 16th hats and a tight backbeat, an off-beat rolling bass kept light and
   // steady muted guitar 8ths for grit; no synth lead or arp (per the user). One continuous section, never drops out.
   combat: {
-    bpm: 256, root: 48, scale: 'minor', vol: 0.95, prog: [0, 5, 2, 6], swing: 0, block: 8, form: 'B', loop: 0,
+    bpm: 256, root: 48, scale: 'minor', vol: 0.95, prog: [0, 5, 2, 6], swing: 0, block: 8, form: 'BBBXBBBX', loop: 0,   // 64 bars = 60 s
+    brkKick: ['x.....x...x.....', 'x.x.......x..x..', 'x.....x...x.....', 'x...x.x...x..xx.'], brkSnare: ['....x.......x..x', '....x..x....x...', '....x.......x.x.', '....x..x..x.x...'],
+    brkHat: 'x.x.x.x.x.x.x.x.', brkOhat: '..............x.',
     kick: 'x...x...x...x...', snare: '....x.......x...', snareDry: true, clap: '....x.......x...', hat: 'xxxxxxxxxxxxxxxx', ohat: '..x...x...x...x.', hatGain: 1.5,
     crashEvery: 8, pump: 0.35, kickVol: 0.7,
     bass: MP('. 0 12 0 . 0 12 0 . 0 12 0 . 0 12 0'), bassType: 'roll', bassOct: -2, bassVol: 0.45,
-    pad: false, arp: false,
+    pad: 'dark', padOct: -1, padGain: 2.5, arp: false,
     gtr: MPL(['0 . 0 . 0 . 0 . 0 . 0 . 0 . 0 .']), gtrChord: true, gtrVol: 0.55,
     // fast high crystal melody (brief: "a sped-up high note melody like Crystals"): our own line, C5-Eb6, 8ths with 16th runs
     lead: MPL(['11 . 9 . 7 . 9 . 11 . 14 . 11 9 7 9', '12 . 11 . 9 . 7 . 5 . 7 . 9 11 12 11', '9 . 11 . 13 . 11 . 9 . 6 . 9 11 13 14', '13 . 12 . 11 . 10 . 8 . 10 . 11 12 13 -',
       '14 . 11 . 9 . 11 . 14 . 16 . 14 11 9 11', '12 . 14 . 12 . 11 . 9 . 11 . 12 14 15 14', '13 . 11 . 9 . 11 . 13 . 16 . 13 11 9 8', '10 . 11 . 13 . 15 . 13 - - - 11 - - -']),
-    leadOct: 1, leadInst: 'crystal', leadGain: 9,
+    leadOct: 1, leadInst: 'crystal', leadGain: 9, leadRate: 0.75,
     layers: [1, 1, 1]
   },
   // boss: 150 BPM frantic D phrygian-dominant, double kicks, acid bass, gated snare rolls, stabs on every bar
@@ -2644,24 +2646,31 @@ const Music = {
     if (build && s === N / 2) this.riser(t, sd * N / 2);
     if (this.fill === 2 && s === 0) { this.fill = 0; this.crash(t, L2); this.kick(t, D[0]); }
     // crash + drop when a breakdown/intro hands over to the groove
-    if (s === 0 && sec.pos === 0 && bar > 0) { const pk = this.section(bar - 1).k; if ((pk === 'D' || pk === 'I') && k !== pk) this.crash(t, L2); }
+    if (s === 0 && sec.pos === 0 && bar > 0) { const pk = this.section(bar - 1).k; if ((pk === 'D' || pk === 'I' || pk === 'X' || k === 'X') && k !== pk) this.crash(t, L2); }
     const at = (p, i) => p && p[i % p.length] === 'x';
     const cr = this.chordRoot(bar);
     const drums = k !== 'D' && !(k === 'I' && sec.pos < 0.5);
-    const kickP = hot && S.kickHot ? S.kickHot : S.kick;
+    // 'X' = drum breakdown: a broken beat (brkKick / brkSnare / brkHat, one pattern per bar), the band drops out and
+    // the bass creeps back for the second half; the last bar rolls the snare up with toms and a riser into the drop
+    const brk = k === 'X', bri = bar % ((S.brkKick && S.brkKick.length) || 1);
+    const kickP = brk && S.brkKick ? S.brkKick[bri] : hot && S.kickHot ? S.kickHot : S.kick;
+    if (brk && sec.last) {
+      if (s === 0) this.riser(t, sd * N);
+      if (s >= N / 2) { const kk = (s - N / 2) / (N / 2); this.snare(t, D[2], 0.4 + 0.6 * kk, false); if (s % 2 === 1) this.tom(t, 220 - 110 * kk, D[1]); }
+    }
     if (drums && k !== 'I') {
       if (at(kickP, s)) { if (S.kickType === 'hard') this.hardKick(t, D[0]); else this.kick(t, D[0]); if (S.pump) this.pumpAt(t, S.pump, beat); }
-      if (at(hot && S.snareHot ? S.snareHot : S.snare, s)) this.snare(t, D[2], S.snareDry ? 1 : 0.8, !S.snareDry);
+      if (!(brk && sec.last && s >= N / 2) && at(brk && S.brkSnare ? S.brkSnare[bri % S.brkSnare.length] : hot && S.snareHot ? S.snareHot : S.snare, s)) this.snare(t, D[2], S.snareDry ? 1 : 0.8, !S.snareDry);
       if (S.crashEvery && s === 0 && bar % S.crashEvery === 0) this.crash(t, L2);
-      if (at(S.clap, s)) this.clap(t, D[1]);
-      if (at(S.ohat, s)) this.hat(t, true, L2);
+      if (!brk && at(S.clap, s)) this.clap(t, D[1]);
+      if (at(brk ? S.brkOhat : S.ohat, s)) this.hat(t, true, L2);
       if (S.metal && at(S.metal, s)) this.metal(t, L0);
     } else if (S.pump && s % (N === 12 ? 12 : 4) === 0) this.pumpAt(t, S.pump * 0.6, beat); // ghost pump keeps breathing without a kick
-    if (drums && at(hot && S.hatHot ? S.hatHot : S.hat, s)) this.hat(t, false, s % 4 === 2 ? L0 : L1, s % 4 === 0 ? 1 : 0.65);
+    if (drums && at(brk && S.brkHat ? S.brkHat : hot && S.hatHot ? S.hatHot : S.hat, s)) this.hat(t, false, s % 4 === 2 ? L0 : L1, s % 4 === 0 ? 1 : 0.65);
     if (S.drone && s === 0) this.bass(t, NOTE(this.degToMidi(cr, -2)), sd * N * 0.95, 'sub', P[0], 0.5);
     if (S.drone && bar % 4 === 3 && s === N / 2) this.bass(t, NOTE(this.degToMidi(0, -2) + 6), sd * N / 2, 'sub', P[0], 0.5);
     // bass
-    if (S.bass && k !== 'I' && (k !== 'D' || S.bassType === 'sub')) {
+    if (S.bass && k !== 'I' && !(brk && sec.pos < 0.5) && (k !== 'D' || S.bassType === 'sub')) {
       const bp = hot && S.bassHot ? S.bassHot : S.bass, b = bp[s % bp.length];
       if (b && b !== '-') {
         let len = 1; while (len < 8 && bp[(s + len) % bp.length] === '-' && s + len < N) len++;
@@ -2672,7 +2681,7 @@ const Music = {
       }
     }
     // distorted guitar riff: a single step = palm-muted chug, a held note = open power chord; the kick doubles it
-    if (S.gtr) {
+    if (S.gtr && !brk) {
       const mel = S.gtr[bar % S.gtr.length], n = mel && mel[s];
       if (n && n !== '-') {
         let len = 1; while (s + len < N && mel[s + len] === '-') len++;
@@ -2683,7 +2692,7 @@ const Music = {
     // bowed string section: one sustained chord per bar
     if (S.strings && s === 0) this.strings(t, [0, 2, 4].map(d => NOTE(this.degToMidi(cr + d, 0))), sd * N, P[0]);
     // pad on bar start
-    if (S.pad && s === 0) this.pad(t, (S.padExt || [0, 2, 4]).map(d => NOTE(this.degToMidi(cr + d, 0))), sd * N, P[0], S.pad);
+    if (S.pad && s === 0) this.pad(t, (S.padExt || [0, 2, 4]).map(d => NOTE(this.degToMidi(cr + d, S.padOct || 0))), sd * N, P[0], S.pad);
     // brass stabs in the full sections
     if (S.stab && k === 'B' && at(S.stab, s)) this.stab(t, [0, 2, 4].map(d => NOTE(this.degToMidi(cr + d, 0))), sd * 2.2, P[2]);
     // arp
@@ -2702,7 +2711,16 @@ const Music = {
     }
     // lead (with portamento from the previous note)
     const leadOn = S.lead && (k === 'B' || (k === 'A' && hot) || (k === 'D' && (S.leadInD || S.leadInst === 'string')) || (S.leadInst === 'string'));
-    if (leadOn) {
+    if (leadOn && S.leadRate) {   // melody on its own slower clock (leadRate x the sequencer's step speed)
+      const G = bar * N + s, r = S.leadRate, sdl = sd / r;
+      for (let m = Math.ceil(G * r); m < (G + 1) * r; m++) {
+        const ms = m % N, mel = S.lead[Math.floor(m / N) % S.lead.length], n = mel && mel[ms];
+        if (!n || n === '-') continue;
+        let len = 1; while (ms + len < N && mel[ms + len] === '-' && len < 12) len++;
+        const tt = t + (m / r - G) * sd, f = NOTE(this.degToMidi(n.n, S.leadOct) + n.a);
+        if (S.leadInst === 'crystal') this.crystal(tt, f, sdl * len, L2, S.leadGain || 1); else this.lead(tt, f, sdl * len * 0.95, L2, S.glide || 0);
+      }
+    } else if (leadOn) {
       const mel = S.lead[bar % S.lead.length], n = mel && mel[s];
       if (n && n !== '-') {
         let len = 1; while (s + len < N && mel[s + len] === '-' && len < 12) len++;
@@ -2824,6 +2842,7 @@ const Music = {
   },
   pad(t, freqs, dur, out, kind = 'saw') {
     const A = Audio2, c = A.ctx, choir = kind === 'choir';
+    if (kind === 'dark') return this.darkPad(t, freqs, dur, out);
     const fl = c.createBiquadFilter(); fl.type = choir ? 'bandpass' : 'lowpass';
     if (choir) { fl.frequency.setValueAtTime(650, t); fl.frequency.linearRampToValueAtTime(1050, t + dur * 0.5); fl.frequency.linearRampToValueAtTime(700, t + dur); fl.Q.value = 2.2; }
     else { fl.Q.value = 1.2; fl.frequency.setValueAtTime(this.cf(600), t); fl.frequency.linearRampToValueAtTime(this.cf(2200), t + dur * 0.5); fl.frequency.linearRampToValueAtTime(this.cf(900), t + dur); }
@@ -2836,6 +2855,21 @@ const Music = {
       if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = side * 0.55; o.connect(p); p.connect(fl); } else o.connect(fl);
       side = -side; o.start(t); o.stop(t + dur + 0.7);
     }
+  },
+  // low dark pad: detuned saws plus a sub-octave square, through a low, slowly breathing resonant filter; it holds
+  // across the bar line (each chord overlaps the next) so it reads as one continuous dark bed under the track
+  darkPad(t, freqs, dur, out) {
+    const c = Audio2.ctx, fl = c.createBiquadFilter(), g = c.createGain(), lvl = (this.song.padGain || 1) * 0.05 * 3 / freqs.length;
+    fl.type = 'lowpass'; fl.Q.value = 4; fl.frequency.setValueAtTime(260, t); fl.frequency.linearRampToValueAtTime(520, t + dur * 0.6); fl.frequency.linearRampToValueAtTime(300, t + dur + 0.3);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(lvl, t + 0.12); g.gain.setValueAtTime(lvl, t + dur); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.35);
+    fl.connect(g); g.connect(out); g.connect(this.rev);
+    let side = -1;
+    for (const f of freqs) for (const det of [-14, 0, 13]) {
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
+      if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = side * 0.6 * (det ? 1 : 0); o.connect(p); p.connect(fl); } else o.connect(fl);
+      side = -side; o.start(t); o.stop(t + dur + 0.4);
+    }
+    const sq = c.createOscillator(), sg = c.createGain(); sq.type = 'square'; sq.frequency.value = freqs[0] / 2; sg.gain.value = 0.5; sq.connect(sg); sg.connect(fl); sq.start(t); sq.stop(t + dur + 0.4);
   },
   // brass stab: a saw chord slammed through a fast filter envelope (Carpenter-style)
   stab(t, freqs, dur, out) {
