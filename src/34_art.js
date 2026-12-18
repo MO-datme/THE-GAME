@@ -38,7 +38,7 @@ const Art = {
     } else return this.headCache[id] = null;
     return this.headCache[id] = P;
   },
-  cells(im) { const n = im.naturalWidth >= im.naturalHeight * 2 ? 5 : 1; return { n, cw: Math.floor(im.naturalWidth / n), ch: im.naturalHeight }; },
+  cells(im) { return { n: 5, cw: Math.floor(im.naturalWidth / 5), ch: im.naturalHeight }; },   // tools/art_pack.py always writes 5 cells
   // frames for view v of Sprites object o -> [6 textures]
   frames(o, v, im) {
     const { n, cw, ch } = this.cells(im), cv = Math.min(v || 0, n - 1);

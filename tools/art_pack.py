@@ -5,7 +5,7 @@
   assets/art/raw/head/<key>.png  120x150 headshot
 
 Writes assets/art/spr_<key>.png, a horizontal strip of 5 equal cells in game view order
-(0 front, 1 front-3/4, 2 side, 3 back-3/4, 4 back; every view faces screen-right, the game
+(always 5 cells: 0 front, 1 front-3/4, 2 side, 3 back-3/4, 4 back; every view faces screen-right, the game
 mirrors 5..7), cropped to the union of the opaque pixels so all views keep one scale and
 baseline. Headshots are copied to assets/art/head_<key>.png.
 
@@ -42,7 +42,7 @@ def main():
             sh = Image.open(rot).convert('RGBA'); cw, ch = sh.width // 3, sh.height // 3
             cells = [sh.crop((x * cw, y * ch, x * cw + cw, y * ch + ch)) for x, y in CELLS]
         else:
-            cells = [Image.open(os.path.join(RAW, 'base', f)).convert('RGBA')]
+            cells = [Image.open(os.path.join(RAW, 'base', f)).convert('RGBA')] * 5  # single view: same cell for every angle
         strip(cells).save(os.path.join(OUT, f'spr_{k}.png'), optimize=True); n += 1
     for f in sorted(os.listdir(os.path.join(RAW, 'head'))):
         shutil.copy(os.path.join(RAW, 'head', f), os.path.join(OUT, f'head_{f}'))
