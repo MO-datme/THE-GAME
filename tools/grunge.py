@@ -2,7 +2,7 @@
 
 grunge(im, seed, kind) returns a new RGBA image. kind:
   'gun'    first-person weapons: yellowed paint, grime in the crevices, rust streaks, chips and scratches
-  'sprite' world NPC / enemy sprites: duller cloth, grime blotches, mud rising from the feet
+  'sprite' world NPC / enemy sprites: dingy cloth, fine grime, stains, grimy edges, rust on metal, mud to the knees
   'head'   headshots: muted colour and a touch of grime (the game's CRT filter adds the grain)
 The noise is seeded and tied to pixel positions, so cells that share an origin (the views and frames of one
 sprite, the idle and reload frames of one gun) get the same dirt. Glowing parts (bright, saturated pixels)
@@ -13,8 +13,8 @@ from PIL import Image
 
 AMT = {  # desaturate, bright-paint yellowing, grime depth, speckle rate, mud, rust, grain
     'gun': dict(desat=0.32, yellow=0.24, grime=0.62, speck=0.05, mud=0.0, rust=1.0, grain=0.0),
-    'sprite': dict(desat=0.30, yellow=0.20, grime=0.5, speck=0.04, mud=0.5, rust=0.35, grain=0.0),
-    'head': dict(desat=0.22, yellow=0.10, grime=0.22, speck=0.012, mud=0.0, rust=0.0, grain=0.0),
+    'sprite': dict(desat=0.40, yellow=0.38, grime=0.78, speck=0.09, mud=0.75, rust=0.5, grain=0.0, cell=4, stain=0.7, edge=0.35, dim=0.1, glowkeep=0.75),
+    'head': dict(desat=0.32, yellow=0.22, grime=0.42, speck=0.03, mud=0.0, rust=0.0, grain=0.0, cell=6, stain=0.35, edge=0.0, dim=0.06, glowkeep=0.6),
 }
 COLORS = {'gun': 96, 'sprite': 64, 'head': 96}
 DIRT = np.array([58, 46, 32], np.float32)      # brown-black grime
@@ -41,7 +41,8 @@ def grunge(im, seed=0, kind='sprite'):
     mx, mn = rgb.max(2), rgb.min(2)
     lum = rgb @ np.array([0.299, 0.587, 0.114], np.float32)
     glow = ((mx - mn) > 80) & (mx > 190)           # lights, visors, energy cells, neon
-    keep = np.where(glow, 0.35, 1.0)[..., None]     # how much of the effect a pixel takes
+    keep = np.where(glow, p.get('glowkeep', 0.35), 1.0)[..., None]   # how much of the effect a pixel takes
+    # (on sprites most bright saturated pixels are cloth, skin or paint, not lights, so they take more of it)
 
     # 1. duller, dirtier palette: desaturate, and age bright paint toward a yellowed off-white
     rgb = rgb + (lum[..., None] - rgb) * p['desat'] * keep
@@ -49,7 +50,8 @@ def grunge(im, seed=0, kind='sprite'):
     rgb = rgb * (1 - bright * p['yellow'] * 2.2 * (1 - PAINT))
 
     # 2. grime: two octaves of blotchy noise, pushed toward brown-black, deeper in already-dark crevices
-    n = 0.65 * _noise(rng, h, w, 7, 7) + 0.35 * _noise(rng, h, w, 3, 3)
+    c = p.get('cell', 7)
+    n = 0.65 * _noise(rng, h, w, c, c) + 0.35 * _noise(rng, h, w, 3, 3)
     n = np.clip((n - 0.38) * 2.4, 0, 1)
     dark = 1 - np.clip(lum / 255, 0, 1) * 0.2
     g = (n * dark * p['grime'])[..., None] * keep
@@ -65,7 +67,7 @@ def grunge(im, seed=0, kind='sprite'):
     # 4. mud rising from the feet: the bottom third of the figure darkens toward brown, broken up by noise
     if p['mud']:
         ys = np.where(m.any(1))[0]; top, bot = ys[0], ys[-1] + 1
-        t = np.clip((np.arange(h) - (bot - (bot - top) * 0.32)) / ((bot - top) * 0.32 + 1e-6), 0, 1)[:, None]
+        t = np.clip((np.arange(h) - (bot - (bot - top) * 0.45)) / ((bot - top) * 0.45 + 1e-6), 0, 1)[:, None] ** 0.7
         mud = t * (0.55 + 0.45 * _noise(rng, h, w, 3, 3))
         mud = (mud * p['mud'])[..., None] * keep
         rgb = rgb * (1 - mud) + DIRT * mud * 0.8
@@ -78,7 +80,24 @@ def grunge(im, seed=0, kind='sprite'):
         chip = (s > 1 - p['speck'] * 0.45) & ~glow & (lum > 70)
         rgb[chip] = rgb[chip] * 0.55 + np.array([200, 192, 176], np.float32) * 0.45
 
-    # 6. grain (headshots)
+    # 6. stains: distinct dark wet patches (oil, blood, sewage) with a sickly brown-green tint
+    if p.get('stain'):
+        st = _noise(rng, h, w, 5, 5) * 0.7 + _noise(rng, h, w, 2, 2) * 0.3
+        st = (np.clip((st - 0.6) * 4, 0, 1) * p['stain'])[..., None] * keep
+        rgb = rgb * (1 - st * 0.6) + np.array([46, 44, 26], np.float32) * st * 0.6
+
+    # 7. grime packed into folds and outlines: pixels near the silhouette edge darken
+    if p.get('edge'):
+        e = np.zeros((h, w), np.float32); mm = m.astype(np.float32)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (0, 2), (0, -2), (2, 0), (-2, 0)):
+            e += 1 - np.roll(np.roll(mm, dy, 0), dx, 1)
+        e = (np.clip(e / 3, 0, 1) * p['edge'])[..., None] * keep
+        rgb = rgb * (1 - e * 0.7) + DIRT * e * 0.7
+
+    # 8. overall dimming, so nothing reads as freshly laundered
+    if p.get('dim'): rgb = rgb * (1 - p['dim'] * keep)
+
+    # 9. grain (headshots)
     if p['grain']:
         rgb += (rng.standard_normal((h, w, 1)) * 255 * p['grain']).astype(np.float32)
 
