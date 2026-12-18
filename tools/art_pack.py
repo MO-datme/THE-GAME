@@ -50,15 +50,44 @@ def diff(a, b):
     return sum(ImageChops.difference(a, b).convert('L').point(lambda v: 255 if v > 40 else 0).histogram()[255:])
 
 
-def pick(frames, kind):
+GUN_EXT = 64   # px the gun arm is extended past the art's bottom / right edge (kept off-screen by the view model)
+
+
+def extend_arm(c, edge):
+    """The fps art cuts the arm at its canvas edge: smear the last column right and the last row down by GUN_EXT px."""
+    out = Image.new('RGBA', (edge + 1 + GUN_EXT, edge + 1 + GUN_EXT)); out.paste(c.crop((0, 0, edge + 1, edge + 1)), (0, 0))
+    px = out.load(); W = H = edge + 1 + GUN_EXT
+    for y in range(edge + 1):
+        p = px[edge, y]
+        if p[3] > 40:
+            for x in range(edge + 1, W): px[x, y] = p
+    for x in range(W):
+        p = px[x, edge]
+        if p[3] > 40:
+            for y in range(edge + 1, H): px[x, y] = p
+    return out
+
+
+def outside(f, box, slack=3):  # opaque pixels of f that fall outside box (beyond a few stray ones)
+    m = f.getchannel('A').point(lambda a: 255 if a > 40 else 0)
+    inner = Image.new('L', f.size); inner.paste(m.crop(box), box[:2])
+    n = m.histogram()[255] - inner.histogram()[255]
+    return n if n > slack else 0
+
+
+def pick(frames, kind, box=None):
+    fits = (lambda f: not outside(f, box)) if box else (lambda f: True)
     if kind == 'walk':
         h = len(frames) // 2
-        best = max(range(len(frames)), key=lambda i: stride(frames[i]))
-        return [frames[best], frames[(best + h) % len(frames)]]
-    # most changed frame whose effect (muzzle flash, acid, unremoved backdrop) doesn't swamp the body
+        pairs = [(i, (i + h) % len(frames)) for i in range(h)]
+        good = [p for p in pairs if fits(frames[p[0]]) and fits(frames[p[1]])]
+        best = max(good, key=lambda p: stride(frames[p[0]]) + stride(frames[p[1]])) if good else min(pairs, key=lambda p: outside(frames[p[0]], box) + outside(frames[p[1]], box))
+        return [frames[best[0]], frames[best[1]]]
+    # most changed frame whose effect (muzzle flash, acid, unremoved backdrop) doesn't swamp the body, and that fits the box
     a0 = area(frames[0])
     ok = [f for f in frames[1:] if area(f) <= a0 * 1.45 and white(f) <= 0.2] or [min(frames[1:], key=area)]
-    return [max(ok, key=lambda f: diff(f, frames[0]))]
+    fit = [f for f in ok if fits(f)]
+    return [max(fit, key=lambda f: diff(f, frames[0]))] if fit else [min(ok, key=lambda f: outside(f, box))]
 
 
 def area(f):
@@ -101,15 +130,19 @@ def main():
         anim = {v: {a: os.path.join(RAW, 'anim', f'{k}_{v}_{a}.png') for a in ('walk', 'attack')} for v in ('front', 'side')}
         if any(os.path.exists(p) for d in anim.values() for p in d.values()):
             g = int((box[2] - box[0]) * GROW)
-            box = (max(0, box[0] - g), box[1], min(cells[0].width, box[2] + g), box[3])
+            box = (box[0] - g, box[1], box[2] + g, box[3])
             pbox = (box[0] + PAD, box[1] + PAD, box[2] + PAD, box[3] + PAD)
             out = []
             for vi, v in ((0, 'front'), (2, 'side')):
                 base = Image.new('RGBA', (cells[0].width + 2 * PAD, cells[0].height + 2 * PAD)); base.paste(cells[vi], (PAD, PAD))
-                w = pick(sheet_frames(anim[v]['walk']), 'walk') if os.path.exists(anim[v]['walk']) else [base, base]
-                a = pick(sheet_frames(anim[v]['attack']), 'attack') if os.path.exists(anim[v]['attack']) else [base]
+                w = pick(sheet_frames(anim[v]['walk']), 'walk', pbox) if os.path.exists(anim[v]['walk']) else [base, base]
+                a = pick(sheet_frames(anim[v]['attack']), 'attack', pbox) if os.path.exists(anim[v]['attack']) else [base]
                 if v == 'side' and not os.path.exists(anim['side']['attack']) and os.path.exists(anim['front']['attack']): out += out[:3]; continue
                 out += w + a
+            # never clip a chosen frame: if one still spills past the box, grow the box (and the static strip with it)
+            if any(outside(f, pbox) for f in out):
+                u = union(out); pbox = (min(pbox[0], u[0]), min(pbox[1], u[1]), max(pbox[2], u[2]), max(pbox[3], u[3]))
+                box = (pbox[0] - PAD, pbox[1] - PAD, pbox[2] - PAD, pbox[3] - PAD)
             strip(out, pbox).save(os.path.join(OUT, f'anim_{k}.png'), optimize=True)
         strip(cells, box).save(os.path.join(OUT, f'spr_{k}.png'), optimize=True); n += 1
     for f in sorted(os.listdir(os.path.join(RAW, 'head'))):
@@ -125,7 +158,9 @@ def main():
         im = Image.open(os.path.join(wd, f)).convert('RGBA'); idle = Image.new('RGBA', (im.width + 48, im.height + 48)); idle.paste(im, (24, 24))
         # idle = the still sprite at the clip's padding; firing = the clip frame with the biggest flash
         cells = [idle, max(sheet_frames(fire), key=area)] if os.path.exists(fire) else [idle, idle]
-        strip(cells).save(os.path.join(OUT, f'gun_{k}.png'), optimize=True)
+        edge = 24 + im.width - 1                                   # last row / column of the generated art
+        cells = [extend_arm(c, edge) for c in cells]
+        strip(cells, (0, 0, edge + 1 + GUN_EXT, edge + 1 + GUN_EXT)).save(os.path.join(OUT, f'gun_{k}.png'), optimize=True)
     print('packed', n, 'sprites,', len(os.listdir(os.path.join(RAW, 'head'))), 'headshots')
 
 

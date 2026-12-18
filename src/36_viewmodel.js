@@ -311,7 +311,10 @@ void main(){
     if (this.g2d) { this.root.remove(this.g2d); this.g2d.geometry.dispose(); this.g2d.material.dispose(); this.g2d = null; }
     const im = typeof Art !== 'undefined' && Art.gun(id); if (!im) return;
     const cw = im.naturalWidth / 2, ch = im.naturalHeight, cv = [0, 1].map(i => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; c.getContext('2d').drawImage(im, i * cw, 0, cw, ch, 0, 0, cw, ch); return Sprites.tex(c); });
-    const H = 1, Wd = H * cw / ch, geo = new THREE.PlaneGeometry(Wd, H); geo.translate(-Wd * 0.2, H / 2, 0); // origin on the bottom edge, near the gripping hand
+    // the packer smears the arm 64px past the art's cut edge (GUN_EXT in tools/art_pack.py): put the origin on
+    // that cut corner, so pose2d can park it past the screen's bottom-right corner and the wrist never shows
+    const EXT = 64, H = 1, Wd = H * cw / ch, geo = new THREE.PlaneGeometry(Wd, H);
+    geo.translate(Wd * (0.5 - (cw - EXT) / cw), H * (0.5 - EXT / ch), 0);
     const mat = new THREE.ShaderMaterial({ transparent: false, depthTest: false, depthWrite: false,
       uniforms: { map: { value: cv[0] }, uAmb: this.uAmb, uFlash: this.uFlash, uMat: { value: MAT.ROBOT } },
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
@@ -330,9 +333,10 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard;
     const [hx, hy, hz] = P.hold, brz = (P.rz ?? -0.16) + (P.melee ? 0.42 : 0), brx = (P.rx ?? 0.04) + (P.melee ? -0.3 : 0);
     const D = 0.5, halfH = D * Math.tan(this.cam.fov * Math.PI / 360), halfW = halfH * this.cam.aspect;
     const dx = (x - hx) * 1.6 + (ry - P.ry) * -0.12, dy = (y - hy) * 1.6 - Math.max(0, rx - brx) * 0.12 - (z - hz) * 0.9;
-    m.position.set(halfH * 0.42 + dx, -halfH - 0.012 + dy, -D);   // the hand sits a little right of centre, on the bottom edge
+    // the art's cut corner sits just past the screen corner; the smeared arm covers bob, recoil and swing
+    m.position.set(halfW + halfH * 0.03 + dx, -halfH - halfH * 0.03 + Math.min(0, dy) + Math.max(0, dy) * 0.5, -D);
     m.rotation.set(0, 0, (rz - brz) * 0.55);
-    const s = 1 + (z - hz) * 1.2; m.scale.setScalar(halfH * (P.melee ? 1.25 : 1.15) * clamp(s, 0.85, 1.2));   // about 60% of the screen height
+    const s = 1 + (z - hz) * 1.2; m.scale.setScalar(Math.max(halfH * 1.25, halfW * 1.05) * (P.melee ? 1.1 : 1) * clamp(s, 0.85, 1.2));   // wide enough that the hand sits right of centre, clear of the corner
     m.material.uniforms.map.value = m.userData.tex[!P.melee && Weap.flash > 0 ? 1 : 0];
   },
 
