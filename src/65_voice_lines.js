@@ -74,6 +74,26 @@ const LINE_EMOTIONS = {
   'T.freight': { _: 'flat' }
 };
 
+// side activities and night talks (64_sidejobs.js)
+{
+  const SIDE = {
+    noodle: { run_offer: 'cheerful', run_go: 'cheerful', run_busy: 'wary', peace: 'cheerful' },
+    wen: { run_offer: 'sly', run_go: 'firm', run_busy: 'firm', job_offer: 'firm', job_busy: 'firm', stash_tip: 'sly', story: 'solemn+sig' },
+    pharmacist: { run_offer: 'polite', run_go: 'polite', run_busy: 'wary' },
+    okoro: { deliv: 'warm', lullaby: 'warm', clinic: 'sad', juno_talk: 'sad' },
+    rook: { deliv: 'neutral', job_offer: 'guarded', job_busy: 'neutral', talk1: 'guarded', talk1b: 'hesitant', talk2: 'sad', talk2b: 'sad' },
+    vance: { deliv: 'bored+sig' }, pixel: { deliv: 'excited', bip_scan: 'excited+sig' }, lem2: { deliv: 'cheerful' }, beggar: { deliv: 'nervous' },
+    grinder: { deliv: 'gruff' }, patch: { deliv: 'cheerful+sig' }, tally: { deliv: 'smug', pit_offer: 'smug', pit_go: 'amused', unsold: 'annoyed' },
+    saint: { deliv: 'gleeful' }, preacher: { deliv: 'warm' }, citizenA: { deliv: 'neutral' },
+    resident1: { deliv: 'smug' }, resident2: { deliv: 'bored' }, resident3: { deliv: 'polite' }, aubade: { deliv: 'amused' },
+    elder: { job_offer: 'solemn', job_busy: 'gentle' },
+    pit: { mid: 'sly', out: 'amused', champ: 'amused+sig' },
+    bones_wen: { a: 'sly', win: 'warm', lose: 'sly', tie: 'firm', caught: 'firm', banned: 'firm' },
+    bones_vance: { a: 'bored', win: 'guilty', lose: 'bored+sig', tie: 'stern', caught: 'angry', banned: 'stern' }
+  };
+  for (const k in SIDE) LINE_EMOTIONS[k] = Object.assign(LINE_EMOTIONS[k] || {}, SIDE[k]);
+}
+
 // Stamp each dialogue tree with its key so Dialog.go can look its lines up here.
 for (const k in DIALOGS) { const f = DIALOGS[k]; DIALOGS[k] = (...a) => { const t = f(...a); if (t && !t.key) t.key = k; return t; }; }
 for (const k in TERMINALS) { const f = TERMINALS[k]; TERMINALS[k] = (...a) => { const t = f(...a); if (t && !t.key) t.key = 'T.' + k; return t; }; }
