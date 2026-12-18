@@ -824,6 +824,24 @@ void main(){ vec3 c=vC; if(vM<9.5 || vM>10.5) c=mix(c,fogColor,smoothstep(fogNea
       markEmissive(g, w, h, (r, gg, b) => gg > 240);
     });
     T.skyline = null;
+    if (typeof Art !== 'undefined' && Art.loaded) this.applyArtTextures();
+  },
+  // Retro Diffusion surface tiles (tex_<name>) replace the procedural canvases; pixels the procedural texture marked
+  // emissive (alpha < 255: lit windows, light strips, glowing slime) are copied back on top, so lights keep glowing
+  applyArtTextures() {
+    if (typeof Art === 'undefined' || !Art.on) return;
+    for (const k in this.textures) {
+      const t = this.textures[k], im = Art.img['tex_' + k];
+      if (!t || !t._canvas || t._art || !Art.ok(im)) continue;
+      const cv = t._canvas, g = cv.getContext('2d'), W = cv.width, H = cv.height;
+      const old = g.getImageData(0, 0, W, H);
+      g.imageSmoothingEnabled = false; g.clearRect(0, 0, W, H); g.drawImage(im, 0, 0, W, H);
+      const nu = g.getImageData(0, 0, W, H), a = old.data, b = nu.data;
+      for (let i = 0; i < a.length; i += 4) if (a[i + 3] < 255) { b[i] = a[i]; b[i + 1] = a[i + 1]; b[i + 2] = a[i + 2]; b[i + 3] = a[i + 3]; }
+      g.putImageData(nu, 0, 0); t._art = true;
+      // the generated tiles carry fine detail: mipmap them so distant floors don't sparkle (close up stays crisp pixels)
+      t.generateMipmaps = true; t.minFilter = THREE.NearestMipmapLinearFilter; t.needsUpdate = true;
+    }
   },
 
   // ---------- sky dome: storm clouds lit from below by the city, moon, lightning, procedural far skyline ----------

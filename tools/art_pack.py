@@ -245,6 +245,20 @@ def main():
         strip(cells, box).save(os.path.join(OUT, f'spr_{k}.png'), optimize=True); n += 1
     for f in sorted(os.listdir(os.path.join(RAW, 'head'))):
         dirty(flat_bg(Image.open(os.path.join(RAW, 'head', f)).convert('RGBA'), f), f, 'head').save(os.path.join(OUT, f'head_{f}'), optimize=True)
+    # world surface textures (64px seamless tiles) -> tex_<name>.png; the game paints them over its procedural
+    # canvases and keeps the procedural lights (src/10_render.js applyArtTextures). Not grunged: noise would break the seams.
+    td = os.path.join(RAW, 'tex')
+    for f in sorted(os.listdir(td)) if os.path.isdir(td) else []:
+        im = Image.open(os.path.join(td, f)).convert('RGB')
+        if f == 'carpet.png': im = im.point(lambda v: int(v * 0.72))   # came out too bright and saturated
+        im.save(os.path.join(OUT, f'tex_{f}'), optimize=True)
+    # item pickups and props -> item_<name>.png, cropped to their pixels, grunged (the corpse is turned to lie down)
+    idir = os.path.join(RAW, 'item')
+    for f in sorted(os.listdir(idir)) if os.path.isdir(idir) else []:
+        im = Image.open(os.path.join(idir, f)).convert('RGBA')
+        if f == 'body.png': im = im.rotate(90, expand=True)
+        b = im.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox()
+        dirty(im.crop(b) if b else im, f, 'item').save(os.path.join(OUT, f'item_{f}'), optimize=True)
     icons = os.path.join(RAW, 'icon')
     for f in sorted(os.listdir(icons)) if os.path.isdir(icons) else []:   # weapon icons (pickups, shop)
         im = Image.open(os.path.join(icons, f)).convert('RGBA'); b = im.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox()

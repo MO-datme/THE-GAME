@@ -393,6 +393,8 @@ const Sprites = {
     if (this.cache['i_' + key]) return this.cache['i_' + key];
     const wi = key.startsWith('w_') && typeof Art !== 'undefined' && Art.icon(key.slice(2));
     if (wi) { const c = document.createElement('canvas'); c.width = wi.naturalWidth; c.height = wi.naturalHeight; c.getContext('2d').drawImage(wi, 0, 0); return this.cache['i_' + key] = this.tex(c); }
+    const ia = typeof Art !== 'undefined' && Art.item(key);
+    if (ia) { const c = document.createElement('canvas'); c.width = ia.naturalWidth; c.height = ia.naturalHeight; c.getContext('2d').drawImage(ia, 0, 0); const t = this.tex(c); t.aspect = c.width / c.height; return this.cache['i_' + key] = t; }
     if (key.startsWith('w_')) key = 'weapon';
     const W = 32, H = 32;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;

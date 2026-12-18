@@ -3,6 +3,7 @@
 grunge(im, seed, kind) returns a new RGBA image. kind:
   'gun'    first-person weapons: yellowed paint, grime in the crevices, rust streaks, chips and scratches
   'sprite' world NPC / enemy sprites: dingy cloth, fine grime, stains, grimy edges, rust on metal, mud to the knees
+  'item'   pickups and props: grime, stains, rust, grimy edges
   'head'   headshots: muted colour and a touch of grime (the game's CRT filter adds the grain)
 The noise is seeded and tied to pixel positions, so cells that share an origin (the views and frames of one
 sprite, the idle and reload frames of one gun) get the same dirt. Glowing parts (bright, saturated pixels)
@@ -14,9 +15,10 @@ from PIL import Image
 AMT = {  # desaturate, bright-paint yellowing, grime depth, speckle rate, mud, rust, grain
     'gun': dict(desat=0.32, yellow=0.24, grime=0.62, speck=0.05, mud=0.0, rust=1.0, grain=0.0),
     'sprite': dict(desat=0.50, yellow=0.42, grime=0.74, speck=0.055, lift=0.5, mud=0.85, rust=0.5, grain=0.0, cell=4, stain=0.72, edge=0.45, dim=0.16, glowkeep=0.75, gamma=1.18, face='band'),
+    'item': dict(desat=0.25, yellow=0.25, grime=0.55, speck=0.04, lift=0.4, mud=0.0, rust=0.5, grain=0.0, cell=4, stain=0.45, edge=0.3, dim=0.08, glowkeep=0.5),
     'head': dict(desat=0.42, yellow=0.28, grime=0.5, speck=0.04, mud=0.0, rust=0.0, grain=0.0, cell=6, stain=0.45, edge=0.0, dim=0.1, glowkeep=0.6, gamma=1.12, face='oval'),
 }
-COLORS = {'gun': 96, 'sprite': 64, 'head': 96}
+COLORS = {'gun': 96, 'sprite': 64, 'head': 96, 'item': 48}
 DIRT = np.array([58, 46, 32], np.float32)      # brown-black grime
 RUST = np.array([132, 64, 28], np.float32)
 PAINT = np.array([0.88, 0.84, 0.74], np.float32)  # what bright paint turns into (aged, nicotine-yellow)

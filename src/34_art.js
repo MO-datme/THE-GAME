@@ -30,6 +30,7 @@ const Art = {
   sprite(key) { if (!this.on) return null; const im = this.img['spr_' + this.id(key)]; return this.ok(im) ? im : null; },
   gun(id) { if (!this.on) return null; const im = this.img['gun_' + id]; return this.ok(im) ? im : null; },
   gunReload(id) { if (!this.on) return null; const im = this.img['gunr_' + id]; return this.ok(im) ? im : null; },   // optional reload frames strip
+  item(key) { if (!this.on) return null; const im = this.img['item_' + key]; return this.ok(im) ? im : null; },   // pickup / prop sprite
   icon(id) { if (!this.on) return null; const im = this.img['icon_' + id]; return this.ok(im) ? im : null; },
   headCache: {},
   // 240x300 portrait canvas: the generated headshot, or a crop of the sprite's head if there is none
@@ -128,4 +129,4 @@ const Art = {
     return out;
   }
 };
-Art.load();
+Art.load().then(() => { Art.loaded = true; if (typeof R !== 'undefined' && R.applyArtTextures) R.applyArtTextures(); });

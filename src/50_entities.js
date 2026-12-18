@@ -751,7 +751,8 @@ class Pickup extends Ent {
     const big = data.item === 'crate_meds';
     const wi = data.weapon && typeof Art !== 'undefined' && Art.icon(data.weapon);   // generated weapon art keeps its aspect
     const pw = wi ? 0.62 : big ? 0.5 : 0.34, ph = wi ? Math.min(0.4, 0.62 * wi.naturalHeight / wi.naturalWidth) : pw;
-    this.mesh = makeSprite(Sprites.icon(icon), pw, ph, mat);
+    const it = Sprites.icon(icon), ia = !wi && it.aspect;   // generated item art keeps its aspect too
+    this.mesh = makeSprite(it, ia ? pw * Math.min(1, ia) * 1.15 : pw, ia ? pw / Math.max(1, ia) * 1.15 : ph, mat);
     this.mesh.material.uniforms.uFull.value = 0.6;
   }
   update(dt) {
@@ -781,7 +782,8 @@ class Prop extends Ent {
     this.hp = data.explode ? 18 : 0;
     const icon = data.prop === 'barrel' && Game.level.def.id === 'rustline' ? 'barrelR' : data.prop;
     const mat = data.prop === 'fire' ? MAT.FX : data.prop === 'pod' ? MAT.BLOOM : data.prop === 'terminal' ? MAT.METAL : data.prop === 'body' ? MAT.GORE : MAT.WALL;
-    this.mesh = makeSprite(Sprites.icon(icon), w, h, mat);
+    const it = Sprites.icon(icon);   // generated prop art: keep the height, take the width from its aspect
+    this.mesh = makeSprite(it, it.aspect ? Math.min(w * 1.6, h * it.aspect) : w, h, mat);
     if (data.prop === 'fire' || data.prop === 'lamp') this.mesh.material.uniforms.uFull.value = 1;
     this.t = rand(0, 10);
     this.z = Game.level.floorAt(x, y);
