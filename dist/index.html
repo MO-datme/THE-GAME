@@ -2531,13 +2531,22 @@ const SONGS = {
     shredG: MPL(['12 15 19 15 12 15 19 15 24 19 15 19 24 19 15 12', '13 16 20 16 13 16 20 16 25 20 16 20 25 20 16 13',
       '10 13 17 13 10 13 17 13 22 17 13 17 22 17 13 10', '7 10 14 10 7 10 14 10 19 14 10 14 19 22 - -']),
     // second bass: a punchy picked bass (hard attack, fast filter snap, click) on the 8ths, galloping in H and G
-    punch: 'x.x.x.x.x.x.x.x.', punchH: 'x.xxx.xxx.xxx.xx', punchVol: 1,
+    punch: 'x.x.x.x.x.x.x.x.', punchH: 'x.xxx.xxx.xxx.xx', punchVol: 1.5,
     // shredding lead guitar through the whole track: 16th lines over the chords (semitones over E4), F = pedal-tone
     // tremolo arpeggios, H = scalar runs climbing to the top of the phrase; '-' holds (with vibrato)
     shredF: MPL(['12 7 3 7 12 7 3 7 15 12 7 12 15 12 7 12', '12 11 12 15 12 11 12 17 15 14 15 19 17 15 14 12',
       '8 3 -4 3 8 3 -4 3 11 8 3 8 11 8 3 8', '7 2 -2 2 7 2 -2 2 10 7 2 7 14 10 7 14']),
     shredH: MPL(['0 2 3 5 7 8 7 5 3 5 7 8 10 12 10 8', '12 10 8 7 8 10 12 15 14 12 10 12 15 17 19 17',
       '8 7 8 11 8 7 8 11 15 11 8 11 15 20 15 11', '7 6 7 10 7 6 7 10 14 10 7 10 14 19 - -']),
+    // second versions, used on every other 4-bar phrase: held notes and bends, higher climbs, descending sweeps
+    shredF2: MPL(['7 8 7 5 7 8 10 8 7 5 3 5 7 - - -', '12 - 10 12 15 - 14 12 10 12 14 15 17 15 14 12',
+      '8 11 15 11 8 11 15 20 - - 15 11 8 7 8 11', '7 10 14 10 6 10 14 18 19 - - - 14 - - -']),
+    shredH2: MPL(['19 17 15 17 19 20 19 17 15 14 12 14 15 17 19 -', '24 - 22 20 19 - 17 15 14 12 14 15 17 19 20 22',
+      '20 19 20 23 20 19 20 23 27 - 23 20 15 - 20 -', '19 18 19 22 19 18 19 22 26 - - - 22 19 18 -']),
+    shredG2: MPL(['24 19 15 12 15 19 24 27 24 19 15 12 7 - 12 -', '25 20 16 13 16 20 25 28 25 20 16 13 8 - 13 -',
+      '22 17 13 10 13 17 22 25 22 17 13 10 5 - 10 -', '19 14 10 7 10 14 19 22 26 - - - 19 - - -']),
+    // the bass and rhythm guitar run 16ths with the lead: the punch bass doubles the lead line folded into C2-B2
+    riff16: 1, bassLock: 1,
     shredIn: MP('-12 -10 -9 -7 -5 -4 -2 0 2 3 5 7 8 10 11 12'), shredOut: MP('19 17 15 14 12 10 8 7 5 3 2 0 - - - -'),
     shredRoot: 64, shredVol: 1.8, ghost: '.......x..x....x',
     roots: [0, 0, -4, -5],                                                      // riff / bass root per bar: E E C B
@@ -3086,10 +3095,10 @@ const Music = {
     } else if (brk) { if (s % 4 === 2) this.hat(t, true, L2, 0.75); else if (s % 2 === 0) this.hat(t, false, L1, 0.45); }
     else this.hat(t, false, L1, (s % 4 === 2 ? 0.95 : s % 2 === 0 ? 0.65 : 0.4) * (k === 'A' ? 0.75 : 1));
     // the riff: palm-muted 16ths and open power chords, double-tracked; the breakdown keeps only ringing stabs
-    const rp = (gs ? S.riffG : S.riff)[cyc], q = rp[s];
+    const rp = (gs ? S.riffG : S.riff)[cyc], q = rp[s] || (S.riff16 && drop ? { n: 0, o: false } : null);
     const gl = drop ? (k === 'H' ? 1.2 : 1) : k === 'U' ? 0.7 + 0.3 * p : k === 'V' ? 0.55 + 0.4 * p : dip ? 0.62 : k === 'S' ? 0.85 - 0.3 * p : k === 'A' ? 0.55 : 0.75;
     if (q && !(brk && !q.o && s !== 0)) {
-      const op = q.o || brk; let len = 1; if (op) while (s + len < N && !rp[s + len] && len < (brk ? 6 : 4)) len++;
+      const op = q.o || brk; let len = 1; if (op && !(S.riff16 && drop)) while (s + len < N && !rp[s + len] && len < (brk ? 6 : 4)) len++;
       this.fmGtr(t, NOTE(S.riffRoot + root + q.n), sd * len * (op ? 0.95 : 0.85), L1, op && !dip, (S.riffVol || 1) * gl * (op ? 1 : s % 4 === 0 ? 1 : 0.85), open);
     }
     // bass: short punchy plucks on the 8ths and the stabs (thins out at the start of the breakdown)
@@ -3097,7 +3106,11 @@ const Music = {
     // low dark pad, one chord per bar
     if (s === 0) this.darkPad(t, (gs ? S.chordsG : S.chords)[cyc].map(NOTE), sd * N, P[0], lvl * (brk ? 1.35 : dip ? 1.15 : 1), 0.8 + 0.6 * open);
     // second, punchier bass locked to the kick accents
-    if (S.punch && drop && at(k === 'F' ? S.punch : S.punchH, s)) this.punchBass(t, NOTE(S.bassRoot + root), sd * 0.8, L1, (S.punchVol || 1) * (s % 4 === 0 ? 1 : s % 2 === 0 ? 0.8 : 0.65));
+    if (S.punch && drop) {
+      let bn = S.bassRoot + root;
+      if (S.bassLock) { bn = S.shredRoot + this.shredAt(this.shredLine(S, k, r, cyc), s); while (bn >= 48) bn -= 12; while (bn < 36) bn += 12; }
+      if (S.bassLock || at(k === 'F' ? S.punch : S.punchH, s)) this.punchBass(t, NOTE(bn), sd * 0.85, L1, (S.punchVol || 1) * (s % 4 === 0 ? 1 : s % 2 === 0 ? 0.82 : 0.7));
+    }
     // the crystal hook
     let mel = null, br = 1, lg = 1, dbl = 0;
     if (k === 'A') { mel = S.hookA[r % 4]; br = 0.45; lg = 0.75; }
@@ -3113,12 +3126,19 @@ const Music = {
     if (nt && nt !== '-') {
       let len = 1; while (s + len < N && !mel[s + len] && len < 4) len++;
       const f = NOTE(S.leadRoot + nt.n), g = (S.leadGain || 1) * lg;
-      this.crystal(t, f, sd * len, L2, g * (S.shredF ? 0.55 : 1), br);
-      if (dbl) this.crystal(t, f / 2, sd * len, L2, g * dbl * (S.shredF ? 0.55 : 1), br * 0.7);
+      this.crystal(t, f, sd * len, L2, g * (S.shredF ? 0.32 : 1), br * (S.shredF ? 0.6 : 1));
+      if (dbl) this.crystal(t, f / 2, sd * len, L2, g * dbl * (S.shredF ? 0.32 : 1), br * 0.7);
     }
     // shredding lead guitar: every 16th, all the way through
-    if (S.shredF) { const sp = (k === 'H' ? S.shredH : gs ? S.shredG : S.shredF)[cyc]; this.shredNote(sp, s, t, S, sd, L2, k === 'H' || gs ? 1.1 : 1); }
+    if (S.shredF) { const sp = this.shredLine(S, k, r, cyc); this.shredNote(sp, s, t, S, sd, L2, k === 'H' || gs ? 1.1 : 1); }
   },
+  // which shred line plays this bar: the section's line, alternating with its second version every 4-bar phrase
+  shredLine(S, k, r, cyc) {
+    const alt = Math.floor(r / 4) % 2 === 1, sec = k === 'H' ? 'H' : k === 'G' ? 'G' : 'F';
+    return ((alt && S['shred' + sec + '2']) || S['shred' + sec])[cyc];
+  },
+  // the lead note sounding at step s of a line (held '-' steps and rests return the last note played)
+  shredAt(sp, s) { for (let i = s; i >= 0; i--) if (sp[i] && sp[i] !== '-') return sp[i].n; return 0; },
   // one 16th of a shred line: '-' extends the previous note (the held note gets vibrato)
   shredNote(sp, s, t, S, sd, out, vol = 1) {
     const q = sp[s]; if (!q || q === '-') return;
@@ -3159,11 +3179,11 @@ const Music = {
   // (scoop), a short pick click, and vibrato on held notes; panned a little right of centre with some room
   shred(t, f, dur, out, vol = 1, vib = false) {
     const A = Audio2, c = A.ctx, end = t + dur + 0.04;
-    if (!this.shredCurve) { const n = 2048, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(14 * x) * 0.85 + 0.15 * Math.sign(x) * Math.min(1, Math.abs(x) * 40); } this.shredCurve = cv; }
+    if (!this.shredCurve) { const n = 2048, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(7 * x) / Math.tanh(7); } this.shredCurve = cv; }
     const pre = c.createBiquadFilter(), drive = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), mid = c.createBiquadFilter(), lp = c.createBiquadFilter(), g = c.createGain();
-    pre.type = 'highpass'; pre.frequency.value = 300; drive.gain.value = 4; ws.curve = this.shredCurve; ws.oversample = '4x';
-    hp.type = 'highpass'; hp.frequency.value = 220; mid.type = 'peaking'; mid.frequency.value = 1700; mid.Q.value = 0.9; mid.gain.value = 7;
-    lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 1.1;
+    pre.type = 'highpass'; pre.frequency.value = 260; drive.gain.value = 2.6; ws.curve = this.shredCurve; ws.oversample = '4x';
+    hp.type = 'highpass'; hp.frequency.value = 200; mid.type = 'peaking'; mid.frequency.value = 1100; mid.Q.value = 0.8; mid.gain.value = 4;
+    lp.type = 'lowpass'; lp.frequency.value = 3400; lp.Q.value = 0.6;   // rounder, less fizzy top (was 5.2 kHz with a 1.7 kHz +7 dB honk)
     const v = 0.09 * vol; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.004); g.gain.setValueAtTime(v * 0.85, Math.max(t + 0.005, end - 0.03)); g.gain.linearRampToValueAtTime(0.0001, end);
     pre.connect(drive); drive.connect(ws); ws.connect(hp); hp.connect(mid); mid.connect(lp); lp.connect(g);
     if (c.createStereoPanner) { const pn = c.createStereoPanner(); pn.pan.value = 0.18; g.connect(pn); pn.connect(out); } else g.connect(out);
@@ -3175,7 +3195,7 @@ const Music = {
       if (lg) lg.connect(o.frequency);
       o.connect(og); og.connect(pre); o.start(t); o.stop(end + 0.02);
     }
-    A.noiseHit(t, 0.008, g, 0.4 * vol, 'highpass', 4000);
+    A.noiseHit(t, 0.008, g, 0.12 * vol, 'bandpass', 2500);
   },
   // ---- "Rotblade" (combat) voices ----
   // metal kick: fast pitch dive, short tight body (tighter still for double-kick 16ths) and a beater click on top
