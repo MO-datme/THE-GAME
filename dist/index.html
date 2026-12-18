@@ -2489,6 +2489,10 @@ const SONGS = {
     bass: MP('. 0 12 0 . 0 12 0 . 0 12 0 . 0 12 0'), bassType: 'roll', bassOct: -2, bassVol: 0.45,
     pad: false, arp: false,
     gtr: MPL(['0 . 0 . 0 . 0 . 0 . 0 . 0 . 0 .']), gtrChord: true, gtrVol: 0.55,
+    // fast high crystal melody (brief: "a sped-up high note melody like Crystals"): our own line, C5-Eb6, 8ths with 16th runs
+    lead: MPL(['11 . 9 . 7 . 9 . 11 . 14 . 11 9 7 9', '12 . 11 . 9 . 7 . 5 . 7 . 9 11 12 11', '9 . 11 . 13 . 11 . 9 . 6 . 9 11 13 14', '13 . 12 . 11 . 10 . 8 . 10 . 11 12 13 -',
+      '14 . 11 . 9 . 11 . 14 . 16 . 14 11 9 11', '12 . 14 . 12 . 11 . 9 . 11 . 12 14 15 14', '13 . 11 . 9 . 11 . 13 . 16 . 13 11 9 8', '10 . 11 . 13 . 15 . 13 - - - 11 - - -']),
+    leadOct: 1, leadInst: 'crystal', leadGain: 9,
     layers: [1, 1, 1]
   },
   // boss: 150 BPM frantic D phrygian-dominant, double kicks, acid bass, gated snare rolls, stabs on every bar
@@ -2704,6 +2708,7 @@ const Music = {
         let len = 1; while (s + len < N && mel[s + len] === '-' && len < 12) len++;
         const f = NOTE(this.degToMidi(n.n, S.leadOct) + n.a);
         if (S.leadInst === 'string') this.violin(t, f, sd * len * 0.98, L2);
+        else if (S.leadInst === 'crystal') this.crystal(t, f, sd * len, L2, S.leadGain || 1);
         else this.lead(t, f, sd * len * 0.95, L2, S.glide || 0);
       }
     }
@@ -2751,6 +2756,21 @@ const Music = {
     A.osc('sawtooth', 110, t, d, this.layerG[2], 0.045, 880, d * 0.8);
   },
   // ---------------- synths ----------------
+  // crystal lead: a bright square pluck doubled by a glassy FM bell an octave up, short and sparkling, into the delay
+  crystal(t, f, len, out, vol = 1) {
+    const A = Audio2, c = A.ctx, g = c.createGain(), fl = c.createBiquadFilter(), d = Math.max(0.09, Math.min(0.32, len * 1.4));
+    let node = g; this.panFlip = -this.panFlip;
+    if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = this.panFlip * 0.2; g.connect(p); node = p; }
+    node.connect(out); g.connect(this.delIn);
+    fl.type = 'lowpass'; fl.Q.value = 2; fl.frequency.setValueAtTime(9000, t); fl.frequency.exponentialRampToValueAtTime(2600, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.075 * vol, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0008, t + d);
+    const sq = c.createOscillator(); sq.type = 'square'; sq.frequency.value = f; const sqg = c.createGain(); sqg.gain.value = 0.55; sq.connect(sqg); sqg.connect(fl);
+    const o = c.createOscillator(), m = c.createOscillator(), mg = c.createGain(), og = c.createGain();
+    o.type = 'sine'; o.frequency.value = f * 2; m.type = 'sine'; m.frequency.value = f * 7;
+    mg.gain.setValueAtTime(f * 2.2, t); mg.gain.exponentialRampToValueAtTime(f * 0.08, t + d); m.connect(mg); mg.connect(o.frequency);
+    og.gain.value = 0.7; o.connect(og); og.connect(fl); fl.connect(g);
+    for (const x of [sq, o, m]) { x.start(t); x.stop(t + d + 0.02); }
+  },
   // metal guitar: root + fifth + octave from detuned saws, driven hard into a clipper, then a speaker-cab style
   // band (high-pass 90 Hz, low-pass ~3.2 kHz with a mid scoop). muted = palm-muted: darker, short and tight.
   chug(t, f, dur, out, muted, gv = 1) {
