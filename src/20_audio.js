@@ -788,7 +788,7 @@ const SONGS = {
   // mid-bass (high-passed, its formant filter moving differently on every note) with a short separate sub, a low dark
   // pad and a high fast crystal pluck hook in a driving 3-3-3-3-2-2 rhythm. One 60 s (44-bar) arc (`fightDnb`, one
   // letter per bar, see Music.schedFight).
-  combat: {
+  dnb: {
     bpm: 174, root: 40, scale: 'minor', vol: 0.95, prog: [0], swing: 0, block: 4, form: 'B', loop: 0,
     // G groove / U swell / F drop / D dip / X drum breakdown / V bigger build / H final drop / S settle back into G
     fightDnb: 'GGGGUUUUFFFFFFFFDDDDXXXXVVVVHHHHHHHHHHHHSSSS',
