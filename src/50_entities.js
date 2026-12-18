@@ -738,10 +738,12 @@ class Pickup extends Ent {
     this.data = data; this.r = 0.3; this.t = rand(0, TAU);
     let icon = 'crate', mat = MAT.PICKUP;
     if (data.item) icon = { medkit: 'medkit', stim: 'stim', antitox: 'antitox', battery: 'battery', key_depot: 'key', key_drain: 'key', card_helix: 'key', crate_meds: 'medcrate', bip: 'drone', sample: 'sample', song: 'stone', ledger: 'book', dataspike: 'spike' }[data.item] || 'crate';
-    else if (data.ammo) icon = data.ammo; else if (data.creds) icon = 'creds'; else if (data.weapon) icon = 'weapon';
+    else if (data.ammo) icon = data.ammo; else if (data.creds) icon = 'creds'; else if (data.weapon) icon = 'w_' + data.weapon;
     else if (data.armor) icon = ARMOR[data.armor].slot === 'head' ? 'helmet' : 'armor';
     const big = data.item === 'crate_meds';
-    this.mesh = makeSprite(Sprites.icon(icon), big ? 0.5 : 0.34, big ? 0.5 : 0.34, mat);
+    const wi = data.weapon && typeof Art !== 'undefined' && Art.icon(data.weapon);   // generated weapon art keeps its aspect
+    const pw = wi ? 0.62 : big ? 0.5 : 0.34, ph = wi ? Math.min(0.4, 0.62 * wi.naturalHeight / wi.naturalWidth) : pw;
+    this.mesh = makeSprite(Sprites.icon(icon), pw, ph, mat);
     this.mesh.material.uniforms.uFull.value = 0.6;
   }
   update(dt) {

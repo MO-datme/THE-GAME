@@ -1060,7 +1060,9 @@ const Shop = {
     UI.box(dx, ly - 1, dw, h - 6, 0x806020, C.panel, 1, 'DETAILS', false);
     let yy = ly + 1; const line = (t, c = C.white) => wrap(t, dw - 4).forEach(l => UI.text(dx + 2, yy++, l, c));
     if (sel && UIS.shopTab === 0) {
-      if (sel.w) { const W = WEAPONS[sel.w]; line(this.label(sel), QUALITY[sel.q].col); yy++; line(W.desc, C.dim); yy++; line(`Damage ${Math.round(W.dmg * QUALITY[sel.q].mul)}${W.pellets ? ' x' + W.pellets : ''} ${W.dtype} · ${W.rate}/s`); if (!W.melee) line(`Ammo: ${AMMO[W.ammo].name}`); if (Object.keys(W.req).length) line('Requires ' + P.reqText(W.req), P.meetsReq(W.req) ? C.green : C.red); }
+      if (sel.w) { const W = WEAPONS[sel.w]; line(this.label(sel), QUALITY[sel.q].col); yy++;
+        const wi = typeof Art !== 'undefined' && Art.icon(sel.w);   // generated weapon art, pixel-crisp
+        if (wi) { const iw = Math.min((dw - 4) * HD.cw, 200 * HD.u), ih = iw * wi.naturalHeight / wi.naturalWidth, g = HD.g; g.save(); g.imageSmoothingEnabled = false; g.drawImage(wi, (dx + 2) * HD.cw, yy * HD.ch, iw, ih); g.restore(); yy += Math.ceil(ih / HD.ch) + 1; } line(W.desc, C.dim); yy++; line(`Damage ${Math.round(W.dmg * QUALITY[sel.q].mul)}${W.pellets ? ' x' + W.pellets : ''} ${W.dtype} · ${W.rate}/s`); if (!W.melee) line(`Ammo: ${AMMO[W.ammo].name}`); if (Object.keys(W.req).length) line('Requires ' + P.reqText(W.req), P.meetsReq(W.req) ? C.green : C.red); }
       else if (sel.a) { const A = ARMOR[sel.a]; line(A.name, C.cyan); yy++; line(A.desc, C.dim); yy++; line(`Resist P${Math.round(A.res.phys * 100)}% E${Math.round(A.res.energy * 100)}% T${Math.round(A.res.toxic * 100)}%`); if (A.speed && A.speed !== 1) line('Speed x' + A.speed, C.amber); if (Object.keys(A.req).length) line('Requires ' + P.reqText(A.req), P.meetsReq(A.req) ? C.green : C.red); }
       else if (sel.i) { line(ITEMS[sel.i].name, C.cyan); yy++; line(ITEMS[sel.i].desc, C.dim); }
       else if (sel.ammo) { line(this.label(sel), AMMO[sel.ammo].color); yy++; line(`You carry ${p.ammo[sel.ammo]} / ${P.ammoMax(sel.ammo)}`); }

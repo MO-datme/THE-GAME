@@ -3,6 +3,7 @@
   assets/art/raw/rot/<key>.png   3x3 rotation sheet (rd_advanced_animation__rotate, return_spritesheet)
   assets/art/raw/base/<key>.png  single front view (used when there is no rotation sheet, e.g. the Bloom Mother)
   assets/art/raw/head/<key>.png  120x150 headshot
+  assets/art/raw/icon/<weapon>.png  side-view weapon icon (cropped to icon_<weapon>.png)
   assets/art/raw/anim/<key>_<front|side>_<walk|attack>.png  animation sheets (rd_advanced_animation__walking/idle/attack,
                                  return_spritesheet) made from the front / side rotation cell padded by PAD px on each side
 
@@ -110,6 +111,10 @@ def main():
         strip(cells, box).save(os.path.join(OUT, f'spr_{k}.png'), optimize=True); n += 1
     for f in sorted(os.listdir(os.path.join(RAW, 'head'))):
         shutil.copy(os.path.join(RAW, 'head', f), os.path.join(OUT, f'head_{f}'))
+    icons = os.path.join(RAW, 'icon')
+    for f in sorted(os.listdir(icons)) if os.path.isdir(icons) else []:   # weapon icons (pickups, shop)
+        im = Image.open(os.path.join(icons, f)).convert('RGBA'); b = im.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox()
+        (im.crop(b) if b else im).save(os.path.join(OUT, f'icon_{f}'), optimize=True)
     print('packed', n, 'sprites,', len(os.listdir(os.path.join(RAW, 'head'))), 'headshots')
 
 

@@ -22,6 +22,7 @@ const Art = {
   id(key) { let k = String(key || ''); if (k.startsWith('npc_')) k = k.slice(4); return this.ALIAS[k] || k; },
   ok(im) { return !!(im && im.complete && im.naturalWidth > 0); },
   sprite(key) { if (!this.on) return null; const im = this.img['spr_' + this.id(key)]; return this.ok(im) ? im : null; },
+  icon(id) { if (!this.on) return null; const im = this.img['icon_' + id]; return this.ok(im) ? im : null; },
   headCache: {},
   // 240x300 portrait canvas: the generated headshot, or a crop of the sprite's head if there is none
   head(key) {

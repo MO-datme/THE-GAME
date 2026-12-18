@@ -391,6 +391,9 @@ const Sprites = {
   // ---------- small billboard icons for pickups & props ----------
   icon(key) {
     if (this.cache['i_' + key]) return this.cache['i_' + key];
+    const wi = key.startsWith('w_') && typeof Art !== 'undefined' && Art.icon(key.slice(2));
+    if (wi) { const c = document.createElement('canvas'); c.width = wi.naturalWidth; c.height = wi.naturalHeight; c.getContext('2d').drawImage(wi, 0, 0); return this.cache['i_' + key] = this.tex(c); }
+    if (key.startsWith('w_')) key = 'weapon';
     const W = 32, H = 32;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const g = cv.getContext('2d');
