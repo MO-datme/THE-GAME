@@ -655,7 +655,7 @@ void main(){ vec3 c=vC; if(vM<9.5 || vM>10.5) c=mix(c,fogColor,smoothstep(fogNea
   // ---------- procedural textures ----------
   canvasTex(w, h, draw, opts = {}) {
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-    const g = cv.getContext('2d');
+    const g = cv.getContext('2d', { willReadFrequently: true });   // markEmissive and applyArtTextures read these back
     draw(g, w, h);
     const t = new THREE.CanvasTexture(cv);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
