@@ -21,11 +21,16 @@ const Art = {
     }
     return this.ready = Promise.all(ps);
   },
-  id(key) { let k = String(key || ''); if (k.startsWith('npc_')) k = k.slice(4); return this.ALIAS[k] || k; },
+  id(key) { let k = String(key || ''); if (k.startsWith('npc_')) k = k.slice(4);
+    // street walkers wear one of the generated crowd archetypes (crowd_<n>), when that art is packed
+    const D = k.startsWith('walker_') && typeof NPC_DEFS !== 'undefined' && NPC_DEFS[k];
+    if (D && D.art && this.img['spr_' + D.art]) return D.art;
+    return this.ALIAS[k] || k; },
   ok(im) { return !!(im && im.complete && im.naturalWidth > 0); },
   sprite(key) { if (!this.on) return null; const im = this.img['spr_' + this.id(key)]; return this.ok(im) ? im : null; },
   gun(id) { if (!this.on) return null; const im = this.img['gun_' + id]; return this.ok(im) ? im : null; },
   gunReload(id) { if (!this.on) return null; const im = this.img['gunr_' + id]; return this.ok(im) ? im : null; },   // optional reload frames strip
+  item(key) { if (!this.on) return null; const im = this.img['item_' + key]; return this.ok(im) ? im : null; },   // pickup / prop sprite
   icon(id) { if (!this.on) return null; const im = this.img['icon_' + id]; return this.ok(im) ? im : null; },
   headCache: {},
   // 240x300 portrait canvas: the generated headshot, or a crop of the sprite's head if there is none
@@ -124,4 +129,4 @@ const Art = {
     return out;
   }
 };
-Art.load();
+Art.load().then(() => { Art.loaded = true; if (typeof R !== 'undefined' && R.applyArtTextures) R.applyArtTextures(); });
