@@ -637,6 +637,7 @@ const Ambience = {
       this.every(14000, () => { if (chance(0.4)) Ambience.thunder(); });
       this.every(7000, () => { if (chance(0.45)) Ambience.flyby(); });
       this.loopSample('amb_hum', 0.05, 0.6, 400); // the Wall's distant pump hum
+      this.loopSample('amb_rain', 0.32); this.loopSample('amb_city', 0.2, 1, 1200);   // synthesised beds (tools/amb_synth.py)
     } else if (kind === 'market') {
       this.loopNoise('bandpass', 1400, 0.4, 0.06);
       this.loopNoise('lowpass', 220, 0.7, 0.3, true);
@@ -644,19 +645,21 @@ const Ambience = {
       this.every(1700, () => { if (chance(0.7)) { const p = pick(VOICES_CROWD); A.speak(pick(CROWD_LINES), Object.assign({}, p, { vol: 0.11 }), near(9)); A.voiceOut = null; } });
       this.every(8000, () => { if (chance(0.5)) Ambience.siren(); });
       this.every(5500, () => { if (chance(0.55)) Ambience.flyby(); });
+      this.loopSample('amb_city', 0.24, 1, 1600); this.loopSample('amb_rain', 0.1, 1, 3000); this.loopSample('amb_vent', 0.06, 1.1, 900);
     } else if (kind === 'sewer') {
       this.loopNoise('bandpass', 380, 0.8, 0.25, false, 0.11);
       this.loopNoise('lowpass', 90, 0.8, 0.4, true);
       this.drone(41, 'sine', 0.08);
       this.every(420, () => { if (chance(0.5)) { const p = near(8); const t = c.currentTime; const o = A.spatial(p, 0.5, A.ambBus, 0.8); A.osc('sine', rand(1100, 2600), t, 0.07, o, 0.3, rand(600, 1000)); } });
       this.every(6000, () => { if (chance(0.5)) A.grunt(ENEMY_TYPES.shambler.voice, 'idle', near(14)); });
+      this.loopSample('amb_drip', 0.38); this.loopSample('amb_vent', 0.07, 0.6, 400);
     } else if (kind === 'tower') {
       this.loopNoise('lowpass', 320, 0.6, 0.22, true);
       this.drone(55, 'sine', 0.07); this.drone(110.5, 'triangle', 0.015, 600);
       this.every(1300, () => { if (chance(0.4)) { const t = c.currentTime; const o = A.spatial(near(7), 0.3, A.ambBus, 0.3); A.osc('square', pick([880, 1320, 1760, 990]), t, 0.06, o, 0.08); } });
       this.every(5000, () => { if (chance(0.3)) A.play('hover', near(6), 0.5); });
       // Helix Tower: building-wide engine hum, server-room chatter and a faint forcefield shimmer
-      this.loopSample('amb_hum', 0.22, 1, 900); this.loopSample('amb_computer', 0.05, 1, 5000); this.loopSample('amb_field', 0.025, 0.7, 2500);
+      this.loopSample('amb_hum', 0.22, 1, 900); this.loopSample('amb_computer', 0.05, 1, 5000); this.loopSample('amb_field', 0.025, 0.7, 2500); this.loopSample('amb_vent', 0.16, 1, 2200);
       this.every(9000, () => { if (chance(0.35)) Ambience.flyby(); });
     } else if (kind === 'terrace') {
       // above the Wall: fountains, faint birds, dry air, the city a muffled rumble far below
@@ -665,11 +668,13 @@ const Ambience = {
       this.loopNoise('lowpass', 140, 0.7, 0.12, true, 0.05);
       this.loopSample('amb_hum', 0.035, 0.5, 300);
       this.every(1700, () => { if (chance(0.45)) Ambience.chirp(); });
+      this.loopSample('amb_wind', 0.2, 1, 3500);
       this.every(12000, () => { if (chance(0.35)) Ambience.flyby(); });
     } else if (kind === 'title') {
       this.loopNoise('bandpass', 1400, 0.4, 0.06);
       this.loopNoise('lowpass', 180, 0.7, 0.2, true);
       this.every(8000, () => { if (chance(0.5)) Ambience.flyby(); });
+      this.loopSample('amb_rain', 0.22); this.loopSample('amb_city', 0.12, 1, 1000);
     }
     // positional emitters (neon buzz, sludge bubbling, machinery)
     for (const e of emitters) {
@@ -773,6 +778,18 @@ const SONGS = {
     pad: 'saw', arp: [0, 2, 4, 7], arpRate: 4, arpInst: 'saw', stab: 'x..x..x.....x...',
     lead: MPL(['0 - - 4 - - 6 - 7 - 6 - 4 - 2 -', '4 - - - - - - - 2 - 3 - 4 - - -', '7 - - 9 - - 11 - 12 - - - 11 9 7 -', '6 - - - - - - - 4 - - - 6 - - -']), leadOct: 1, glide: 0.05
   },
+  // combat: plays whenever a fight breaks out outside a boss arena. An original track written to the brief
+  // "like Blizzard" (Light Club): same 96 BPM, same C-minor home, a bass that rocks between Ab and G (VI-V) and
+  // pedals on G for tension, bass-heavy pumping electro. Melody, chords voicing and drums are our own.
+  combat: {
+    bpm: 96, root: 48, scale: 'harm', vol: 0.95, prog: [5, 4, 5, 4, 0, 0, 4, 4], swing: 0, block: 4, form: 'ABBDBB', loop: 1,
+    kick: 'x...x...x...x.x.', snare: '....x.......x...', clap: '....x.......x..x', hat: 'xxxxxxxxxxxxxxxx', ohat: '..x...x...x...x.',
+    bass: MP('0 0 12 0 0 12 0 0 0 0 12 0 0 12 7 10'), bassType: 'reese', bassOct: -2, pump: 0.75,
+    pad: 'saw', arp: [0, 2, 4, 7, 4, 2, 0, 4], arpRate: 4, arpInst: 'saw', stab: '..x...x...x...x.',
+    lead: MPL(['7 - - 9 - - 7 - 5 - - - 4 - 5 -', '4 - - - 6 - 7 - 8 - 7 - 6 - 4 -', '7 - - 9 - - 11 - 9 - 7 - 5 - 7 -', '6 - - - - - 4 - 6 7 8 - 11 - - -',
+      '7 - - - 9 - 8 - 7 - 4 - 2 - 4 -', '0 - - - - - 2 - 4 - 7 - 9 - 7 -', '8 - - - 6 - - - 4 - 6 - 8 - - -', '11 - - - - - - - 10 - 9 - 8 - 6 -']), leadOct: 1, glide: 0.06,
+    layers: [1, 1, 1]
+  },
   // boss: 150 BPM frantic D phrygian-dominant, double kicks, acid bass, gated snare rolls, stabs on every bar
   boss: {
     bpm: 150, root: 50, scale: 'phrygd', vol: 0.85, prog: [0, 0, 1, 0, 0, 0, 6, 1], swing: 0, block: 4, form: 'ABBB', loop: 0,
@@ -830,15 +847,22 @@ const Music = {
     this.dl.connect(this.P[0]); // delay returns pump with the pads
     this.timer = setInterval(() => this.tick(), 25);
   },
-  play(name) {
+  // fights switch to the combat track and back: in fast, out only after `calm` seconds without a fight
+  combat(on, dt) {
+    if (!SONGS.combat || !this.name || ['boss', 'ending', 'title'].includes(this.name)) { this.calmT = 0; return; }
+    if (on) { this.calmT = 0; if (this.name !== 'combat') { this.home = this.name; this.play('combat', 0.35); } }
+    else if (this.name === 'combat' && (this.calmT = (this.calmT || 0) + dt) > 6) this.play(this.home || (Game.level && Game.level.def.music) || 'rustline', 2.5);
+  },
+  play(name, fade = 1.5) {
     if (!Audio2.ready) { Game.pendingMusic = name; return; }
     if (this.name === name) return;
+    if (name !== 'combat') this.home = null;
     if (!SONGS[name]) return; // unknown ids are ignored (keep whatever is playing)
     this.name = name; this.song = SONGS[name]; this.step = 0; this.bar = 0; this.fill = 0; this.lastLeadF = 0;
     this.nextT = Audio2.ctx.currentTime + 0.1;
     this.delay.delayTime.value = 60 / this.song.bpm * 0.75;
     const t = Audio2.ctx.currentTime;
-    this.out.gain.cancelScheduledValues(t); this.out.gain.setValueAtTime(0.0001, t); this.out.gain.linearRampToValueAtTime(0.6 * (this.song.vol || 1), t + 1.5);
+    this.out.gain.cancelScheduledValues(t); this.out.gain.setValueAtTime(0.0001, t); this.out.gain.linearRampToValueAtTime(0.6 * (this.song.vol || 1), t + fade);
     if (this.song.layers) this.targetIntensity = 1;
   },
   stop() { this.song = null; this.name = null; },

@@ -560,6 +560,7 @@ const Game = {
     let fighting = 0; for (const e of this.enemies) if (!e.dead && e.state !== 'idle' && e.hostile && dist2(e.x, e.y, p.x, p.y) < 14) fighting++;
     const boss = this.enemies.find(e => e.boss && !e.dead && !e.dormant);
     Music.setIntensity(boss ? 1 : clamp(fighting / 3, 0, 1));
+    Music.combat(fighting > 0 && !boss, dt);
   },
 
   updateWorld(dt) {
