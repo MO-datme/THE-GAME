@@ -750,7 +750,7 @@ class Pickup extends Ent {
     super('pickup', x, y);
     this.data = data; this.r = 0.3; this.t = rand(0, TAU);
     let icon = 'crate', mat = MAT.PICKUP;
-    if (data.item) icon = { medkit: 'medkit', stim: 'stim', antitox: 'antitox', battery: 'battery', key_depot: 'key', key_drain: 'key', card_helix: 'key', crate_meds: 'medcrate', bip: 'drone', sample: 'sample', song: 'stone', ledger: 'book', dataspike: 'spike' }[data.item] || 'crate';
+    if (data.item) icon = { medkit: 'medkit', stim: 'stim', antitox: 'antitox', battery: 'battery', key_depot: 'key', key_drain: 'key', card_helix: 'key', crate_meds: 'medcrate', bip: 'drone', sample: 'sample', song: 'stone', ledger: 'book', dataspike: 'spike', casebook: 'book', culture: 'sample', evergreen: 'sample', exec_code: 'spike', badge: 'key' }[data.item] || (/^shard\d/.test(data.item) ? 'spike' : 'crate');
     else if (data.ammo) icon = data.ammo; else if (data.creds) icon = 'creds'; else if (data.weapon) icon = 'w_' + data.weapon;
     else if (data.armor) icon = ARMOR[data.armor].slot === 'head' ? 'helmet' : 'armor';
     const big = data.item === 'crate_meds';
