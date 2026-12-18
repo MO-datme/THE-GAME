@@ -118,6 +118,7 @@ const Game = {
     if (def.sky) this.scene.add(R.makeSky(def.sky));
     Weather.setup(this.level, this.scene);
     R.exposure.value = def.exposure || 2.6; R.fog.color.value.setHex(def.fog.color); R.fog.near.value = def.fog.near * VIEW_K; R.fog.far.value = def.fog.far * VIEW_K;
+    if (R.applyLook) R.applyLook(def);
     if (!R.particles) R.initParticles(1200);
     this.scene.add(R.particles);
     this.enemies = []; this.npcs = []; this.pickups = []; this.props = []; this.projs = []; this.clouds = []; this.parts = []; this.floaters = []; this.lights = [];

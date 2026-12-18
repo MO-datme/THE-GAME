@@ -409,7 +409,7 @@ class Level {
         const tex = R.textures[t.wall]; const col = SIGN_COLS[t.wall] || 0x402040;
         addPool(x + 0.5, y + 0.5, 3.2, mulCol(col, 0.35));
       }
-      if (t.hurt && t.liquid) addPool(x + 0.5, y + 0.5, 1.2, 0x183008);
+      if (t.hurt && t.liquid) addPool(x + 0.5, y + 0.5, 1.2, 0x0c1a05);
     }
   }
   T(x, y) { x = Math.floor(x); y = Math.floor(y); if (x < 0 || y < 0 || x >= this.w || y >= this.h) return this.OOB; return this.tiles[y * this.w + x]; }
@@ -564,7 +564,7 @@ class Level {
       geo.setIndex(g.i);
       const tex = R.textures[key] || R.textures.concrete;
       const matId = TEX_MAT[key] ?? MAT.WALL;
-      const mat = R.worldMaterial(tex, matId, { emisMat: key.startsWith('bld') ? MAT.WINDOW : key === 'ceil' ? MAT.CEIL : MAT.NEON, emisK: key === 'ceil' ? 0.75 : 1, scroll: (key === 'water' ? 0.06 : key === 'sludge' ? 0.1 : 0) });
+      const mat = R.worldMaterial(tex, matId, { emisMat: key.startsWith('bld') ? MAT.WINDOW : key === 'ceil' ? MAT.CEIL : MAT.NEON, emisK: EMIS_K[key] ?? 1, scroll: (key === 'water' ? 0.06 : key === 'sludge' ? 0.1 : 0) });
       mat.side = THREE.DoubleSide;
       const mesh = new THREE.Mesh(geo, mat);
       scene.add(mesh); meshes.push(mesh);
@@ -604,4 +604,6 @@ class Level {
   }
 }
 const TEX_MAT = { asphalt: MAT.FLOOR, sidewalk: MAT.FLOOR, tile: MAT.FLOOR, wood: MAT.FLOOR, carpet: MAT.FLOOR, grate: MAT.METAL, metal: MAT.METAL, hazard: MAT.METAL, water: MAT.LIQUID, sludge: MAT.LIQUID, ceil: MAT.CEIL, ceilDark: MAT.CEIL, brick: MAT.BRICK, sewer: MAT.BRICK, bloom: MAT.BLOOM, tech: MAT.METAL, helix: MAT.WALL, door: MAT.METAL, doorLocked: MAT.METAL, crate: MAT.WALL, screen: MAT.METAL, concrete: MAT.WALL, bldA: MAT.WALL, bldB: MAT.WALL, bldC: MAT.WALL };
+// emissive strength per surface: glowing slime and bloom veins read as sickly light, not neon floor tiles
+const EMIS_K = { ceil: 0.75, sludge: 0.5, bloom: 0.45, water: 0.6 };
 const SIGN_COLS = { signClinic: 0x40ff9a, signBar: 0xff4fb0, signNoodle: 0xffb340, signGuns: 0xff5040, signArmor: 0x40c8ff, signHelix: 0x30e8ff, signWard: 0xffd040, signOpen: 0xff4fb0, signFix: 0xc070ff, signDanger: 0xff3030, signRot: 0xa8ff3c };
