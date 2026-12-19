@@ -317,8 +317,12 @@ void main(){
     const cw = im.naturalWidth / cv.length, ch = im.naturalHeight;
     // the packer smears the arm 64px past the art's cut edge (GUN_EXT in tools/art_pack.py): put the origin on
     // that cut corner, so pose2d can park it past the screen's bottom-right corner and the wrist never shows
-    const EXT = 64, H = 1, Wd = H * cw / ch, geo = new THREE.PlaneGeometry(Wd, H);
-    geo.translate(Wd * (0.5 - (cw - EXT) / cw), H * (0.5 - EXT / ch), 0);
+    // The plane runs three more card sizes past that corner, with UVs past 1 that the shader clamps: the arm's last
+    // column / row smears on to the screen edge however far a swing or recoil turns or pushes the card.
+    const EXT = 64, H = 1, Wd = H * cw / ch, L = -Wd * (cw - EXT) / cw, T = H * (ch - EXT) / ch, geo = new THREE.PlaneGeometry(Wd * 4, H * 4);
+    geo.translate(L + Wd * 2, T - H * 2, 0);
+    const pos = geo.attributes.position, uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) - L) / Wd, (pos.getY(i) - (T - H)) / H);
     this.g2d = new THREE.Mesh(geo, this.mat2d(cv[0])); this.g2d.renderOrder = 10; this.g2d.userData.tex = cv; this.g2d.userData.reload = rl; this.g2d.userData.aspect = Wd;
     this.root.add(this.g2d);
     this.rlBuild(id, cw, ch);
@@ -329,7 +333,7 @@ void main(){
       uniforms: { map: { value: tex }, uAmb: this.uAmb, uFlash: this.uFlash, uMat: { value: MAT.ROBOT }, uGlow: { value: new THREE.Vector3() } },
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
       fragmentShader: `precision highp float; uniform sampler2D map; uniform vec3 uAmb, uGlow; uniform float uFlash, uMat; varying vec2 vUv;
-void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard;
+void main(){ vec4 t=texture2D(map,clamp(vUv,0.,1.)); if(t.a<0.5) discard;
   float am=max(uAmb.r,max(uAmb.g,uAmb.b)); vec3 tint=mix(vec3(1.),uAmb/max(am,0.001),0.35);
   vec3 c=t.rgb*tint*clamp(am,0.9,1.15)+t.rgb*uFlash*0.25+uGlow*1.6*pow(max(t.r,max(t.g,t.b)),2.); gl_FragColor=vec4(c,(uMat+.5)/32.); }` });
   },
@@ -546,7 +550,7 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard;
     const m = this.g2d, P = this.P, on = this.use2d();
     if (m) m.visible = on;
     this.model.visible = !on;
-    if (!on) return;
+    if (!on) { if (this.sl2) this.sl2.visible = false; return; }
     const [hx, hy, hz] = P.hold, brz = (P.rz ?? -0.16) + (P.melee ? 0.42 : 0), brx = (P.rx ?? 0.04) + (P.melee ? -0.3 : 0);
     const D = 0.5, halfH = D * Math.tan(this.cam.fov * Math.PI / 360), halfW = halfH * this.cam.aspect;
     // procedural 2D reload (rlApply): start from the pose without the 3D model's reload motion and let the parts move
@@ -559,6 +563,14 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard;
     // the art's cut corner sits just past the screen corner; the smeared arm covers bob, recoil and swing
     m.position.set(halfW + halfH * 0.03 + dx, -halfH - halfH * 0.03 + Math.min(0, dy) + Math.max(0, dy) * 0.5, -D);
     m.rotation.set(0, 0, (rz - brz) * 0.55);
+    // melee: the swing is a turn about the wrist corner, which never leaves the screen corner (it may only drop further
+    // off-screen), so the arm never shows its cut end; the lost travel goes into the turn
+    if (P.melee) {
+      m.position.x = halfW + halfH * 0.03 + Math.max(0, dx) * 0.6;
+      m.position.y = -halfH - halfH * 0.03 + Math.min(0, dy) * 0.6;
+      m.rotation.z = clamp((rz - brz) * 0.85 - Math.min(0, dx) * 1.2, -0.6, 0.75);
+    }
+    this.slash2d(m, P);
     if (rb) {   // roll around the wrist, nudge in card pixels (screen-aligned), squash for the organic gulp
       this._rb = rb; m.rotation.z += rb.r;
     } else this._rb = null;
@@ -572,6 +584,38 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard;
       m.scale.x *= 1 + rb.sq; m.scale.y *= 1 - rb.sq;
     }
     m.material.uniforms.map.value = this.frame2d(m.userData, P);
+  },
+  // 2D melee trail: a crescent swept by the weapon's head around the wrist corner over the last ~0.1 s, hot at the
+  // leading edge, dithering out behind; drawn under the card. Colour and band per weapon.
+  SLASH: { katana: [0x7fdcef, 0.7, 0.86], pipe: [0xb8a080, 0.68, 0.82], baton: [0x80c8ff, 0.64, 0.78], chitinclaw: [0xa8e050, 0.68, 0.86] },
+  slash2d(m, P) {
+    if (!this.sl2) {
+      const geo = new THREE.PlaneGeometry(2, 2);
+      this.sl2 = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: false, depthTest: false, depthWrite: false,
+        uniforms: { uA: { value: new THREE.Vector2() }, uR: { value: new THREE.Vector2(0.5, 0.86) }, uCol: { value: new THREE.Color() }, uZap: { value: 0 }, uT: { value: 0 } },
+        vertexShader: `varying vec2 vP; void main(){ vP=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+        fragmentShader: `precision highp float; uniform vec2 uA, uR; uniform vec3 uCol; uniform float uZap, uT; varying vec2 vP;
+void main(){ float r=length(vP), a=atan(vP.y,vP.x); float lo=min(uA.x,uA.y), hi=max(uA.x,uA.y);
+  a+= a<lo-3.1416?6.2832:0.; if(a<lo||a>hi) discard;
+  float k=(uA.y>uA.x)?(a-lo)/(hi-lo):(hi-a)/(hi-lo);                       // 0 trailing end .. 1 at the weapon
+  float wob=uZap*0.06*sin(a*60.+uT*80.);
+  float r0=mix(uR.y-0.03,uR.x,k*k), r1=uR.y+wob; if(r<r0||r>r1) discard;
+  vec2 px=floor(gl_FragCoord.xy/2.); float h=fract(sin(dot(px,vec2(12.9898,78.233)))*43758.5453);
+  if(h>k*k*1.1) discard;                                                     // dithers out toward the tail
+  float e=(r-r0)/max(r1-r0,1e-3); vec3 c=mix(uCol*0.4,uCol*0.8,step(.45,e)); c=mix(c,vec3(0.95),step(.86,e)*step(.7,k));
+  gl_FragColor=vec4(c,(10.+.5)/32.); }` }));
+      this.sl2.renderOrder = 9; this.root.add(this.sl2); this.slHist = [];
+    }
+    const S = this.sl2, id = (Weap.cur() || {}).id, cfg = this.SLASH[id];
+    if (!P.melee || !cfg || !m.visible) { S.visible = false; this.slHist.length = 0; return; }
+    const a = 2.29 + m.rotation.z, now = this.t, H = this.slHist;
+    H.push([now, a]); while (H.length && now - H[0][0] > 0.07) H.shift();
+    const tt = 1 - Weap.swing, span = Math.abs(a - H[0][1]);
+    S.visible = Weap.swing > 0 && tt > 0.1 && tt < 0.62 && span > 0.06;
+    if (!S.visible) return;
+    S.position.copy(m.position); S.position.z += 0.001; S.scale.setScalar(m.scale.x);
+    const u = S.material.uniforms; u.uA.value.set(H[0][1], a); u.uR.value.set(cfg[1], cfg[2]); u.uCol.value.setHex(cfg[0]);
+    u.uZap.value = id === 'baton' ? 1 : 0; u.uT.value = this.t;
   },
   // which card to show: reload frames follow reload progress; fire frames play once per shot, fitted inside the
   // weapon's shot interval so rapid fire never skips back to idle mid-cycle; a 2-cell strip keeps the old flash swap
@@ -660,7 +704,7 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard;
       x += o[1]; y += o[2]; z += o[3]; rx += o[4]; ry += o[5]; rz += o[6];
       // slash trail
       const showSlash = s > 0 && P.style !== 'baton' && tt > 0.16 && tt < 0.52;
-      this.slash.visible = showSlash;
+      this.slash.visible = showSlash && !this.use2d();   // the 2D card has its own trail (slash2d)
       if (showSlash) {
         const k = (tt - 0.16) / 0.36;
         this.slash.position.set(-0.02, -0.04, -0.52);

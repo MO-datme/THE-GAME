@@ -1067,7 +1067,7 @@ const Weap = {
     this.fireT = 0; this.shots = (this.shots || 0) + 1;
     if (W.melee) { this.swing = 1; this.swingDir = -(this.swingDir || -1); this.melee(W, dmgMul); return; }
     this.recoil = 1; this.flash = 0.07; VM.onFire();
-    Game.addLight(p.x + Math.cos(p.a) * 0.5, p.y + Math.sin(p.a) * 0.5, eye.z, W.dtype === 'energy' ? (W.pal.G || 0x40e0ff) : 0xffc060, 5.5, 0.09);
+    Game.addLight(p.x + Math.cos(p.a) * 0.5, p.y + Math.sin(p.a) * 0.5, eye.z, W.dtype === 'energy' ? (W.pal.G || 0x40e0ff) : 0xffc060, 3.6, 0.07);   // muzzle light: lights the room near you, not the whole screen
     const kp = (W.pellets ? 0.034 : W.auto ? 0.009 : 0.016) * (W.rail ? 2.4 : 1) * (W.perShot > 1 && !W.auto ? 1.4 : 1);
     p.pitch = Math.min(1.15, p.pitch + kp); this.kickP = (this.kickP || 0) + kp;
     Game.shake = Math.max(Game.shake, W.pellets ? 0.22 : W.rail || W.proj && W.proj.splash ? 0.2 : W.auto ? 0.05 : 0.1);

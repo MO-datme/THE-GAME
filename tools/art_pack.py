@@ -23,11 +23,12 @@ widest-stride frames half a cycle apart; attack is the frame that differs most f
 Every packed image gets the grunge pass from tools/grunge.py (dirt, wear, rust, a duller palette); the raw
 Retro Diffusion art stays clean.  --clean skips it.
 
-    python3 tools/art_pack.py [--clean]
+    python3 tools/art_pack.py [--clean] [--guns]
 """
 import os, sys, zlib
 from PIL import Image
 from grunge import grunge
+import muzzle_fx
 
 DIRTY = '--clean' not in sys.argv
 def dirty(im, key, kind):  # seeded by key, so every cell of one sprite or gun gets the same dirt
@@ -266,6 +267,28 @@ def flat_bg(im, f):
     return out
 
 
+def pack_guns():
+    """gun_<weapon>.png: the idle card plus its firing frames (tools/muzzle_fx.py). `--guns` packs only these."""
+    wd = os.path.join(RAW, 'wpn')
+    for f in sorted(os.listdir(wd)) if os.path.isdir(wd) else []:
+        if not f.startswith('fps_'): continue
+        k = f[4:-4]; fire = os.path.join(wd, f'fire_{k}.png')
+        im = Image.open(os.path.join(wd, f)).convert('RGBA'); idle = Image.new('RGBA', (im.width + 48, im.height + 48)); idle.paste(im, (24, 24))
+        idle = dirty(idle, k, 'gun')   # before the fire frames, which are built from it
+        # idle = the still sprite at the clip's padding; firing = the clip frame with the biggest flash
+        # fireseq_<k> (full firing clip) -> idle + every clip frame that differs from idle, played once per shot;
+        # otherwise the older fire_<k> -> idle + the single frame with the biggest flash
+        seq, rel = os.path.join(wd, f'fireseq_{k}.png'), os.path.join(wd, f'reload_{k}.png')
+        if os.path.exists(seq): cells = [idle] + [c for c in grid_frames(seq) if diff(c, idle) > 30]
+        elif k not in MELEE: cells = [idle] + muzzle_fx.fire_frames(idle, k)   # built from the idle art itself, so it can't drift
+        else: cells = [idle, idle]
+        edge = 24 + im.width - 1                                   # last row / column of the generated art
+        box = (0, 0, edge + 1 + GUN_EXT, edge + 1 + GUN_EXT)
+        strip([extend_arm(c, edge) for c in cells], box).save(os.path.join(OUT, f'gun_{k}.png'), optimize=True)
+        # the generated reload clips (raw/wpn/reload_<k>.png) morphed the guns instead of reloading them, so they are no
+        # longer packed: tools/reload_pack.py cuts the idle card into parts for a procedural reload (gunrp_<k>)
+
+
 def main():
     n = 0
     for f in sorted(os.listdir(os.path.join(RAW, 'base'))):
@@ -317,28 +340,11 @@ def main():
     for f in sorted(os.listdir(icons)) if os.path.isdir(icons) else []:   # weapon icons (pickups, shop)
         im = Image.open(os.path.join(icons, f)).convert('RGBA'); b = im.getchannel('A').point(lambda a: 255 if a > 40 else 0).getbbox()
         (im.crop(b) if b else im).save(os.path.join(OUT, f'icon_{f}'), optimize=True)
-    wd = os.path.join(RAW, 'wpn')
-    for f in sorted(os.listdir(wd)) if os.path.isdir(wd) else []:
-        if not f.startswith('fps_'): continue
-        k = f[4:-4]; fire = os.path.join(wd, f'fire_{k}.png')
-        im = Image.open(os.path.join(wd, f)).convert('RGBA'); idle = Image.new('RGBA', (im.width + 48, im.height + 48)); idle.paste(im, (24, 24))
-        idle = dirty(idle, k, 'gun')   # before the fire frames, which are built from it
-        # idle = the still sprite at the clip's padding; firing = the clip frame with the biggest flash
-        # fireseq_<k> (full firing clip) -> idle + every clip frame that differs from idle, played once per shot;
-        # otherwise the older fire_<k> -> idle + the single frame with the biggest flash
-        seq, rel = os.path.join(wd, f'fireseq_{k}.png'), os.path.join(wd, f'reload_{k}.png')
-        if os.path.exists(seq): cells = [idle] + [c for c in grid_frames(seq) if diff(c, idle) > 30]
-        elif k not in MELEE: cells = [idle] + fire_frames(idle, k)   # built from the idle art itself, so it can't drift
-        else: cells = [idle, idle]
-        edge = 24 + im.width - 1                                   # last row / column of the generated art
-        box = (0, 0, edge + 1 + GUN_EXT, edge + 1 + GUN_EXT)
-        strip([extend_arm(c, edge) for c in cells], box).save(os.path.join(OUT, f'gun_{k}.png'), optimize=True)
-        # the generated reload clips (raw/wpn/reload_<k>.png) morphed the guns instead of reloading them, so they are no
-        # longer packed: tools/reload_pack.py cuts the idle card into parts for a procedural reload (gunrp_<k>)
+    pack_guns()
     print('packed', n, 'sprites,', len(os.listdir(os.path.join(RAW, 'head'))), 'headshots')
     import subprocess
     subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reload_pack.py')], check=True)
 
 
 if __name__ == '__main__':
-    main()
+    pack_guns() if '--guns' in sys.argv else main()

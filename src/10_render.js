@@ -557,10 +557,14 @@ void main(){
       uniforms: { uScale: { value: 30 }, fogColor: this.fog.color, fogNear: this.fog.near, fogFar: this.fog.far },
       vertexShader: `
 attribute vec3 pcol; attribute float psize; attribute float pmat; uniform float uScale; varying vec3 vC; varying float vM; varying float vD;
-void main(){ vC=pcol; vM=pmat; vec4 mv=modelViewMatrix*vec4(position,1.); vD=-mv.z; gl_PointSize=max(1.,psize*uScale/max(-mv.z,.01)); gl_Position=projectionMatrix*mv; if(psize<=0.) gl_Position=vec4(9.,9.,9.,1.); }`,
+void main(){ vC=pcol; vM=pmat; vec4 mv=modelViewMatrix*vec4(position,1.); vD=-mv.z; float ps=psize*uScale/max(-mv.z,.01);
+  if(pmat>9.5 && pmat<10.5) ps=min(ps,uScale*0.07);   // glowing shots / sparks: a shot leaving the muzzle is no longer a screen-sized block
+  gl_PointSize=max(1.,ps); gl_Position=projectionMatrix*mv; if(psize<=0.) gl_Position=vec4(9.,9.,9.,1.); }`,
       fragmentShader: `
 precision highp float; uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec3 vC; varying float vM; varying float vD;
-void main(){ vec3 c=vC; if(vM<9.5 || vM>10.5) c=mix(c,fogColor,smoothstep(fogNear,fogFar,vD)); gl_FragColor=vec4(c,(vM+.5)/32.); }`
+void main(){ vec3 c=vC; if(vM<9.5 || vM>10.5) c=mix(c,fogColor,smoothstep(fogNear,fogFar,vD));
+  else { vec2 q=gl_PointCoord-.5; float r=dot(q,q)*4.; if(r>1.) discard; c=mix(c,vec3(1.),smoothstep(.35,0.,r)*.75); }   // round, white-hot core
+  gl_FragColor=vec4(c,(vM+.5)/32.); }`
     });
     this.particles = new THREE.Points(geo, this.particleMat);
     this.particles.frustumCulled = false;
@@ -610,7 +614,9 @@ void main(){ vec3 c=vC; if(vM<9.5 || vM>10.5) c=mix(c,fogColor,smoothstep(fogNea
     const VL = this.volL, VC = this.volC;
     for (let i = 0; i < this.NL && n < this.NVL; i++) {
       const c = this.lights.col[i]; if (c.x + c.y + c.z < 0.01) continue;
-      VL[n].copy(this.lights.pos[i]); VL[n].w = Math.max(1.2, VL[n].w * 0.8); VC[n].set(c.x * 0.6, c.y * 0.6, c.z * 0.6); n++;
+      // a light at the camera (your own muzzle flash, a shot just leaving the barrel) would fog the whole screen: fade it in from 1 to 3 m
+      const lp = this.lights.pos[i], ld = Math.hypot(lp.x - cp.x, lp.y - cp.y, lp.z - cp.z), lk = 0.6 * clamp((ld - 1) / 2, 0, 1); if (lk <= 0) continue;
+      VL[n].copy(lp); VL[n].w = Math.max(1.2, VL[n].w * 0.8); VC[n].set(c.x * lk, c.y * lk, c.z * lk); n++;
     }
     if (G && G.level && this._volLevel !== G.level) this.buildVolStatic(G.level);
     const st = this.volStatic;
@@ -643,7 +649,7 @@ void main(){ vec3 c=vC; if(vM<9.5 || vM>10.5) c=mix(c,fogColor,smoothstep(fogNea
       }
     }
     let best = -1, bk = 0;
-    for (let i = 0; i < this.NL; i++) { const c = this.lights.col[i], k = (c.x + c.y + c.z) * this.lights.pos[i].w; if (k > bk && this.lights.pos[i].w > 2.5) { bk = k; best = i; } }
+    for (let i = 0; i < this.NL; i++) { const c = this.lights.col[i], lp = this.lights.pos[i], k = (c.x + c.y + c.z) * lp.w; if (k > bk && lp.w > 2.5 && Math.hypot(lp.x - cp.x, lp.y - cp.y, lp.z - cp.z) > 2) { bk = k; best = i; } }
     if (best >= 0 && bk > 6) {
       const L = this.lights.pos[best], c = this.lights.col[best];
       this._proj(L.x, L.y, L.z, P);
