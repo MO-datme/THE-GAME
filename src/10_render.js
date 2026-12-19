@@ -368,7 +368,7 @@ void main(){
     float lc=clamp(mx-nb,-0.35,0.35);
     float boost=1.+lc*(actor?0.:0.45)/max(mx,0.06);   // not on actors: their pixel-level detail is texture, and pushing it only amplifies grime speckle
     mx=clamp(mx*clamp(boost,0.7,1.5),0.,1.6);
-    if(actor) mx=max(mx,min(mx*1.4+0.07,0.85));    // dim actors lift out of the shadows; bright ones untouched
+    if(actor) mx=max(mx,min(mx*1.2+0.04,0.85));    // dim actors lift out of the shadows; bright ones untouched
     else if(!emis) mx*=1.-0.28*far;                 // distance falls back
     s.rgb=s.rgb/max(max(s.r,max(s.g,s.b)),0.0001)*mx;
   }
@@ -393,7 +393,7 @@ void main(){
   bg+=ga+haze;
   if(mat<0.5 && z0>uFogFar) bg=max(bg,s.rgb*0.62);   // open sky: smooth gradient fill under the sparse glyphs
   // ---- edge pass: depth-discontinuity silhouettes drawn as directional line glyphs ----
-  if(uEdge>0.5 && mat>0.5 && mat!=3. && mat!=10. && mat!=16.){
+  if(uEdge>0.5 && mat>0.5 && mat!=3. && mat!=10. && mat!=16. && !actor){   // not on actors: the bright outline glyphs read as a pale halo of garbled pixels round every figure
     float c0=iz(cell), l=iz(cell-vec2(1.,0.)), r=iz(cell+vec2(1.,0.)), u=iz(cell+vec2(0.,1.)), dn=iz(cell-vec2(0.,1.));
     float lap=max(abs(l+r-2.*c0),abs(u+dn-2.*c0))/c0;
     float mn=min(min(l,r),min(u,dn));
