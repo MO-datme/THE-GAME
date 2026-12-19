@@ -292,6 +292,7 @@ void main(){
     const i = this.ripI = (this.ripI + 1) % this.ripN;
     if (T - this.ripT[i] < 0.75) return;
     this.ripT[i] = T;
+    if (typeof Game !== 'undefined' && Game.fxp && Math.random() < 0.6) Game.fxp('splash', x, z, y + 0.05, 0, 0, 0, [0.42, 0.55, 0.7], rand(0.12, 0.2), MAT.LIQUID, 0.4, 0, 1.2);   // RD splash crown (three coords: y is height)
     const a = this.ripples.geometry.attributes.rp.array, S = 20;
     for (let v = 0; v < S; v++) { const o = (i * S + v) * 4; a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = T; }
     this._ripDirty = true;

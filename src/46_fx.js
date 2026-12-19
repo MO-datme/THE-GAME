@@ -5,29 +5,46 @@
 // ===================================================================
 const Fx = {
   CAP: 1600, DCAP: 110, ready: false, _sk: 0, root: null, head: 0, dHead: 0, lastBoom: null, collapses: [],
-  K: { plain: 0, fire: 1, smoke: 2, blood: 3, debris: 4, spark: 5, glass: 6, neon: 7, gib: 8, ember: 9 },
+  K: { plain: 0, fire: 1, smoke: 2, blood: 3, debris: 4, spark: 5, glass: 6, neon: 7, gib: 8, ember: 9, steam: 10, splash: 11, drop: 12 },
+  // Retro Diffusion particle art (assets/art/pfx_atlas.png, tools/pfx_pack.py): kind -> [atlas row, first col, mode]
+  // mode 0: the row's 8 frames play over the particle's life; 1: one of 4 still variants (picked by phase), tumbling.
+  // Rows: 0 smoke, 1 fire, 2 spark, 3 blood, 4 steam, 5 splash, 6 debris|glass, 7 gib|drop. plain stays a plain dot.
+  TILE: { 1: [1, 0, 0], 2: [0, 0, 0], 3: [3, 0, 0], 4: [6, 0, 1], 5: [2, 0, 0], 6: [6, 4, 1], 7: [2, 0, 0], 8: [7, 0, 1], 9: [2, 0, 0], 10: [4, 0, 0], 11: [5, 0, 0], 12: [7, 4, 1] },
 
   init() {
     if (this.ready) return;
     const C = this.CAP;
     const F = n => new Float32Array(n);
-    Object.assign(this, { x: F(C), y: F(C), z: F(C), vx: F(C), vy: F(C), vz: F(C), life: F(C), max: F(C), s0: F(C), s1: F(C), cr: F(C), cg: F(C), cb: F(C), kind: new Uint8Array(C), mat: new Uint8Array(C), grav: F(C), drag: F(C), ph: F(C) });
-    this.pPos = F(C * 3); this.pCol = F(C * 3); this.pSize = F(C); this.pMat = F(C);
+    Object.assign(this, { x: F(C), y: F(C), z: F(C), vx: F(C), vy: F(C), vz: F(C), life: F(C), max: F(C), s0: F(C), s1: F(C), cr: F(C), cg: F(C), cb: F(C), kind: new Uint8Array(C), mat: new Uint8Array(C), grav: F(C), drag: F(C), ph: F(C), rot: F(C) });
+    this.pPos = F(C * 3); this.pCol = F(C * 3); this.pSize = F(C); this.pMat = F(C); this.pTile = F(C * 3);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.pPos, 3));
     geo.setAttribute('pcol', new THREE.BufferAttribute(this.pCol, 3));
     geo.setAttribute('psize', new THREE.BufferAttribute(this.pSize, 1));
     geo.setAttribute('pmat', new THREE.BufferAttribute(this.pMat, 1));
+    geo.setAttribute('ptile', new THREE.BufferAttribute(this.pTile, 3));
     this.uScale = { value: 30 };
+    this.atlas = this.atlasTex();
     this.pMatl = new THREE.ShaderMaterial({
-      uniforms: { uScale: this.uScale, fogColor: R.fog.color, fogNear: R.fog.near, fogFar: R.fog.far },
+      uniforms: { uScale: this.uScale, fogColor: R.fog.color, fogNear: R.fog.near, fogFar: R.fog.far, uAtlas: { value: this.atlas }, uAtlasOn: this.atlasOn = { value: 0 } },
       vertexShader: `
-attribute vec3 pcol; attribute float psize; attribute float pmat; uniform float uScale; varying vec3 vC; varying float vM; varying float vD; varying float vRound;
-void main(){ vC=pcol; vM=pmat; vec4 mv=modelViewMatrix*vec4(position,1.); vD=-mv.z; float ps=min(psize*uScale/max(-mv.z,.01),uScale*0.1); gl_PointSize=max(1.,ps); vRound=ps>5.?1.:0.; gl_Position=projectionMatrix*mv; if(psize<=0. || -mv.z<0.35) gl_Position=vec4(9.,9.,9.,1.); }`,   // capped, and dropped right at the lens, so gore / smoke never fills the screen
+attribute vec3 pcol; attribute float psize; attribute float pmat; attribute vec3 ptile; uniform float uScale, uAtlasOn; varying vec3 vC; varying float vM; varying float vD; varying float vRound; varying vec2 vT;
+void main(){ vC=pcol; vM=pmat; vT=uAtlasOn>0.5?ptile.xy:vec2(-1.,0.); vec4 mv=modelViewMatrix*vec4(position,1.); vD=-mv.z;
+  float sz=psize*(vT.x>=0.?ptile.z:1.);   // the art doesn't fill its cell: grow textured points so the visible part keeps the old size
+  float ps=min(sz*uScale/max(-mv.z,.01),uScale*(vT.x>=0.?0.16:0.1)); gl_PointSize=max(1.,ps); vRound=ps>5.?1.:0.; if(ps<3.) vT.x=-1.;
+  gl_Position=projectionMatrix*mv; if(psize<=0. || -mv.z<0.35) gl_Position=vec4(9.,9.,9.,1.); }`,   // capped, and dropped right at the lens, so gore / smoke never fills the screen
       fragmentShader: `
-precision highp float; uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec3 vC; varying float vM; varying float vD; varying float vRound;
-void main(){ if(vRound>0.5){ vec2 q=gl_PointCoord-.5; if(dot(q,q)>0.25) discard; }
-  vec3 c=vC; if(vM<9.5 || vM>10.5) c=mix(c,fogColor,smoothstep(fogNear,fogFar,vD)*0.8); gl_FragColor=vec4(c,(vM+.5)/32.); }`
+precision highp float; uniform vec3 fogColor; uniform float fogNear, fogFar; uniform sampler2D uAtlas; varying vec3 vC; varying float vM; varying float vD; varying float vRound; varying vec2 vT;
+void main(){ vec3 c=vC;
+  if(vT.x>=0.){
+    vec2 q=gl_PointCoord-.5; float cs=cos(vT.y), sn=sin(vT.y); q=vec2(cs*q.x-sn*q.y, sn*q.x+cs*q.y)+.5;
+    if(q.x<0.||q.x>1.||q.y<0.||q.y>1.) discard;
+    q=clamp(q,.5/32.,1.-.5/32.);
+    vec4 t=texture2D(uAtlas, vec2((mod(vT.x,8.)+q.x)/8., 1.-(floor(vT.x/8.)+q.y)/8.));
+    if(t.a<0.5) discard;
+    c=vC*dot(t.rgb/t.a,vec3(.3,.59,.11))*2.;   // tinted by luminance: the code still owns each particle's colour over its life
+  } else if(vRound>0.5){ vec2 q=gl_PointCoord-.5; if(dot(q,q)>0.25) discard; }
+  if(vM<9.5 || vM>10.5) c=mix(c,fogColor,smoothstep(fogNear,fogFar,vD)*0.8); gl_FragColor=vec4(c,(vM+.5)/32.); }`
     });
     this.points = new THREE.Points(geo, this.pMatl); this.points.frustumCulled = false;
     this.root = new THREE.Group(); this.root.add(this.points);
@@ -97,6 +114,12 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.45) discard; vec3 c=t.rgb*vC; i
     this.ready = true;
     this.reset();
   },
+  atlasTex() {
+    const t = new THREE.Texture(); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.premultiplyAlpha = true;
+    const on = () => { const im = typeof Art !== 'undefined' && Art.on && Art.img.pfx_atlas; if (!im || !Art.ok(im)) return false; t.image = im; t.needsUpdate = true; this.atlasOn.value = 1; return true; };
+    if (typeof Art !== 'undefined' && Art.ready) Art.ready.then(() => on()); setTimeout(on, 0);
+    return t;
+  },
   decalTex() {
     const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128; const g = cv.getContext('2d');
     const r = mulberry(4242);
@@ -134,7 +157,7 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.45) discard; vec3 c=t.rgb*vC; i
     const i = this.head; this.head = (this.head + 1) % this.CAP;
     this.x[i] = x; this.y[i] = y; this.z[i] = z; this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz;
     this.life[i] = life; this.max[i] = life; this.s0[i] = s0; this.s1[i] = s1; this.cr[i] = r; this.cg[i] = g; this.cb[i] = b;
-    this.kind[i] = kind; this.mat[i] = mat; this.grav[i] = grav; this.drag[i] = drag || 0; this.ph[i] = Math.random() * 10;
+    this.kind[i] = kind; this.mat[i] = mat; this.grav[i] = grav; this.drag[i] = drag || 0; this.ph[i] = Math.random() * 10; this.rot[i] = this.ph[i];
     return i;
   },
   // kind: blood | bloom | sparks | debris | glass | smoke | embers | shock | gib | neon | fire
@@ -253,7 +276,7 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.45) discard; vec3 c=t.rgb*vC; i
     this.uScale.value = R.rows * R.camera.projectionMatrix.elements[5];
     const L = Game.level, K = this.K;
     const X = this.x, Y = this.y, Z = this.z, VX = this.vx, VY = this.vy, VZ = this.vz, LF = this.life, MX = this.max;
-    const PP = this.pPos, PC = this.pCol, PS = this.pSize, PM = this.pMat;
+    const PP = this.pPos, PC = this.pCol, PS = this.pSize, PM = this.pMat, PT = this.pTile;
     let any = false;
     const tm = R.time.value;
     for (let i = 0; i < this.CAP; i++) {
@@ -292,8 +315,15 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.45) discard; vec3 c=t.rgb*vC; i
       else if (kd === K.fire) { const t2 = 1 - k; if (t2 < 0.2) { r = 1.3; g = 1.1; b = 0.7; } else if (t2 < 0.5) { r = 1.1; g = 0.55; b = 0.12; } else if (t2 < 0.8) { r = 0.7; g = 0.16; b = 0.05; } else { r = g = b = 0.15; m = MAT.SKY; } }
       PP[i * 3] = X[i]; PP[i * 3 + 1] = Z[i]; PP[i * 3 + 2] = Y[i];
       PC[i * 3] = r; PC[i * 3 + 1] = g; PC[i * 3 + 2] = b; PS[i] = s; PM[i] = m;
+      const tl = this.TILE[kd];
+      if (!tl) PT[i * 3] = -1;
+      else if (tl[2] === 0) { PT[i * 3] = tl[0] * 8 + Math.min(7, Math.floor((1 - k) * 8)); PT[i * 3 + 1] = tl[0] === 2 || tl[0] === 3 ? Math.floor(this.ph[i]) * 1.5708 : 0; PT[i * 3 + 2] = 1.6; }   // sparks / blood: any of 4 turns
+      else {   // stills tumble while they fly, and lie still once landed (raindrops never turn)
+        PT[i * 3] = tl[0] * 8 + tl[1] + (Math.floor(this.ph[i] * 7) & 3); PT[i * 3 + 2] = 1.1;
+        if (dt > 0 && kd !== K.drop && Math.abs(VX[i]) + Math.abs(VY[i]) + Math.abs(VZ[i]) > 0.3) this.rot[i] += dt * (5 + this.ph[i] % 4) * (this.ph[i] % 2 < 1 ? 1 : -1);
+        PT[i * 3 + 1] = this.rot[i]; }
     }
-    if (any || this._dirtyP) { const a = this.points.geometry.attributes; a.position.needsUpdate = true; a.pcol.needsUpdate = true; a.psize.needsUpdate = true; a.pmat.needsUpdate = true; this._dirtyP = false; }
+    if (any || this._dirtyP) { const a = this.points.geometry.attributes; a.position.needsUpdate = true; a.pcol.needsUpdate = true; a.psize.needsUpdate = true; a.pmat.needsUpdate = true; a.ptile.needsUpdate = true; this._dirtyP = false; }
     // fireballs
     for (const b of this.balls) {
       if (b.t >= 1) continue;

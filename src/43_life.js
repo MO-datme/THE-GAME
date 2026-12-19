@@ -45,7 +45,8 @@ const Life = {
 
     // ---- rats ----
     const ratMat = M(0x6a5446, MAT.CREATURE, 0), eyeMat = M(0xff3030, MAT.FX, 1);
-    const nRat = { rustline: 9, market: 7, drain: 16, tower: 3, terrace: 0 }[id] ?? 6;
+    const artRats = typeof Critters !== 'undefined' && Critters.setup(L, root, walls);   // RD pixel-art rats + roaches (src/44_critters.js)
+    const nRat = artRats ? 0 : { rustline: 9, market: 7, drain: 16, tower: 3, terrace: 0 }[id] ?? 6;
     for (const [x, y] of take(walls.slice(), nRat)) {
       const g = new THREE.Group();
       const b = new THREE.Mesh(BOX, ratMat); b.scale.set(.26, .1, .11); b.position.y = .06; g.add(b);
@@ -314,6 +315,7 @@ const Life = {
     const G = Game;
 
     // rats
+    if (typeof Critters !== 'undefined') Critters.update(dt, T, P, near);
     for (const r of this.rats) {
       const dp = Math.hypot(r.x - P.x, r.y - P.y);
       if (dp < 2.5 && r.wait > 0) { r.wait = 0; const a = Math.atan2(r.y - P.y, r.x - P.x); r.tx = r.x + Math.cos(a) * 3; r.ty = r.y + Math.sin(a) * 3; r.sp = 4; }
@@ -360,15 +362,17 @@ const Life = {
       const rate = v.on > 0 ? 14 : 3; v.on -= dt;
       v.acc += dt * rate;
       while (v.acc > 1) { v.acc--; const g = Weather.gust || 0, k = rand(.45, .7);
-        G.particle(v.x + rand(-.2, .2), v.y + rand(-.2, .2), v.z, rand(-.15, .15) + Weather.wind[0] * .3 * (.5 + g), rand(-.15, .15) + Weather.wind[1] * .3, rand(.8, 1.6), [k, k, k * 1.05], rand(.09, .16), MAT.SKY, rand(1.2, 2), -.4); }
+        G.fxp('steam', v.x + rand(-.2, .2), v.y + rand(-.2, .2), v.z, rand(-.15, .15) + Weather.wind[0] * .3 * (.5 + g), rand(-.15, .15) + Weather.wind[1] * .3, rand(.8, 1.6), [k, k, k * 1.05], rand(.08, .12), MAT.SKY, rand(1.2, 2), -.4, 3, .3); }
     }
 
     // drips
     for (const d of this.drips) {
       if (!near(d.x, d.y, 14)) continue;
+      if (d.land > 0 && (d.land -= dt) <= 0) G.fxp('splash', d.x, d.y, d.f + .06, 0, 0, 0, [.5, .7, .85], .16, MAT.LIQUID, .35, 0, 1.3);   // the drop lands
       d.acc -= dt; if (d.acc < 0) { d.acc = d.per * rand(.7, 1.3);
-        G.particle(d.x, d.y, d.z, 0, 0, -.5, [.5, .7, .8], .03, MAT.LIQUID, 1.4, 9);
-        if (Math.random() < .3) for (let i = 0; i < 3; i++) G.particle(d.x, d.y, d.f + .03, rand(-.5, .5), rand(-.5, .5), rand(.6, 1.2), [.5, .7, .8], .02, MAT.LIQUID, .3, 9);
+        const ft = Math.sqrt(Math.max(.02, d.z - d.f) * 2 / 9);   // fall time under gravity 9
+        G.fxp('drop', d.x, d.y, d.z, 0, 0, -.5, [.5, .7, .85], .05, MAT.LIQUID, ft, 9);
+        d.land = ft;
       }
     }
 
@@ -430,7 +434,7 @@ const Life = {
       this.sporeAcc += dt * 2;
       while (this.sporeAcc > 1) { this.sporeAcc--; const a = rand(0, TAU), r = rand(1, 8), x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
         if (L.T(x, y).solid) continue;
-        G.particle(x, y, L.floorAt(x, y) + rand(.1, .6), Weather.wind[0] * .6, Weather.wind[1] * .6, rand(.3, .8), [1, .55, .2], .025, MAT.FX, rand(1.5, 3), -.05); }
+        G.fxp('ember', x, y, L.floorAt(x, y) + rand(.1, .6), Weather.wind[0] * .6, Weather.wind[1] * .6, rand(.3, .8), [1, .55, .2], .035, MAT.FX, rand(1.5, 3), -.05, .5); }
     }
 
     try { this.updateExtra(dt, T, cx, cy); } catch (e) { if (!this._ew) { this._ew = 1; console.warn('life extra', e); } }
