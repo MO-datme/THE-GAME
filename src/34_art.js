@@ -75,6 +75,14 @@ const Art = {
     g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = 0.28; g.imageSmoothingEnabled = true; g.drawImage(q, 0, 0, W, H); g.restore();
     P.crt = true;
   },
+  // opaque pixel box [x0, y0, x1, y1] of view cell cv, in cell pixels (cached per image and cell)
+  opaqueBox(im, cv, cw, ch) {
+    const c = im._ob || (im._ob = []); if (c[cv]) return c[cv];
+    const k = document.createElement('canvas'); k.width = cw; k.height = ch; const g = k.getContext('2d'); g.drawImage(im, cv * cw, 0, cw, ch, 0, 0, cw, ch);
+    const d = g.getImageData(0, 0, cw, ch).data; let x0 = cw, y0 = ch, x1 = 0, y1 = 0;
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (d[(y * cw + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x >= x1) x1 = x + 1; if (y < y0) y0 = y; if (y >= y1) y1 = y + 1; }
+    return c[cv] = x1 > x0 ? [x0, y0, x1, y1] : [0, 0, cw, ch];
+  },
   cells(im) { return { n: 5, cw: Math.floor(im.naturalWidth / 5), ch: im.naturalHeight }; },   // tools/art_pack.py always writes 5 cells
   // frames for view v of Sprites object o -> [6 textures]
   frames(o, v, im) {
@@ -88,7 +96,22 @@ const Art = {
     const an = this.on && (v === 0 || v === 2) && this.img['anim_' + this.id(o.key)], anOk = this.ok(an), ab = v === 2 ? 3 : 0;
     const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; };
     const blit = (g) => g.drawImage(im, cv * cw, 0, cw, ch, x0, y0, dw, dh);
+    // the walk shear, attack swell and pain recoil below move the art; keep its opaque pixels inside the canvas
+    // (the texture is the billboard, so anything past its edge is cut off): scale the move down about the feet
+    // and slide it back in when it would spill. Uses the cell's opaque box, not the cell, so most frames are untouched.
+    const ob = this.opaqueBox(im, cv, cw, ch), bx = [x0 + ob[0] * s, y0 + ob[1] * s, x0 + ob[2] * s, y0 + ob[3] * s];
+    const contain = (g) => {
+      const m = g.getTransform(), pts = [[bx[0], bx[1]], [bx[2], bx[1]], [bx[0], bx[3]], [bx[2], bx[3]]].map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]);
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
+      const M = 1;   // keep a pixel of air so a texel never sits on the texture's edge
+      if (l >= M && r <= W - M && t >= M && b <= H) return;
+      const k = Math.min(1, (W - 2 * M) / (r - l), (H - M) / (b - t)), ax = W / 2, ay = b;   // shrink about the lowest point (the feet)
+      const nl = ax + (l - ax) * k, nr = ax + (r - ax) * k, nt = ay + (t - ay) * k, nb = b;
+      const dx = nl < M ? M - nl : nr > W - M ? W - M - nr : 0, dy = nb > H ? H - nb : nt < M ? M - nt : 0;
+      g.setTransform(new DOMMatrix().translate(dx + ax, dy + ay).scale(k).translate(-ax, -ay).multiply(m));
+    };
     const flash = (g, mx, my, r) => {
+      mx = Math.max(r + 1, Math.min(W - r - 1, mx)); my = Math.max(r * 1.2, Math.min(H - r * 1.2, my));   // keep the whole flash on the texture
       g.fillStyle = '#fff2a0'; g.beginPath(); g.moveTo(mx - r, my); g.lineTo(mx, my - r * 1.2); g.lineTo(mx + r, my); g.lineTo(mx, my + r * 1.2); g.closePath(); g.fill();
       g.fillStyle = '#ffffff'; g.beginPath(); g.arc(mx, my, r * 0.4, 0, Math.PI * 2); g.fill();
     };
@@ -103,11 +126,11 @@ const Art = {
         out.push(Sprites.tex(c)); continue; }
       if (f === 1 || f === 2) { // walk: shear from the feet + a small bob
         const k = (f === 1 ? 1 : -1) * 0.045;
-        g.translate(W / 2, H); g.transform(1, 0, -k, 0.975, 0, 0); g.translate(-W / 2, -H); blit(g);
+        g.translate(W / 2, H); g.transform(1, 0, -k, 0.975, 0, 0); g.translate(-W / 2, -H); contain(g); blit(g);
       } else if (f === 3) { // attack: lunge toward the facing side, swell slightly
-        g.translate(W / 2 + fwd * W * 0.04, H); g.scale(1.05, 1.03); g.transform(1, 0, -fwd * 0.06, 1, 0, 0); g.translate(-W / 2, -H); blit(g);
+        g.translate(W / 2 + fwd * W * 0.04, H); g.scale(1.05, 1.03); g.transform(1, 0, -fwd * 0.06, 1, 0, 0); g.translate(-W / 2, -H); contain(g); blit(g);
       } else if (f === 4) { // pain: recoil backwards
-        g.translate(W / 2, H); g.rotate(-0.12 - fwd * 0.05); g.translate(-W / 2, -H); blit(g);
+        g.translate(W / 2, H); g.rotate(-0.12 - fwd * 0.05); g.translate(-W / 2, -H); contain(g); blit(g);
       } else if (f === 5) { // corpse: the front view laid flat on a pool of blood (or oil)
         const sc = Math.min(W * 0.96 / dh, (H * 0.6) / dw), lw = dh * sc, lh = dw * sc;
         g.fillStyle = spr.kind === 'drone' || spr.kind === 'turret' || spr.kind === 'warden' ? 'rgba(20,20,24,0.8)' : 'rgba(90,6,10,0.9)';
@@ -120,7 +143,7 @@ const Art = {
       if (f === 5) tint(g, 'rgba(10,0,4,0.35)');
       if (f === 3) {
         tint(g, 'rgba(255,255,255,0.12)');
-        if (gun && front > -0.8) { // muzzle flash at the weapon side
+        if (gun && front > -0.3) { // muzzle flash at the weapon side (not on views from behind, where it sat on the back)
           flash(g, W / 2 + (Math.abs(front) > 0.6 ? -dw * 0.12 : dw * 0.46 * Math.sign(fwd || 1)), y0 + dh * 0.45, W * 0.09);
         }
       }
