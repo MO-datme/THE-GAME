@@ -531,6 +531,8 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard;
       let s = k === 'body' ? { x: 0, y: 0, r: 0, v: true } : S[k];
       // the borrowed hand's forearm leans in from the lower left whatever the gun's roll
       if (k === 'hand' && s && !R.D.hand.cut) s = Object.assign({}, s, { r: s.r + S.body.r + 0.35 });
+      // the Spore Mortar's art has no off-hand and the borrowed glove looked pasted on: the pod rises in by itself
+      if (k === 'hand' && w.id === 'sporemortar') s = null;
       g.visible = !!(s && s.v);
       if (!g.visible) continue;
       g.position.set(g.userData.p[0] + s.x / CW, g.userData.p[1] - s.y / CW, 0.001 * g.userData.m.renderOrder);
