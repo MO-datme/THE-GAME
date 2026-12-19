@@ -23,7 +23,7 @@ const Fx = {
       uniforms: { uScale: this.uScale, fogColor: R.fog.color, fogNear: R.fog.near, fogFar: R.fog.far },
       vertexShader: `
 attribute vec3 pcol; attribute float psize; attribute float pmat; uniform float uScale; varying vec3 vC; varying float vM; varying float vD; varying float vRound;
-void main(){ vC=pcol; vM=pmat; vec4 mv=modelViewMatrix*vec4(position,1.); vD=-mv.z; float ps=psize*uScale/max(-mv.z,.01); gl_PointSize=max(1.,ps); vRound=ps>5.?1.:0.; gl_Position=projectionMatrix*mv; if(psize<=0.) gl_Position=vec4(9.,9.,9.,1.); }`,
+void main(){ vC=pcol; vM=pmat; vec4 mv=modelViewMatrix*vec4(position,1.); vD=-mv.z; float ps=min(psize*uScale/max(-mv.z,.01),uScale*0.1); gl_PointSize=max(1.,ps); vRound=ps>5.?1.:0.; gl_Position=projectionMatrix*mv; if(psize<=0. || -mv.z<0.35) gl_Position=vec4(9.,9.,9.,1.); }`,   // capped, and dropped right at the lens, so gore / smoke never fills the screen
       fragmentShader: `
 precision highp float; uniform vec3 fogColor; uniform float fogNear, fogFar; varying vec3 vC; varying float vM; varying float vD; varying float vRound;
 void main(){ if(vRound>0.5){ vec2 q=gl_PointCoord-.5; if(dot(q,q)>0.25) discard; }
