@@ -67,6 +67,7 @@ const Decor = {
     if (typeof Weather !== 'undefined') Weather.neonSpots = [];
     try { Decor.storyPlan(L, rnd); } catch (e) { console.warn('story plan', e); Decor.storyItems = []; Decor.storyOcc = new Set(); }
     const occ = Decor.storyOcc || new Set();
+    if (L.neonFaces) for (const k of L.neonFaces) occ.add(k);   // wall space a neon sign hangs on
     const open = (x, y) => { const t = L.T(x, y); return t && !t.solid && t !== L.OOB; };
     const isBld = t => t.solid && t.wall && (t.wall.startsWith('bld') || t.wall === 'brick' || t.wall === 'concrete' || t.wall === 'metal' || t.wall === 'helix' || t.wall === 'sewer' || t.wall === 'tech');
     const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -829,6 +830,7 @@ Object.assign(Decor, {
       const t = L.T(x, y), B = L.T(x + dx, y + dy);
       if (!openT(t) || !B.solid || B === L.OOB || B.doorRef) return false;
       if (B.wall && /^sign|screen/.test(B.wall)) return false;
+      if (L.neonFaces && L.neonFaces.has(x + ',' + y + ',' + dx + ',' + dy)) return false;
       if (low) return !!B.low;
       const top = (t.c !== null && t.c !== undefined) ? t.c : B.h;
       return !B.low && top - (t.f || 0) > 1.1;
@@ -855,7 +857,7 @@ Object.assign(Decor, {
       if (e.near === 'door') targets = tilesWhere(t => !!t.doorRef);
       else if (e.near && e.near.mark) { const p = markPos(e.near.mark); targets = p ? [p] : null; }
       else if (e.near && e.near.liquid) targets = tilesWhere(t => !t.solid && t.liquid);
-      else if (e.near && e.near.wall) targets = tilesWhere(t => t.solid && t.wall === e.near.wall);
+      else if (e.near && e.near.wall) targets = tilesWhere(t => (t.sign || (t.solid && t.wall)) === e.near.wall);
       else if (e.near && e.near.floor) targets = tilesWhere(t => !t.solid && t.floor === e.near.floor);
       if (targets && !targets.length) targets = null;
       const pool = e.low ? runs.low : runs.tall;

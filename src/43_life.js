@@ -257,7 +257,7 @@ const Life = {
         const kg = new THREE.TorusKnotGeometry(0.6, 0.06, 140, 5, 2, 5);
         const km = M(0x50ffa0, MAT.NEON, 1);
         const k = new THREE.Mesh(kg, km); const t = L.T(sx, sy); k.position.set(sx + 0.5, (t.f || 0) + bh * 0.62, sy + 0.5); root.add(k);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.02, 4, 40), M(0xe8fff8, MAT.NEON, 1)); ring.rotation.x = Math.PI / 2; ring.position.set(sx + 0.5, (t.f || 0) + 0.06, sy + 0.5); root.add(ring);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.02, 4, 40), M(0xe8fff8, MAT.NEON, 1)); ring.rotation.x = Math.PI / 2; ring.position.set(sx + 0.5, (t.f || 0) + 0.02, sy + 0.5); root.add(ring);
         this.logo = { k, km, base: k.position.y };
       }
     }
@@ -295,6 +295,7 @@ const Life = {
     if (typeof Decor !== 'undefined') {
       if (Decor.pulse) for (let i = 0; i < Decor.pulse.length; i++) Decor.pulse[i].uniforms.uBlink.value = 0.5 + 0.5 * Math.pow(0.5 + 0.5 * Math.sin(T * 1.7 + i * 1.3), 2);
       if (Decor.storyMat) Decor.storyMat.uniforms.uT.value = T;
+      if (typeof Neon !== 'undefined') Neon.tick(T);
     }
     const id = L.def.id;
     if (id === 'drain') { // low mist rolling along the tunnels

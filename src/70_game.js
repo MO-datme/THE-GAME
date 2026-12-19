@@ -115,6 +115,7 @@ const Game = {
     this.level = new Level(def);
     this.level.build(this.scene);
     Decor.build(this.level, this.scene);
+    Neon.build(this.level, this.scene);
     Life.setup(this.level, this.scene);
     if (def.sky) this.scene.add(R.makeSky(def.sky));
     Weather.setup(this.level, this.scene);
