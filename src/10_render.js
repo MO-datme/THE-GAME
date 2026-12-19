@@ -985,13 +985,8 @@ void main(){
     };
     for (const p of def.pools || []) add(p[0] + 0.5, p[1] + 0.5, 2.3, p[3], Math.min(4, p[2] * 0.8), 0.9);
     for (const mk of L.marks) if (mk.m.light) add(mk.x + 0.5, mk.y + 0.5, mk.m.prop === 'fire' ? 0.5 : mk.m.prop === 'lamp' ? 1.5 : 1.2, mk.m.light, (mk.m.r || 3) * 0.7, mk.m.prop === 'fire' ? 1.5 : 1.1, mk.m.prop === 'fire' ? 13 : 0);
-    if (typeof SIGN_COLS !== 'undefined') for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
-      const t = L.T(x, y); if (!(t.solid && t.wall && t.wall.startsWith('sign'))) continue;
-      // put the glow on the open side of the sign
-      let ox = 0, oy = 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = L.T(x + dx, y + dy); if (!n.solid) { ox = dx * 0.75; oy = dy * 0.75; break; } }
-      if (!ox && !oy) continue;
-      add(x + 0.5 + ox, y + 0.5 + oy, 1.9, SIGN_COLS[t.wall] || 0x402040, 2.2, 0.75);
-    }
+    // neon signs: glow just in front of the tubes
+    for (const n of L.neons || []) add(n.x + n.nx * 0.55, n.z + n.nz * 0.55, (n.y || n.f + 2) - n.f, (typeof SIGN_COLS !== 'undefined' && SIGN_COLS[n.key]) || 0x402040, 2.2, 0.75);
     this.volStatic = out; this._volLevel = L;
   },
 };

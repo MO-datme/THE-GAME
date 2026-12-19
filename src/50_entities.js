@@ -835,6 +835,7 @@ class Prop extends Ent {
     this.hp = data.explode ? 18 : 0;
     const icon = data.prop === 'barrel' && Game.level.def.id === 'rustline' ? 'barrelR' : data.prop;
     const mat = data.prop === 'fire' ? MAT.FX : data.prop === 'pod' ? MAT.BLOOM : data.prop === 'terminal' ? MAT.METAL : data.prop === 'body' ? MAT.GORE : MAT.WALL;
+    if (data.prop === 'terminal') { Neon.terminal(this); this.t = 0; return; }   // 3D model with a live screen (src/44_neon.js)
     const it = Sprites.icon(icon);   // generated prop art: keep the height, take the width from its aspect
     this.mesh = makeSprite(it, it.aspect ? Math.min(w * 1.6, h * it.aspect) : w, h, mat);
     if (data.prop === 'fire' || data.prop === 'lamp') this.mesh.material.uniforms.uFull.value = 1;

@@ -558,8 +558,8 @@ const UIS = {
       const tx = px + i, ty = py + j; if (!known(tx, ty)) continue;
       const t = Lv.T(tx, ty), X = bx + (i + R0) * ts - ox, Y = by + (j + R0) * ts - oy;
       if (t.solid) {
-        const sg = t.wall && t.wall.startsWith('sign');
-        g.fillStyle = HD.css(sg ? (SIGN_COLS[t.wall] || C.pink) : 0x153a2e, sg ? 0.8 : 0.9); g.fillRect(X, Y, ts + 0.4, ts + 0.4);
+        const sg = !!t.sign;
+        g.fillStyle = HD.css(sg ? (SIGN_COLS[t.sign] || C.pink) : 0x153a2e, sg ? 0.8 : 0.9); g.fillRect(X, Y, ts + 0.4, ts + 0.4);
         if (!sg) { g.fillStyle = HD.css(0x000000, 0.35); g.fillRect(X + ts * 0.25, Y + ts * 0.25, ts * 0.5, ts * 0.5); }   // hatch core
         walls.push([X, Y, tx, ty]);
         continue;
@@ -899,7 +899,7 @@ const UIS = {
       const t = L.T(x, y), X = ox + x * ts, Y = oy + y * ts;
       if (X > AX + AW || Y > AY + AH || X + ts < AX || Y + ts < AY) continue;
       let col, a = 1;
-      if (t.solid) { const sg = t.wall && t.wall.startsWith('sign'); col = sg ? (SIGN_COLS[t.wall] || C.pink) : 0x34404c; a = sg ? 0.8 : 1; }
+      if (t.solid) { const sg = !!t.sign; col = sg ? (SIGN_COLS[t.sign] || C.pink) : 0x34404c; a = sg ? 0.8 : 1; }
       else if (t.hurt) { col = 0x5a8a20; a = 0.7; }
       else if (t.liquid) { col = 0x23507a; a = 0.75; }
       else { col = t.c === null || t.c === undefined ? 0x0f1a20 : 0x16242c; }

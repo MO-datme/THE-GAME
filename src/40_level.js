@@ -390,6 +390,8 @@ class Level {
         if (t.hurt && hash(x, y) < 0.2) this.emitters.push({ type: 'bubble', x: x + 0.5, y: y + 0.5, vol: 0.3 });
       }
     }
+    // cube sign tiles become real walls / floor carrying a neon sign (src/44_neon.js)
+    Neon.plan(this);
     // light pools
     const addPool = (px, py, r, col) => {
       const c = hexToArr(col);
@@ -403,12 +405,9 @@ class Level {
     for (const p of def.pools || []) addPool(p[0] + 0.5, p[1] + 0.5, p[2], p[3]);
     for (const mk of this.marks) if (mk.m.light) addPool(mk.x + 0.5, mk.y + 0.5, mk.m.r || 3, mk.m.light);
     // signs glow onto nearby floor
+    for (const n of this.neons) addPool(n.x + n.nx * 0.5, n.z + n.nz * 0.5, 3.2, mulCol(SIGN_COLS[n.key] || Neon.colOf(n.key), 0.35));
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
       const t = this.T(x, y);
-      if (t.solid && t.wall && t.wall.startsWith('sign')) {
-        const tex = R.textures[t.wall]; const col = SIGN_COLS[t.wall] || 0x402040;
-        addPool(x + 0.5, y + 0.5, 3.2, mulCol(col, 0.35));
-      }
       if (t.hurt && t.liquid) addPool(x + 0.5, y + 0.5, 1.2, 0x0c1a05);
     }
   }
