@@ -95,6 +95,14 @@ node tools/build.js            -> embeds them as ART_DATA in dist/index.html
 - **Screenshot flags.** For screenshots, launch Chromium with `--use-angle=swiftshader --enable-unsafe-swiftshader`. Then call `Game.startNew({...})`, `Game.setState('play')`, and clear `Overlay`/`Comms` (see `tools/rd/gshot.js`).
 - **Frame rate.** Swiftshader runs at only a few frames per second, so physics tests sample a handful of frames.
 - **Floating objects.** `tools/test_float.js` (Playwright) loads every district and fails if anything hangs in the air: billboards whose lowest opaque texel is above the floor, sprite frames with air under the feet, and decor / Life meshes that a support graph can't tie to the floor, a wall face, a ceiling or something already held. Billboards are grounded by the art, not by hand: `Art.frames` drops each cell by its transparent rows under the feet and `settle()` slides every finished frame onto the bottom edge.
+- **Paper on walls.** `test_float.js` also checks every poster, graffiti tag and story text: it needs wall behind the whole sheet (never on a crate or rail, never above a short wall's top, never below the floor). Rendered wall height is the room's ceiling indoors and the wall's own `h` outdoors; low solids stop at their own top.
+- **Layout and platforming.** `tools/test_layout.js` walks every district: story NPCs, key items, terminals and exits must be reachable on foot (steps up to 0.42); pickups and enemies may need jumps (up to 0.95, or over 1-2 lower tiles onto at most 0.75 higher); and no reachable tile may be a trap you can't climb out of.
+
+## Map expansion (`src/41b_expand.js`)
+
+- Grids grow only east and south (`Layout.grow`), so existing coordinates, quests and markers stay put. New zones are ASCII stamps (`Layout.stamp`); `a b` are walkable stairs (0.35, 0.7), `1 2 3` are decks at 1.05, 1.75, 2.4, one jump apart. Keep the top deck under 2.5 (fall damage starts there).
+- A marker takes the terrain of its first open neighbour (left first), so put pickups on a deck with deck to their left.
+- `src/42b_ledges.js` dresses every edge that drops 0.5+ (lip, dim light strip, struts, rungs on jumpable rises) through the `Decor.extras` hook.
 
 ## Open items and ideas
 
