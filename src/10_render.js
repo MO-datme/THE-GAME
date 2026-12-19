@@ -37,7 +37,11 @@ const R = {
   textures: {},
   // FX quality: 0 low (short bloom, no shafts), 1 default, 2 high (wide bloom, more shaft taps). Persisted as Game.settings.fx
   quality: 1, NL: 12, NVL: 18, hf: true, skyMat: null, volStatic: [], shafts: [], _lit: 0, _litA: 0, _prevFlash: 0,
-  haze: { rustline: [0.34, 0.2, 0.08], market: [0.36, 0.07, 0.26], drain: [0.15, 0.42, 0.05], tower: [0.07, 0.3, 0.46], terrace: [0.4, 0.3, 0.12] },
+  haze: { rustline: [0.3, 0.17, 0.08], market: [0.3, 0.07, 0.22], drain: [0.09, 0.2, 0.06], tower: [0.06, 0.22, 0.34], terrace: [0.4, 0.3, 0.12] },
+  // world grime (shader, world space, so it never tiles): x amount, y wet streets, z rust, w soot. Set per level from LOOKS.
+  grime: { value: new THREE.Vector4(0.6, 0, 0.5, 0.4) },
+  // colour grade (cell pass): saturation of non-emissive surfaces, shadow and highlight tints; film grain in post
+  look: { sat: { value: 1.3 }, sh: { value: new THREE.Vector3(0.6, 0.66, 1.0) }, hi: { value: new THREE.Vector3(1.04, 1.0, 0.94) }, grain: { value: 0 } },
 
   init() {
     const canvas = document.getElementById('c');
@@ -195,13 +199,14 @@ const R = {
         uCellA: { value: null }, uCellB: { value: null }, uAtlas: { value: this.atlas },
         uGrid: { value: V2(160, 56) }, uTime: this.time,
         uTint: { value: V3(1, 0, 0) }, uTintAmt: { value: 0 }, uBright: { value: 1 }, uGlitch: { value: 0 }, uEdge: { value: 1 },
-        uDesat: { value: 0 }, uFlash: { value: 0 }, uFlashCol: { value: V3(1, 1, 1) }, uChroma: { value: 0 }, uVig: { value: 0 }, uWarp: { value: 0 }, uPix: { value: 0 }
+        uDesat: { value: 0 }, uFlash: { value: 0 }, uFlashCol: { value: V3(1, 1, 1) }, uChroma: { value: 0 }, uVig: { value: 0 }, uWarp: { value: 0 }, uPix: { value: 0 },
+        uGrain: this.look.grain
       },
       vertexShader: VS,
       fragmentShader: HF + `
 precision highp float;
 uniform sampler2D uCellA, uCellB, uAtlas;
-uniform vec2 uGrid; uniform float uTime, uTintAmt, uBright, uGlitch, uDesat, uFlash, uChroma, uVig, uWarp, uPix; uniform vec3 uTint, uFlashCol;
+uniform vec2 uGrid; uniform float uTime, uTintAmt, uBright, uGlitch, uDesat, uFlash, uChroma, uVig, uWarp, uPix, uGrain; uniform vec3 uTint, uFlashCol;
 varying vec2 vUv;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float ink(float idx, vec2 loc){
@@ -240,7 +245,8 @@ void main(){
   col+=uFlashCol*uFlash*(0.55+0.45*k0);
   col*=uBright;
   vec2 q=vUv-.5; float v=dot(q,q);
-  col*=1.-v*(0.5+uVig*1.8);
+  col*=1.-v*(0.5+uGrain*2.2+uVig*1.8);
+  if(uGrain>0.){ float gr=h21(gl_FragCoord.xy*0.5+fract(uTime*7.)*vec2(91.,37.))-.5; col+=gr*uGrain*(0.35+dot(col,vec3(.3,.59,.11))*0.6); }   // film grain, heavier in the mids
   col=mix(col,uTint,clamp(uTintAmt*(0.35+v*2.6),0.,1.));
   if(uPix>0.5){ // retro palette: ordered dither into ~24 levels per channel, faint per-pixel grid
     float d=bayer4(floor(g)); col=floor(col*24.+0.5+d)/24.;
@@ -305,7 +311,8 @@ void main(){ gl_FragColor=vec4(shaft(uS0,uC0)+shaft(uS1,uC1),1.); }`
         uFogFar: this.fog.far, uFogNear: this.fog.near, uFogCol: this.fog.color, uRead: { value: 1 }, uOut: { value: 0 },
         uBloomK: { value: 1 }, uShaftOn: { value: 0 }, uVolK: { value: 0.03 }, uHaze: { value: V3(0.2, 0.12, 0.08) }, uHazeK: { value: 1 }, uFloorY: { value: 0 },
         uCamPos: { value: V3() }, uCamF: { value: V3(0, 0, -1) }, uCamR: { value: V3(1, 0, 0) }, uCamU: { value: V3(0, 1, 0) },
-        uVL: { value: vl }, uVC: { value: vc }
+        uVL: { value: vl }, uVC: { value: vc },
+        uSat: this.look.sat, uShTint: this.look.sh, uHiTint: this.look.hi
       },
       defines: { NVL },
       vertexShader: VS, depthTest: false, depthWrite: false,
@@ -313,7 +320,7 @@ void main(){ gl_FragColor=vec4(shaft(uS0,uC0)+shaft(uS1,uC1),1.); }`
 precision highp float;
 uniform sampler2D uScene, uRamp, uDepth, uBloom, uShaft, uStreak;
 uniform vec2 uGrid, uNF; uniform float uStreakK, uTime, uSolid, uRain, uEdge, uFogFar, uFogNear, uRead, uOut, uBloomK, uShaftOn, uVolK, uHazeK, uFloorY;
-uniform vec3 uFogCol, uHaze, uCamPos, uCamF, uCamR, uCamU;
+uniform vec3 uFogCol, uHaze, uCamPos, uCamF, uCamR, uCamU, uShTint, uHiTint; uniform float uSat;
 uniform vec4 uVL[NVL]; uniform vec3 uVC[NVL];
 float lumAt(vec2 c){ vec3 t=texture2D(uScene,(c+.5)/uGrid).rgb; return max(t.r,max(t.g,t.b)); }
 float iz(vec2 c){ float d=texture2D(uDepth,(c+.3)/uGrid).r; return (uNF.y-d*(uNF.y-uNF.x))/(uNF.x*uNF.y); }
@@ -326,10 +333,12 @@ void main(){
   vec4 s0=texture2D(uScene,cuv+vec2(-hs.x,-hs.y)), s1=texture2D(uScene,cuv+vec2(hs.x,-hs.y)), s2=texture2D(uScene,cuv+vec2(-hs.x,hs.y)), s3=texture2D(uScene,cuv+vec2(hs.x,hs.y));
   float m0=max(s0.r,max(s0.g,s0.b)), m1=max(s1.r,max(s1.g,s1.b)), m2=max(s2.r,max(s2.g,s2.b)), m3=max(s3.r,max(s3.g,s3.b));
   vec4 s=s0; float best=m0; if(m1>best){best=m1;s=s1;} if(m2>best){best=m2;s=s2;} if(m3>best){best=m3;s=s3;}
-  s.rgb=mix((s0.rgb+s1.rgb+s2.rgb+s3.rgb)*0.25,s.rgb,0.5);
   float mat=floor(s.a*32.+0.01);
-  float mx=max(s.r,max(s.g,s.b));
   bool actor = (mat==5.||mat==6.||mat==7.||mat==11.||mat==15.);
+  // half-weighting the brightest sample keeps thin neon lines alive, but on sprite art it lets every light speck
+  // of grime win its cell and the figure breaks up into noise: actors get the plain 2x2 average
+  s.rgb=actor?(s0.rgb+s1.rgb+s2.rgb+s3.rgb)*0.25:mix((s0.rgb+s1.rgb+s2.rgb+s3.rgb)*0.25,s.rgb,0.5);
+  float mx=max(s.r,max(s.g,s.b));
   bool emis = (mat==3.||mat==10.||mat==4.);
   float z0=1./iz(cell);
   float far=uRead*smoothstep(uFogNear,uFogFar,z0)*(mat>0.5?1.:0.);
@@ -357,9 +366,9 @@ void main(){
     // local contrast: push the cell away from its 4-neighbour average so shapes read
     float nb=(lumAt(cell+vec2(1.,0.))+lumAt(cell-vec2(1.,0.))+lumAt(cell+vec2(0.,1.))+lumAt(cell-vec2(0.,1.)))*0.25;
     float lc=clamp(mx-nb,-0.35,0.35);
-    float boost=1.+lc*(actor?0.3:0.45)/max(mx,0.06);
+    float boost=1.+lc*(actor?0.:0.45)/max(mx,0.06);   // not on actors: their pixel-level detail is texture, and pushing it only amplifies grime speckle
     mx=clamp(mx*clamp(boost,0.7,1.5),0.,1.6);
-    if(actor) mx=max(mx,min(mx*1.4+0.07,0.85));    // dim actors lift out of the shadows; bright ones untouched
+    if(actor) mx=max(mx,min(mx*1.2+0.04,0.85));    // dim actors lift out of the shadows; bright ones untouched
     else if(!emis) mx*=1.-0.28*far;                 // distance falls back
     s.rgb=s.rgb/max(max(s.r,max(s.g,s.b)),0.0001)*mx;
   }
@@ -372,10 +381,10 @@ void main(){
   float lvl=clamp(floor(pow(mx,0.62)*15.+.5),0.,15.);
   float idx=texture2D(uRamp,vec2((lvl+.5)/16.,(mat+.5)/32.)).r*255.;
   vec3 hue=s.rgb/max(mx,0.0001);
-  float hl=dot(hue,vec3(.3,.59,.11)); hue=clamp(mix(vec3(hl),hue,1.3),0.,1.);   // richer saturation
+  float hl=dot(hue,vec3(.3,.59,.11)); hue=clamp(mix(vec3(hl),hue,actor||emis?1.3:uSat),0.,1.);   // per-district saturation; neon and actors keep their punch
   float bb=min(mx,1.4);
   float tb=pow(bb,1.12)*1.12;                                                   // deeper shadows, hotter highlights
-  vec3 grade=mix(vec3(0.6,0.66,1.0),vec3(1.04,1.0,0.94),smoothstep(0.04,0.55,bb)); // cool shadows, warm lights
+  vec3 grade=mix(uShTint,uHiTint,smoothstep(0.04,0.55,bb)); // per-district split tone: shadow tint, light tint
   if(!actor && !emis){ float hl2=dot(hue,vec3(.3,.59,.11)); hue=mix(hue,mix(vec3(hl2),uFogCol*6.+vec3(hl2)*0.6,0.35),far*0.55); }   // aerial perspective
   vec3 fg=hue*grade*(0.13+1.0*tb)*(actor?1.08:(emis?1.:0.9));
   vec3 bg=hue*grade*pow(bb,0.85)*(uSolid*0.42+(actor?0.2:0.21));                 // actors: darker fill so their glyphs pop
@@ -384,7 +393,7 @@ void main(){
   bg+=ga+haze;
   if(mat<0.5 && z0>uFogFar) bg=max(bg,s.rgb*0.62);   // open sky: smooth gradient fill under the sparse glyphs
   // ---- edge pass: depth-discontinuity silhouettes drawn as directional line glyphs ----
-  if(uEdge>0.5 && mat>0.5 && mat!=3. && mat!=10. && mat!=16.){
+  if(uEdge>0.5 && mat>0.5 && mat!=3. && mat!=10. && mat!=16. && !actor){   // not on actors: the bright outline glyphs read as a pale halo of garbled pixels round every figure
     float c0=iz(cell), l=iz(cell-vec2(1.,0.)), r=iz(cell+vec2(1.,0.)), u=iz(cell+vec2(0.,1.)), dn=iz(cell-vec2(0.,1.));
     float lap=max(abs(l+r-2.*c0),abs(u+dn-2.*c0))/c0;
     float mn=min(min(l,r),min(u,dn));
@@ -426,26 +435,57 @@ void main(){
     return new THREE.ShaderMaterial({
       uniforms: Object.assign({
         map: { value: tex }, uMat: { value: mat }, uEmisMat: { value: opts.emisMat ?? MAT.NEON }, uScroll: { value: opts.scroll || 0 },
-        time: this.time, fogColor: this.fog.color, fogNear: this.fog.near, fogFar: this.fog.far, uGlow: { value: opts.glow || 0 }, uExp: this.exposure, uEmisK: { value: opts.emisK ?? 1 }
+        time: this.time, fogColor: this.fog.color, fogNear: this.fog.near, fogFar: this.fog.far, uGlow: { value: opts.glow || 0 }, uExp: this.exposure, uEmisK: { value: opts.emisK ?? 1 },
+        uGrime: this.grime, uGrimeK: { value: opts.grime ?? 1 }
       }, this.lightUniforms),
       vertexShader: `
 attribute vec3 color; varying vec2 vUv; varying vec3 vCol; varying vec3 vW; varying vec3 vN;
 void main(){ vUv=uv; vCol=color; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*w; }`,
       fragmentShader: `
 precision highp float;
-uniform sampler2D map; uniform float uMat, uEmisMat, uScroll, time, fogNear, fogFar, uGlow, uExp, uEmisK; uniform vec3 fogColor;
+uniform sampler2D map; uniform float uMat, uEmisMat, uScroll, time, fogNear, fogFar, uGlow, uExp, uEmisK, uGrimeK; uniform vec3 fogColor; uniform vec4 uGrime;
 uniform vec4 lPos[12]; uniform vec3 lCol[12];
 varying vec2 vUv; varying vec3 vCol; varying vec3 vW; varying vec3 vN;
+float gh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float gn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(gh(i),gh(i+vec2(1.,0.)),f.x),mix(gh(i+vec2(0.,1.)),gh(i+vec2(1.,1.)),f.x),f.y); }
+float gf(vec2 p){ return gn(p)*.55+gn(p*2.13+7.1)*.3+gn(p*4.71+3.3)*.15; }
 void main(){
   vec2 uv=vUv+vec2(sin(time*.7+vUv.y*3.)*uScroll*.15, time*uScroll);
   vec4 t=texture2D(map,uv);
+  // ---- grime: world-space dirt so walls and floors stop tiling: wall-foot filth, rust drips, stains, soot, wet patches ----
+  float wet=0., gk=uGrime.x*uGrimeK;
+  if(t.a>=0.75 && gk>0.){
+    vec3 dirt=vec3(.23,.18,.12), rust=vec3(.5,.25,.1);
+    float g=0.; vec3 gc=dirt;
+    if(abs(vN.y)<0.5){
+      float s=vW.x*abs(vN.z)+vW.z*abs(vN.x);
+      float foot=1.-smoothstep(0.,0.35+0.9*gf(vec2(s*1.1,2.)),vW.y-0.05);              // filth creeping up from the floor
+      float col=gn(vec2(s*4.3,.5)), drip=smoothstep(0.66,0.9,col)*(0.45+0.55*gn(vec2(s*4.3,vW.y*1.6)));
+      drip*=smoothstep(0.2,1.,gn(vec2(s*.9,vW.y*.35+3.)));                                  // streaks start and stop at random heights
+      float blot=smoothstep(0.52,0.78,gf(vec2(s,vW.y*1.3)*1.1));
+      g=max(foot*0.85,blot*0.55); gc=dirt;
+      float r=drip*uGrime.z; gc=mix(gc,rust,clamp(r*1.6,0.,1.)); g=max(g,drip*(0.35+0.45*uGrime.z));
+    } else if(vN.y>0.5){
+      float blot=smoothstep(0.45,0.8,gf(vW.xz*0.8)), oil=smoothstep(0.62,0.7,gf(vW.xz*0.33+11.));
+      g=blot*0.6+oil*0.35;
+      wet=uGrime.y*smoothstep(0.5,0.62,gf(vW.xz*0.27+5.));
+    } else {
+      g=uGrime.w*(0.4+0.6*smoothstep(0.35,0.75,gf(vW.xz*0.6)));                            // soot on ceilings
+      gc=vec3(.08,.07,.06);
+    }
+    float sp=step(0.93,gh(floor(vW.xz*16.+vW.y*16.)))*0.4;                                      // pixel speckle
+    t.rgb=mix(t.rgb,t.rgb*gc*2.2,clamp(g*gk,0.,0.92));
+    t.rgb*=1.-sp*gk*0.5;
+    t.rgb=mix(t.rgb,vec3(dot(t.rgb,vec3(.3,.59,.11)))*vec3(.9,.92,1.),clamp(g*gk*0.5,0.,1.));   // grime is desaturated
+  }
   vec3 L=vCol;
   vec3 Ld=vec3(0.);
   for(int i=0;i<12;i++){ vec3 d=lPos[i].xyz-vW; float dl=length(d); float a=clamp(1.-dl/lPos[i].w,0.,1.); a*=a; float nd=max(dot(vN,d/max(dl,.001)),0.)*.8+.2; Ld+=lCol[i]*a*nd; }
-  L+=Ld*1.35;
+  L+=Ld*(1.35+wet*1.4);
   float cd=length(cameraPosition-vW);
   L+=vec3(.09,.10,.12)*clamp(1.-cd/4.5,0.,1.);
-  vec3 c=t.rgb*L*uExp;
+  vec3 c=t.rgb*(1.-wet*0.45)*L*uExp;
+  c+=wet*fogColor*1.6+wet*vCol*vec3(.25,.3,.4)*uExp*(0.6+0.4*gn(vW.xz*3.+time*.4));      // puddle sheen picks up the sector light
   // fog thins with height: tall skyline silhouettes stay crisp above the street murk
   float fog=smoothstep(fogNear,fogFar,cd)*(1.-0.4*clamp((vW.y-2.5)/16.,0.,1.));
   c=mix(c,fogColor,fog);
@@ -479,6 +519,7 @@ float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 void main(){
   vec4 t=texture2D(map,vUv);
   if(t.a<0.5) discard;
+  t.rgb/=t.a;   // sprite textures are premultiplied + mipmapped (Sprites.tex)
   if(uAlpha<1. && h(floor(vUv*40.)+floor(time*30.))>uAlpha) discard;
   vec2 st=uTex*1.6;
   float a1=texture2D(map,vUv+vec2(st.x,0.)).a, a2=texture2D(map,vUv-vec2(st.x,0.)).a, a3=texture2D(map,vUv+vec2(0.,st.y)).a, a4=texture2D(map,vUv-vec2(0.,st.y)).a;

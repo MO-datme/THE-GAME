@@ -30,6 +30,17 @@ Notes for the next agent picking up this repo. Last updated 2026-12-18.
    - The player's head bonks on low ceilings and door lintels (`PACE.headRoom`, `Level.ceilNear`).
    - The camera is clamped under the ceiling (`PACE.camClear`) and inside the body radius (`PACE.camR`). Before this, the camera clipped through ceilings when jumping and into walls under shake.
 
+## Procedural 2D reloads
+
+The Retro Diffusion reload clips (`gunr_*`) only wobbled or morphed the guns, so they are no longer packed or embedded.
+`tools/reload_pack.py` (no API calls) cuts each gun's idle card into parts: the body with the magazine / cylinder /
+off-hand removed, the mag, the off-hand (cut from the art, or the SMG's gloved hand borrowed for one-handed guns), and
+hand-pixelled props (shells, speedloader, grenade, power cell, bio pods, brass, goo drops). It writes `assets/art/gunrp_<id>.png`
+and `src/37_rl2d_data.js` (anchors and stage timings). `VM.rlPose` / `VM.rlApply` in `src/36_viewmodel.js` animate the
+parts on the beats of `Audio2.reload`'s staged sounds: roll and lift, mag out and falling, hand brings the new one in and
+seats it, then a rack kick or charge glow. `art_pack.py` reruns the packer; edit the per-weapon cut polygons in its `CFG`.
+The 3D model mode keeps its own reload animation.
+
 ## Art pipeline
 
 ```
@@ -83,6 +94,7 @@ node tools/build.js            -> embeds them as ART_DATA in dist/index.html
 - **Tool locations.** Headless Chromium and Playwright are preinstalled in the cloud container. The older `tools/test*.js` expect puppeteer-core and need their paths adjusted.
 - **Screenshot flags.** For screenshots, launch Chromium with `--use-angle=swiftshader --enable-unsafe-swiftshader`. Then call `Game.startNew({...})`, `Game.setState('play')`, and clear `Overlay`/`Comms` (see `tools/rd/gshot.js`).
 - **Frame rate.** Swiftshader runs at only a few frames per second, so physics tests sample a handful of frames.
+- **Floating objects.** `tools/test_float.js` (Playwright) loads every district and fails if anything hangs in the air: billboards whose lowest opaque texel is above the floor, sprite frames with air under the feet, and decor / Life meshes that a support graph can't tie to the floor, a wall face, a ceiling or something already held. Billboards are grounded by the art, not by hand: `Art.frames` drops each cell by its transparent rows under the feet and `settle()` slides every finished frame onto the bottom edge.
 
 ## Open items and ideas
 

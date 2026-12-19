@@ -319,15 +319,228 @@ void main(){
     // that cut corner, so pose2d can park it past the screen's bottom-right corner and the wrist never shows
     const EXT = 64, H = 1, Wd = H * cw / ch, geo = new THREE.PlaneGeometry(Wd, H);
     geo.translate(Wd * (0.5 - (cw - EXT) / cw), H * (0.5 - EXT / ch), 0);
-    const mat = new THREE.ShaderMaterial({ transparent: false, depthTest: false, depthWrite: false,
-      uniforms: { map: { value: cv[0] }, uAmb: this.uAmb, uFlash: this.uFlash, uMat: { value: MAT.ROBOT } },
+    this.g2d = new THREE.Mesh(geo, this.mat2d(cv[0])); this.g2d.renderOrder = 10; this.g2d.userData.tex = cv; this.g2d.userData.reload = rl; this.g2d.userData.aspect = Wd;
+    this.root.add(this.g2d);
+    this.rlBuild(id, cw, ch);
+  },
+  // the sprite-gun shader: sector-light tint, muzzle-flash lift, and uGlow for a reload's charge-up
+  mat2d(tex) {
+    return new THREE.ShaderMaterial({ transparent: false, depthTest: false, depthWrite: false,
+      uniforms: { map: { value: tex }, uAmb: this.uAmb, uFlash: this.uFlash, uMat: { value: MAT.ROBOT }, uGlow: { value: new THREE.Vector3() } },
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader: `precision highp float; uniform sampler2D map; uniform vec3 uAmb; uniform float uFlash, uMat; varying vec2 vUv;
+      fragmentShader: `precision highp float; uniform sampler2D map; uniform vec3 uAmb, uGlow; uniform float uFlash, uMat; varying vec2 vUv;
 void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard;
   float am=max(uAmb.r,max(uAmb.g,uAmb.b)); vec3 tint=mix(vec3(1.),uAmb/max(am,0.001),0.35);
-  vec3 c=t.rgb*tint*clamp(am,0.9,1.15)+t.rgb*uFlash*0.25; gl_FragColor=vec4(c,(uMat+.5)/32.); }` });
-    this.g2d = new THREE.Mesh(geo, mat); this.g2d.renderOrder = 10; this.g2d.userData.tex = cv; this.g2d.userData.reload = rl; this.g2d.userData.aspect = Wd;
-    this.root.add(this.g2d);
+  vec3 c=t.rgb*tint*clamp(am,0.9,1.15)+t.rgb*uFlash*0.25+uGlow*1.6*pow(max(t.r,max(t.g,t.b)),2.); gl_FragColor=vec4(c,(uMat+.5)/32.); }` });
+  },
+
+  // ---------- procedural 2D reloads ----------
+  // gunrp_<id> (tools/reload_pack.py) cuts the idle card into parts: 0 body (mag / off-hand removed), 1 mag, 2 off-hand,
+  // 3 prop the hand brings in, 4 loose bits. Each part is a card child of g2d in the idle card's own pixel frame, moved
+  // here in card pixels: the gun rolls around the wrist, the mag drops out and falls away, the off-hand brings the new
+  // one up and seats it, then racks / charges, on the beats of Audio2.reload's staged sounds.
+  rlBuild(id, cw, ch) {
+    this.rl = null;
+    const D = typeof RL2D_DATA !== 'undefined' && RL2D_DATA[id], im = D && Art.gunParts && Art.gunParts(id);
+    if (!D || !im) return;
+    const CW = D.cw, CH = D.ch, n = Math.round(im.naturalWidth / CW);
+    if (Math.abs(CW - cw) > 0.5 || Math.abs(CW - ch) > 0.5) return;   // parts must share the idle card's frame
+    const tex = Array.from({ length: n }, (_, i) => { const c = document.createElement('canvas'); c.width = CW; c.height = CH; c.getContext('2d').drawImage(im, i * CW, 0, CW, CH, 0, 0, CW, CH); return Sprites.tex(c); });
+    const O = CW - D.ext, L = (x, y) => [(x - O) / CW, (O - y) / CW];
+    const geo = new THREE.PlaneGeometry(1, CH / CW); geo.translate(0.5 - O / CW, O / CW - CH / CW / 2, 0);
+    const front = D.kind === 'revolver';
+    const part = (ti, order, pivot) => {
+      const g = new THREE.Group(), m = new THREE.Mesh(geo, this.mat2d(tex[ti])); m.renderOrder = order;
+      const p = L(pivot[0], pivot[1]); m.position.set(-p[0], -p[1], 0); g.add(m); g.visible = false; this.g2d.add(g);
+      g.userData = { p, m }; return g;
+    };
+    const hp = D.hand.grip, mp = D.mag ? D.mag.seat : hp, op = D.obj ? D.obj.att : hp;
+    const P = {
+      body: part(0, 10, [O, O]),
+      mag: D.mag ? part(1, front ? 11 : 9, D.mag.c) : null,       // the one that comes out
+      mag2: D.mag ? part(1, front ? 11 : 9, D.mag.c) : null,      // the fresh one
+      hand: part(2, D.hand.mag ? 11 : 12, hp),
+      obj: D.obj ? part(3, 9, op) : null,
+      fx: D.fx ? part(4, 13, D.fx.c) : null,
+    };
+    this.rl = { D, P, L, tex };
+  },
+  // stage times: the shared table from the packer, except the bio guns whose one-shot squelch (bio_reload, ~1.1 s)
+  // hits at ~0.62 s and ~0.8 s whatever the reload length
+  rlTimes(W, dur) {
+    const T = Object.assign({}, this.rl.D.t);
+    if (W.rsnd) { T.out = 0.05; T.inn = clamp(0.62 / dur, 0.3, 0.75); T.rack = clamp(0.8 / dur, T.inn + 0.08, 0.92); }
+    return T;
+  },
+  // pose of every part at reload progress u (0..1): body {x,y screen px, r roll, sq squash, glow}, parts {x,y card px, r, v}
+  rlPose(u, W, n) {
+    const { D } = this.rl, T = this.rlTimes(W, Weap.reloadT || 1), K = D.kind;
+    const ax = D.axis, dir = D.mag ? D.mag.dir : (D.magdir || [0, 1]);
+    const out = { body: { x: 0, y: 0, r: 0, sq: 0, glow: 0 }, mag: null, mag2: null, hand: null, obj: null, fx: null };
+    const B = out.body;
+    const env = (a, b, c, d) => sm(seg(u, a, b)) * (1 - sm(seg(u, c, d)));
+    let rot = 0;
+    const S2L = (sx, sy) => { const c = Math.cos(rot), s = Math.sin(rot); return [sx * c - sy * s, sx * s + sy * c]; };
+    const at = (x, y, r = 0, v = true) => ({ x, y, r, v });
+    const lerp2 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+    const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k];
+    const G = D.hand.grip, cutHand = D.hand.cut;
+    // the hand's grip point at p (card px) -> the hand part's offset
+    const handAt = (p, r = 0) => at(p[0] - G[0], p[1] - G[1], r);
+    const offscreen = p => add(p, S2L(-40, 230));
+    // a part that falls away under gravity from offset o0 starting at u0 (screen-space drop, spinning)
+    const fall = (o0, u0, spin = 3, side = -12) => { const t = Math.max(0, u - u0), d = S2L(side * t * 4, 2600 * t * t); return at(o0[0] + d[0], o0[1] + d[1], spin * t, t < 0.4); };
+    // hand travelling: rest/offscreen -> target over [a,b]
+    const travel = (from, to, a, b) => lerp2(from, to, sm(seg(u, a, b)));
+
+    if (K === 'mag' || K === 'cells') {
+      const o = T.out, i = T.inn, k = T.rack;
+      rot = D.roll * env(0, o + 0.04, k + 0.08, 1);
+      B.x = -12 * env(0, o + 0.04, k + 0.08, 1); B.y = -30 * env(0, o + 0.04, k + 0.08, 1);
+      rot += -0.07 * bump(u, i, i + 0.07);                                    // seat: the gun bucks
+      if (K === 'cells') { B.glow = bump(u, k, Math.min(1, k + 0.22)); B.x += Math.sin(u * 260) * 1.2 * B.glow; }
+      else { rot += 0.08 * bump(u, k, k + 0.08); B.x += ax[0] * 7 * bump(u, k, k + 0.08); B.y += ax[1] * 7 * bump(u, k, k + 0.08); }   // rack kick
+      if (D.hand.mag) {
+        // the art's off-hand holds the mag: it yanks it out, takes it away, brings a fresh one and slaps it home
+        const pull = add([0, 0], dir, 30 * sm(seg(u, o, o + 0.1)));
+        let h;
+        if (u < o) h = [0, 0];
+        else if (u < i - 0.22) { const t = seg(u, o + 0.08, i - 0.22); h = add(pull, S2L(-40 * t * t, 260 * t * t)); }
+        else if (u < i - 0.06) h = lerp2(add(add([0, 0], dir, 30), S2L(-40, 260)), add([0, 0], dir, 30), sm(seg(u, i - 0.22, i - 0.06)));
+        else h = lerp2(add([0, 0], dir, 30), [0, 0], sm(seg(u, i - 0.06, i)));
+        h = add(h, dir, -3 * bump(u, k - 0.02, k + 0.06));   // palm slap on the rack
+        out.hand = at(h[0], h[1], 0.25 * seg(u, o + 0.1, i - 0.22) * (u < i - 0.22 ? 1 : 0));
+      } else {
+        const S = D.mag.seat, below = add(S, dir, 34);
+        // old mag: slides out of the well, then drops
+        const slide = add([0, 0], dir, 16 * sm(seg(u, o, o + 0.05)));
+        out.mag = u < o + 0.05 ? at(slide[0], slide[1]) : fall(slide, o + 0.05, 4);
+        if (u < o) out.mag = at(0, 0);
+        // hand: up from below with the fresh mag, under the well, push it home
+        const a0 = o + 0.07, a1 = i - 0.1;
+        let g;
+        if (u < a1) g = travel(offscreen(below), below, a0, a1);
+        else if (u < i) g = lerp2(below, S, sm(seg(u, a1, i)));
+        else g = S;
+        const R = D.rack;
+        let hv = u > a0, gEnd = g;
+        if (u >= i) {
+          if (R && K === 'mag') {                                       // over the top to rack the slide
+            const pull = add(R, ax, 13 * bump(u, k - 0.02, k + 0.07));
+            gEnd = u < k - 0.02 ? travel(S, R, i + 0.04, k - 0.03) : u < k + 0.07 ? pull : travel(R, offscreen(R), k + 0.07, k + 0.2);
+            hv = u < k + 0.2;
+          } else if (cutHand) {
+            gEnd = travel(S, G, i + 0.04, i + 0.22);                     // back to its grip on the gun
+          } else { gEnd = travel(S, offscreen(S), i + 0.04, i + 0.2); hv = u < i + 0.2; }
+        }
+        if (cutHand && u < a0) {                                         // the art's off-hand lets go and drops away first
+          gEnd = travel(G, offscreen(G), o, a0); hv = true;
+        }
+        if (cutHand && u >= a0 && u < a1) { gEnd = travel(offscreen(below), below, a0, a1); }
+        out.hand = handAt(gEnd, -0.1 * env(a0, a1, i + 0.05, i + 0.2)); out.hand.v = hv || cutHand;
+        if (cutHand && (u < o || u > i + 0.22)) out.hand = at(0, 0);
+        // fresh mag rides in the hand until it seats
+        const mo = [g[0] - S[0], g[1] - S[1]];
+        out.mag2 = u >= i ? at(0, 0) : at(mo[0], mo[1], 0, u > a0);
+      }
+    } else if (K === 'revolver') {
+      const s = T.s, cl = T.close;
+      const sw = sm(seg(u, T.open, T.open + 0.08)) * (1 - sm(seg(u, cl - 0.06, cl)));
+      rot = 0.12 * env(0, 0.06, 0.9, 1) - 0.42 * env(0.1, 0.18, 0.28, 0.36) + D.roll * env(0.3, 0.4, 0.84, 0.98);
+      B.x = -12 * env(0, 0.08, 0.88, 1); B.y = -30 * env(0, 0.08, 0.88, 1) - 8 * bump(u, 0.17, 0.25);   // flick to dump the brass
+      rot += -0.08 * bump(u, cl, cl + 0.06) + 0.05 * bump(u, 0.17, 0.22);
+      const co = add([0, 0], dir, 15 * sw);
+      out.mag = at(co[0], co[1], -0.6 * sw);
+      out.fx = u < T.eject ? null : fall([co[0], co[1] - 2], T.eject, 6, -20);
+      // speedloader to the cylinder face, three nudges as the rounds drop in, then the hand goes
+      const C = add(D.mag.c, co), Lp = add(C, S2L(-6, 10));
+      const ob = D.obj.top;
+      let lp = travel(offscreen(Lp), Lp, 0.24, s[0] - 0.04);
+      for (const t of s) lp = add(lp, S2L(4, -3), -bump(u, t - 0.03, t + 0.04));
+      if (u > s[2] + 0.04) lp = travel(Lp, offscreen(Lp), s[2] + 0.04, s[2] + 0.18);
+      const hasL = u < s[2] + 0.04;
+      out.obj = at(lp[0] - ob[0], lp[1] - ob[1], 0, u > 0.24 && hasL);
+      const ga = add(lp, [ob[0] - D.obj.att[0], ob[1] - D.obj.att[1]], -1);
+      out.hand = handAt(ga, -0.2); out.hand.v = u > 0.24 && u < s[2] + 0.18;
+    } else if (K === 'shells') {
+      const pt = D.port, below = add(pt, S2L(-6, 26)), A = D.obj.att;
+      rot = D.roll * env(0, 0.1, 0.9, 1); B.x = -12 * env(0, 0.1, 0.9, 1); B.y = -30 * env(0, 0.1, 0.9, 1);
+      const per = 0.6 / n, t0 = 0.18 - per;
+      let g = G, holding = false, push = 0;
+      if (u < t0 + per * 0.5) g = travel(G, below, 0.05, t0 + per * 0.5);
+      else if (u < 0.78) {
+        const j = Math.min(n - 1, Math.floor((u - t0) / per)), ts = 0.18 + j * per, a = ts - per * 0.5;
+        if (u < a) g = below;
+        else if (u < ts) { const k = sm(seg(u, a, ts)); g = lerp2(below, pt, k); holding = true; push = k; }
+        else { g = lerp2(pt, below, sm(seg(u, ts, ts + per * 0.5))); }
+      } else g = travel(below, G, 0.78, 0.84);
+      // pump: the support hand runs the fore-end back and forward
+      const pm = bump(u, 0.84, 0.97);
+      if (u >= 0.84) { g = add(G, ax, 15 * pm); rot += 0.06 * pm; }
+      out.hand = handAt(g, 0.15 * env(0.05, 0.15, 0.75, 0.84));
+      out.obj = at(g[0] - A[0], g[1] - A[1] - 2, 0, holding || (u > 0.12 && u < 0.78 && g !== G));
+      if (!holding) { const j = Math.floor((u - t0) / per), ts = 0.18 + j * per; if (u >= ts && u < ts + per * 0.5) out.obj.v = false; }
+      void push;
+    } else if (K === 'heavy') {
+      const o = T.out, i = T.inn, k = T.rack, pt = D.port, below = add(pt, S2L(-4, 40)), A = D.obj.att;
+      rot = D.roll * env(0, o + 0.04, k + 0.06, 1) - 0.08 * bump(u, o, o + 0.08) + 0.12 * bump(u, k, k + 0.09);
+      B.x = -12 * env(0, o + 0.04, k + 0.06, 1) + ax[0] * 8 * bump(u, k, k + 0.09); B.y = -30 * env(0, o + 0.04, k + 0.06, 1) + ax[1] * 8 * bump(u, k, k + 0.09);
+      let g;
+      if (u < o + 0.14) g = travel(G, offscreen(G), o, o + 0.14);
+      else if (u < i - 0.06) g = travel(offscreen(below), below, o + 0.16, i - 0.06);
+      else if (u < i) g = lerp2(below, pt, sm(seg(u, i - 0.06, i)));
+      else g = travel(pt, G, i + 0.05, i + 0.25);
+      out.hand = handAt(g, 0); out.hand.v = true;
+      if (u < o || u > i + 0.25) out.hand = at(0, 0);
+      out.obj = at(g[0] - A[0], g[1] - A[1] - 2, 0, u > o + 0.16 && u < i + 0.01);
+    } else if (K === 'organic') {
+      const o = T.out, i = T.inn, k = T.rack, pt = D.port, below = add(pt, S2L(-4, 34)), A = D.obj.att;
+      rot = D.roll * env(0, o + 0.06, k + 0.06, 1);
+      B.x = -12 * env(0, o + 0.06, k + 0.06, 1); B.y = -30 * env(0, o + 0.06, k + 0.06, 1);
+      B.sq = 0.05 * bump(u, i - 0.02, i + 0.14) - 0.04 * bump(u, k, k + 0.1);   // gulp, then a swell as it takes
+      B.glow = 0.4 * bump(u, k - 0.02, Math.min(1, k + 0.16));
+      let g;
+      if (cutHand && u < o + 0.12) g = travel(G, offscreen(G), o, o + 0.12);
+      else if (u < i - 0.07) g = travel(offscreen(below), below, o + 0.13, i - 0.07);
+      else if (u < i) g = lerp2(below, pt, sm(seg(u, i - 0.07, i)));
+      else g = travel(pt, cutHand ? G : offscreen(pt), i + 0.04, i + 0.22);
+      out.hand = handAt(g, 0); out.hand.v = cutHand || (u > o + 0.13 && u < i + 0.22);
+      if (cutHand && (u < o || u > i + 0.22)) out.hand = at(0, 0);
+      // the pod is squeezed flat into the port (it goes in behind the body), then goo drips off
+      out.obj = at(g[0] - A[0], g[1] - A[1] - 2, 0, u > o + 0.13 && u < i + 0.015);
+      const fo = add(pt, D.fx.c, -1);
+      out.fx = u < i ? null : fall([fo[0] + 4, fo[1] + 8], i, 0, -4);
+    }
+    B.r = rot;
+    return out;
+  },
+  // apply rlPose to the part cards; returns false when there is no procedural reload to show
+  rlApply(m) {
+    const R = this.rl;
+    if (!R || !(Weap.reload > 0) || !m.visible) {
+      if (R) { for (const k in R.P) if (R.P[k]) R.P[k].visible = false; R.P.body.userData.m.material.uniforms.uGlow.value.set(0, 0, 0); }
+      m.material.visible = true; this.rlN = 0; return false;
+    }
+    const w = Weap.cur(), W = WEAPONS[w.id];
+    if (!this.rlN) this.rlN = clamp(W.mag - (w.mag || 0), 1, 6);   // shells to load (Audio2.reload counts the same)
+    const u = 1 - clamp(Weap.reload / (Weap.reloadT || 1), 0, 1);
+    const S = this.rlPose(u, W, this.rlN), CW = R.D.cw;
+    m.material.visible = false;
+    for (const k in R.P) {
+      const g = R.P[k]; if (!g) continue;
+      let s = k === 'body' ? { x: 0, y: 0, r: 0, v: true } : S[k];
+      // the borrowed hand's forearm leans in from the lower left whatever the gun's roll
+      if (k === 'hand' && s && !R.D.hand.cut) s = Object.assign({}, s, { r: s.r + S.body.r + 0.35 });
+      // the Spore Mortar's art has no off-hand and the borrowed glove looked pasted on: the pod rises in by itself
+      if (k === 'hand' && w.id === 'sporemortar') s = null;
+      g.visible = !!(s && s.v);
+      if (!g.visible) continue;
+      g.position.set(g.userData.p[0] + s.x / CW, g.userData.p[1] - s.y / CW, 0.001 * g.userData.m.renderOrder);
+      g.rotation.z = -s.r;
+    }
+    const gl = R.D.glow || [0.5, 0.9, 1], b = S.body.glow || 0;
+    R.P.body.userData.m.material.uniforms.uGlow.value.set(gl[0] * b * 0.45, gl[1] * b * 0.45, gl[2] * b * 0.45);
+    return S.body;
   },
   pose2d(x, y, z, rx, ry, rz) {
     const m = this.g2d, P = this.P, on = this.use2d();
@@ -336,24 +549,35 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard;
     if (!on) return;
     const [hx, hy, hz] = P.hold, brz = (P.rz ?? -0.16) + (P.melee ? 0.42 : 0), brx = (P.rx ?? 0.04) + (P.melee ? -0.3 : 0);
     const D = 0.5, halfH = D * Math.tan(this.cam.fov * Math.PI / 360), halfW = halfH * this.cam.aspect;
+    // procedural 2D reload (rlApply): start from the pose without the 3D model's reload motion and let the parts move
+    const rb = this.rlApply(m);
+    if (rb && this.pre) [x, y, z, rx, ry, rz] = this.pre;
     // with drawn reload frames the art carries the motion, so the procedural reload tilt is damped to a light sway
-    const rl = m.userData.reload, rk = rl.length && Weap.reload > 0 ? 0.25 : 1;
+    const rl = m.userData.reload, rk = rl.length && Weap.reload > 0 && !rb ? 0.25 : 1;
     x = hx + (x - hx) * rk; y = hy + (y - hy) * rk; rz = brz + (rz - brz) * rk; rx = brx + (rx - brx) * rk;
     const dx = (x - hx) * 1.6 + (ry - P.ry) * -0.12, dy = (y - hy) * 1.6 - Math.max(0, rx - brx) * 0.12 - (z - hz) * 0.9;
     // the art's cut corner sits just past the screen corner; the smeared arm covers bob, recoil and swing
     m.position.set(halfW + halfH * 0.03 + dx, -halfH - halfH * 0.03 + Math.min(0, dy) + Math.max(0, dy) * 0.5, -D);
     m.rotation.set(0, 0, (rz - brz) * 0.55);
+    if (rb) {   // roll around the wrist, nudge in card pixels (screen-aligned), squash for the organic gulp
+      this._rb = rb; m.rotation.z += rb.r;
+    } else this._rb = null;
     // sized from the screen height, as at 16:9 (1.87 x halfH), easing only gently with aspect: ultrawide no longer
     // balloons the gun over the crosshair, and 4:3 no longer shrinks it; tall windows cap it by width so the hand stays right of centre
     const k = clamp(Math.pow(this.cam.aspect / 1.78, 0.35), 0.75, 1.15), base = Math.min(halfH * 1.87 * k, halfW * 2.2);
     const s = 1 + (z - hz) * 1.2; m.scale.setScalar(base * (P.melee ? 1.1 : 1) * clamp(s, 0.85, 1.2));
+    if (this._rb) {
+      const rb = this._rb, k = m.scale.x / this.rl.D.cw;
+      m.position.x += rb.x * k; m.position.y -= rb.y * k;
+      m.scale.x *= 1 + rb.sq; m.scale.y *= 1 - rb.sq;
+    }
     m.material.uniforms.map.value = this.frame2d(m.userData, P);
   },
   // which card to show: reload frames follow reload progress; fire frames play once per shot, fitted inside the
   // weapon's shot interval so rapid fire never skips back to idle mid-cycle; a 2-cell strip keeps the old flash swap
   frame2d(d, P) {
     const tex = d.tex, rl = d.reload;
-    if (rl.length && Weap.reload > 0) { const u = 1 - clamp(Weap.reload / (Weap.reloadT || 1), 0, 1); return rl[Math.min(rl.length - 1, Math.floor(u * rl.length))]; }
+    if (rl.length && Weap.reload > 0 && !this.rl) { const u = 1 - clamp(Weap.reload / (Weap.reloadT || 1), 0, 1); return rl[Math.min(rl.length - 1, Math.floor(u * rl.length))]; }
     if (P.melee || tex.length < 2) return tex[0];
     const n = tex.length - 1;
     if (n === 1) return tex[Weap.flash > 0 ? 1 : 0];
@@ -469,6 +693,7 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard;
         if (tf < 0.3) this.pumped = false;
       }
       // ---------------- reload ----------------
+      this.pre = [x, y, z, rx, ry, rz];   // the 2D parts do their own reload motion from this pose
       for (const kk of ['mag', 'lhand', 'cyl']) if (T[kk] && kk !== 'cyl') T[kk].position.copy(T[kk].userData.rest);
       if (T.cyl) T.cyl.position.copy(T.cyl.userData.rest);
       if (T.mag) T.mag.rotation.y = 0;

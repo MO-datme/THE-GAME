@@ -42,11 +42,46 @@ PAD = 16      # anim.py pads each 128px cell to 160px before animating
 GROW = 0.12   # widen the crop so lunges and muzzle flashes are not clipped
 
 
+def components(m):
+    """8-connected labels of a boolean mask (numpy only: spread the smallest index through each blob until stable)."""
+    import numpy as np
+    big = m.size + 1; lab = np.where(m, np.arange(m.size).reshape(m.shape), big)
+    while True:
+        p = np.pad(lab, 1, constant_values=big); n = lab.copy()
+        for dy in (0, 1, 2):
+            for dx in (0, 1, 2): n = np.minimum(n, p[dy:dy + m.shape[0], dx:dx + m.shape[1]])
+        n = np.where(m, n, big)
+        if (n == lab).all(): return lab, big
+        lab = n
+
+
+def despeckle(im, near=3):
+    """Drop the loose specks Retro Diffusion leaves around a figure (stray dots, detached flecks of acid or rotor, bits of
+    the next sheet cell): blobs under 2% of the main body's area that are more than `near` px from it. Small parts that
+    touch or nearly touch the body (fingers, gun tips, sparks at a muzzle) stay."""
+    import numpy as np
+    a = np.array(im); m = a[:, :, 3] > 40
+    if not m.any(): return im
+    lab, big = components(m); ids, cnt = np.unique(lab[m], return_counts=True)
+    if len(ids) < 2: return im
+    body = lab == ids[cnt.argmax()]
+    from PIL import ImageFilter
+    reach = np.array(Image.fromarray((body * 255).astype('uint8')).filter(ImageFilter.MaxFilter(2 * near + 1))) > 0
+    for i, c in zip(ids, cnt):
+        b = lab == i
+        if c < cnt.max() * 0.02 and not (b & reach).any(): a[b] = 0
+    # also clear faint alpha fringe pixels (alpha <= 40) that are not next to the kept art: they read as dirt on the billboard
+    keep = a[:, :, 3] > 40
+    near1 = np.array(Image.fromarray((keep * 255).astype('uint8')).filter(ImageFilter.MaxFilter(3))) > 0
+    a[~near1] = 0
+    return Image.fromarray(a)
+
+
 def sheet_frames(path):
     sh = Image.open(path).convert('RGBA'); n = 8 if 'walk' in path else 6
     cols = round((sh.width / sh.height) * 2) if n == 8 else 3
     cw, ch = sh.width // cols, sh.height // 2
-    return [sh.crop((i % cols * cw, i // cols * ch, i % cols * cw + cw, i // cols * ch + ch)) for i in range(n)]
+    return [despeckle(sh.crop((i % cols * cw, i // cols * ch, i % cols * cw + cw, i // cols * ch + ch))) for i in range(n)]
 
 
 MELEE = {'pipe', 'katana', 'baton', 'chitinclaw'}
@@ -141,14 +176,31 @@ def pick(frames, kind, box=None):
     if kind == 'walk':
         h = len(frames) // 2
         pairs = [(i, (i + h) % len(frames)) for i in range(h)]
-        good = [p for p in pairs if fits(frames[p[0]]) and fits(frames[p[1]])]
+        a0, w0 = area(frames[0]), white(frames[0]); good = [p for p in pairs if all(fits(frames[i]) and not broken(frames[i], a0, w0) for i in p)]
         best = max(good, key=lambda p: stride(frames[p[0]]) + stride(frames[p[1]])) if good else min(pairs, key=lambda p: outside(frames[p[0]], box) + outside(frames[p[1]], box))
         return [frames[best[0]], frames[best[1]]]
     # most changed frame whose effect (muzzle flash, acid, unremoved backdrop) doesn't swamp the body, and that fits the box
     a0 = area(frames[0])
-    ok = [f for f in frames[1:] if area(f) <= a0 * 1.45 and white(f) <= 0.2] or [min(frames[1:], key=area)]
+    w0 = white(frames[0]); ok = [f for f in frames[1:] if area(f) <= a0 * 1.45 and not broken(f, a0, w0)]
     fit = [f for f in ok if fits(f)]
+    if not ok: return None   # nothing usable: the game falls back to its own lunge of the still view
     return [max(fit, key=lambda f: diff(f, frames[0]))] if fit else [min(ok, key=lambda f: outside(f, box))]
+
+
+def holes(f):
+    """Share of the figure's outline that is see-through: transparent pixels walled in by opaque ones (a smoke ring,
+    torn-out torso), relative to the opaque area. Clean frames are near 0."""
+    import numpy as np
+    m = np.array(f.getchannel('A')) > 40
+    lab, big = components(~np.pad(m, 1))
+    outside = lab == lab[0, 0]
+    return float((~outside & ~np.pad(m, 1)).sum()) / max(1, m.sum())
+
+
+def broken(f, a0, w0=0.05):
+    """A generated frame that came out wrong: a body with parts missing (much smaller than the start pose), mostly
+    white or backdrop grey, or full of see-through holes."""
+    return area(f) < a0 * 0.7 or white(f) > w0 + 0.15 or holes(f) > 0.03
 
 
 def area(f):
@@ -221,9 +273,9 @@ def main():
         rot = os.path.join(RAW, 'rot', f)
         if os.path.exists(rot):
             sh = Image.open(rot).convert('RGBA'); cw, ch = sh.width // 3, sh.height // 3
-            cells = [sh.crop((x * cw, y * ch, x * cw + cw, y * ch + ch)) for x, y in CELLS]
+            cells = [despeckle(sh.crop((x * cw, y * ch, x * cw + cw, y * ch + ch))) for x, y in CELLS]
         else:
-            cells = [Image.open(os.path.join(RAW, 'base', f)).convert('RGBA')] * 5  # single view: same cell for every angle
+            cells = [despeckle(Image.open(os.path.join(RAW, 'base', f)).convert('RGBA'))] * 5  # single view: same cell for every angle
         cells = [dirty(c, k, 'sprite') for c in cells]
         box = union(cells)
         anim = {v: {a: os.path.join(RAW, 'anim', f'{k}_{v}_{a}.png') for a in ('walk', 'attack')} for v in ('front', 'side')}
@@ -235,7 +287,8 @@ def main():
             for vi, v in ((0, 'front'), (2, 'side')):
                 base = Image.new('RGBA', (cells[0].width + 2 * PAD, cells[0].height + 2 * PAD)); base.paste(cells[vi], (PAD, PAD))
                 w = pick(sheet_frames(anim[v]['walk']), 'walk', pbox) if os.path.exists(anim[v]['walk']) else [base, base]
-                a = pick(sheet_frames(anim[v]['attack']), 'attack', pbox) if os.path.exists(anim[v]['attack']) else [base]
+                a = (pick(sheet_frames(anim[v]['attack']), 'attack', pbox) if os.path.exists(anim[v]['attack']) else None) or [base]
+                if os.path.exists(anim[v]['attack']) and a[0] is base: print('  no clean attack frame:', k, v)
                 if v == 'side' and not os.path.exists(anim['side']['attack']) and os.path.exists(anim['front']['attack']): out += out[:3]; continue
                 out += [dirty(c, k, 'sprite') for c in w + a]
             # never clip a chosen frame: if one still spills past the box, grow the box (and the static strip with it)
@@ -280,11 +333,11 @@ def main():
         edge = 24 + im.width - 1                                   # last row / column of the generated art
         box = (0, 0, edge + 1 + GUN_EXT, edge + 1 + GUN_EXT)
         strip([extend_arm(c, edge) for c in cells], box).save(os.path.join(OUT, f'gun_{k}.png'), optimize=True)
-        # reload_<k> (reload clip) -> gunr_<k>, same cell size and origin as gun_<k>; ends on a frame close to idle
-        if os.path.exists(rel):
-            r = [dirty(c, k, 'gun') for c in grid_frames(rel)]   # same seed and canvas as idle: the dirt stays put
-            strip([extend_arm(c, edge) for c in r + [idle]], box).save(os.path.join(OUT, f'gunr_{k}.png'), optimize=True)
+        # the generated reload clips (raw/wpn/reload_<k>.png) morphed the guns instead of reloading them, so they are no
+        # longer packed: tools/reload_pack.py cuts the idle card into parts for a procedural reload (gunrp_<k>)
     print('packed', n, 'sprites,', len(os.listdir(os.path.join(RAW, 'head'))), 'headshots')
+    import subprocess
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reload_pack.py')], check=True)
 
 
 if __name__ == '__main__':

@@ -229,35 +229,49 @@ const UIS = {
   },
   settings() {
     UI.fill(0, 0, R.ucols, R.urows, 0, 0.6);
-    const S = Game.settings, w = 56, x = Math.floor((R.ucols - w) / 2), y = Math.max(1, Math.floor(R.urows / 2) - 14);
-    UI.box(x, y, w, 28, C.cyan, C.dark, 0.95, 'SETTINGS');
-    const row = (i, label, val, dec, inc) => {
-      const yy = y + 2 + i * 2;
-      UI.text(x + 3, yy, label, C.white);
-      if (UI.button(x + 28, yy, 3, '-')) dec();
-      UI.text(x + 32, yy, String(val).padStart(6), C.amber);
-      if (UI.button(x + 40, yy, 3, '+')) inc();
+    // two grouped columns: SOUND + CONTROLS on the left, DISPLAY on the right
+    const S = Game.settings, cwid = 40, w = Math.min(R.ucols - 4, cwid * 2 + 8), h = 22;
+    const x = Math.floor((R.ucols - w) / 2), y = Math.max(1, Math.floor((R.urows - h) / 2));
+    UI.box(x, y, w, h, C.cyan, C.dark, 0.95, 'SETTINGS');
+    const col = [x + 3, x + 5 + cwid], yy0 = y + 2, cy = [yy0, yy0];
+    const head = (c, label) => {
+      const X = col[c] * HD.cw, Y = (cy[c] + 0.5) * HD.ch;
+      HD.txt(label, X, Y, HD.fs * 0.8, C.amber, 1, 'left', 800, 0, 0, 2.2 * HD.u, false);
+      HD.rect(X + HD.measure(label, HD.fs * 0.8, 800, 0, 2.2 * HD.u) + 10 * HD.u, Y, (cwid - 2) * HD.cw - HD.measure(label, HD.fs * 0.8, 800, 0, 2.2 * HD.u) - 10 * HD.u, 1, C.cyan, 0.25);
+      cy[c] += 2;
+    };
+    const row = (c, label, val, dec, inc) => {
+      const xx = col[c], yy = cy[c]; cy[c] += 2;
+      UI.text(xx, yy, label, C.white);
+      if (UI.button(xx + cwid - 15, yy, 3, '-')) dec();
+      UI.text(xx + cwid - 11, yy, String(val).padStart(7), C.amber);
+      if (UI.button(xx + cwid - 3, yy, 3, '+')) inc();
     };
     const pct = v => Math.round(v * 100) + '%';
+    head(0, 'SOUND');
     row(0, 'Master volume', pct(S.master), () => { S.master = clamp(S.master - 0.1, 0, 1); Game.applySettings(); }, () => { S.master = clamp(S.master + 0.1, 0, 1); Game.applySettings(); });
-    row(1, 'Music volume', pct(S.music), () => { S.music = clamp(S.music - 0.1, 0, 1); Game.applySettings(); }, () => { S.music = clamp(S.music + 0.1, 0, 1); Game.applySettings(); });
-    row(2, 'Effects & voices', pct(S.sfx), () => { S.sfx = clamp(S.sfx - 0.1, 0, 1); Game.applySettings(); }, () => { S.sfx = clamp(S.sfx + 0.1, 0, 1); Game.applySettings(); });
-    row(3, 'Mouse sensitivity', S.sens.toFixed(1), () => { S.sens = clamp(S.sens - 0.1, 0.2, 3); Game.applySettings(); }, () => { S.sens = clamp(S.sens + 0.1, 0.2, 3); Game.applySettings(); });
+    row(0, 'Music volume', pct(S.music), () => { S.music = clamp(S.music - 0.1, 0, 1); Game.applySettings(); }, () => { S.music = clamp(S.music + 0.1, 0, 1); Game.applySettings(); });
+    row(0, 'Effects & voices', pct(S.sfx), () => { S.sfx = clamp(S.sfx - 0.1, 0, 1); Game.applySettings(); }, () => { S.sfx = clamp(S.sfx + 0.1, 0, 1); Game.applySettings(); });
+    head(0, 'CONTROLS');
+    row(0, 'Mouse sensitivity', S.sens.toFixed(1), () => { S.sens = clamp(S.sens - 0.1, 0.2, 3); Game.applySettings(); }, () => { S.sens = clamp(S.sens + 0.1, 0.2, 3); Game.applySettings(); });
+    row(0, 'Invert mouse Y', S.invert ? 'ON' : 'OFF', () => { S.invert = !S.invert; Game.applySettings(); }, () => { S.invert = !S.invert; Game.applySettings(); });
+    head(1, 'DISPLAY');
     const RM = ['GLYPH', 'SOLID', 'PIXEL'], rm = S.pixel ? 2 : S.solid ? 1 : 0, setRM = n => { n = (n + 3) % 3; S.solid = n === 1; S.pixel = n === 2; Game.applySettings(); };
-    row(4, 'Render mode', RM[rm], () => setRM(rm - 1), () => setRM(rm + 1));
-    row(5, 'Invert mouse Y', S.invert ? 'ON' : 'OFF', () => { S.invert = !S.invert; Game.applySettings(); }, () => { S.invert = !S.invert; Game.applySettings(); });
+    row(1, 'Render mode', RM[rm], () => setRM(rm - 1), () => setRM(rm + 1));
     const DET = ['NORMAL', 'HIGH', 'ULTRA', 'EXTREME', 'MAX'];
-    row(6, S.pixel ? 'Pixel resolution' : 'Glyph detail', S.pixel ? ([256, 320, 400, 480, 640][S.detail ?? 3] + ' px') : DET[S.detail ?? 3], () => { S.detail = clamp((S.detail ?? 3) - 1, 0, 4); Game.applySettings(); }, () => { S.detail = clamp((S.detail ?? 3) + 1, 0, 4); Game.applySettings(); });
-    row(7, 'Edge outlines', S.edges ? 'ON' : 'OFF', () => { S.edges = !S.edges; Game.applySettings(); }, () => { S.edges = !S.edges; Game.applySettings(); });
-    row(8, 'Field of view', (S.fov || 112) + '°', () => { S.fov = clamp((S.fov || 112) - 4, 90, 130); Game.applySettings(); }, () => { S.fov = clamp((S.fov || 112) + 4, 90, 130); Game.applySettings(); });
+    row(1, S.pixel ? 'Pixel resolution' : 'Glyph detail', S.pixel ? ([256, 320, 400, 480, 640][S.detail ?? 3] + ' px') : DET[S.detail ?? 3], () => { S.detail = clamp((S.detail ?? 3) - 1, 0, 4); Game.applySettings(); }, () => { S.detail = clamp((S.detail ?? 3) + 1, 0, 4); Game.applySettings(); });
+    row(1, 'Edge outlines', S.edges ? 'ON' : 'OFF', () => { S.edges = !S.edges; Game.applySettings(); }, () => { S.edges = !S.edges; Game.applySettings(); });
+    row(1, 'Field of view', (S.fov || 112) + '°', () => { S.fov = clamp((S.fov || 112) - 4, 90, 130); Game.applySettings(); }, () => { S.fov = clamp((S.fov || 112) + 4, 90, 130); Game.applySettings(); });
     // FX quality (post effects, particles); applied to R.quality every frame by UIS.draw
     const QN = ['LOW', 'MED', 'HIGH'], qv = S.quality ?? S.fx ?? (typeof R.quality === 'number' ? R.quality : 2);
     const setQ = v => { S.quality = clamp(v, 0, 2); S.fx = S.quality; if (typeof R.quality === 'number') { if (R.setQuality) R.setQuality(S.quality); else R.quality = S.quality; } Game.applySettings(); };
-    row(9, 'Effects quality', QN[qv], () => setQ(qv - 1), () => setQ(qv + 1));
+    row(1, 'Effects quality', QN[qv], () => setQ(qv - 1), () => setQ(qv + 1));
     const tg = () => { S.gunArt = S.gunArt === false; Game.applySettings(); };
-    row(10, 'Weapon models', S.gunArt === false ? '3D' : 'SPRITE', tg, tg);
-    UI.text(x + 3, y + 24, 'Lower quality if the frame rate drops.', C.dim);
-    if (UI.button(x + w / 2 - 6, y + 26, 12, '  BACK', { selected: true }) || Input.hit('Escape')) Game.setState(this.settingsFrom || 'title');
+    row(1, 'Weapon models', S.gunArt === false ? '3D' : 'SPRITE', tg, tg);
+    // column divider
+    HD.rect((x + 4 + cwid) * HD.cw, (y + 2) * HD.ch, 1, (h - 6) * HD.ch, C.cyan, 0.18);
+    UI.center(y + h - 4, 'Lower effects quality or pixel resolution if the frame rate drops.', C.dim);
+    if (UI.button(Math.floor(x + w / 2 - 6), y + h - 2, 12, '  BACK', { selected: true }) || Input.hit('Escape')) Game.setState(this.settingsFrom || 'title');
   },
   // ---------------- character creation ----------------
   creation() {
@@ -386,24 +400,33 @@ const UIS = {
     // (suppressed while an act title card owns the centre of the screen)
     if (Game.state === 'play' && !Overlay.card) TargetID.draw(dt);
     if (Game.state === 'play') this.crosshair(dt);
-    // ---- quest tracker (top left), messages under it ----
+    // ---- left column: quest tracker, then the event feed under it (newest at the bottom, at most 4) ----
     let my = this.objective();
-    for (let i = 0; i < Game.msgs.length; i++) {
-      const m = Game.msgs[i], k = clamp(m.t > 5 ? 1 - (m.t - 5) : 1, 0, 1), fs = 13 * u;
-      const tw = HD.measure(m.text, fs, 600);
-      HD.plateP(L.m, my, tw + 22 * u, 20 * u, 10 * u, 8 * u, 'br'); g.fillStyle = HD.css(0x02060a, 0.55 * k); g.fill(); g.lineWidth = 1; g.strokeStyle = HD.css(m.col, 0.35 * k); g.stroke();
+    const msgW = Math.min(380 * u, W * 0.32), ms = Game.msgs.slice(-4);
+    for (let i = 0; i < ms.length; i++) {
+      const m = ms[i], k = clamp(m.t > 5 ? 1 - (m.t - 5) : 1, 0, 1) * (i < ms.length - 3 ? 0.6 : 1), fs = 13 * u;
+      const tw = Math.min(HD.measure(m.text, fs, 600), msgW - 22 * u);
+      HD.plateP(L.m, my, tw + 22 * u, 20 * u, 10 * u, 8 * u, 'br'); g.fillStyle = HD.css(0x02060a, 0.6 * k); g.fill(); g.lineWidth = 1; g.strokeStyle = HD.css(m.col, 0.35 * k); g.stroke();
       HD.circle(L.m + 6 * u, my + 10 * u, 2.2 * u, m.col, Math.max(0.2, k));
-      HD.txt(m.text, L.m + 13 * u, my + 10.5 * u, fs, m.col, Math.max(0.2, k), 'left', 600, 0, 0, 0, false);
+      HD.txt(m.text, L.m + 13 * u, my + 10.5 * u, fs, m.col, Math.max(0.2, k), 'left', 600, 0, tw, 0, false);
       my += 23 * u;
     }
-    // ---- boss bar ----
+    this._leftY = my;   // bottom of the left column: incoming calls dock under it
+    // ---- boss bar: top centre, sized to the gap between the left column and the minimap so they never overlap ----
     const boss = Game.enemies.find(e => e.boss && !e.dead && !e.dormant);
     if (boss) {
-      const bw = Math.min(620 * u, W * 0.46), bx = (W - bw) / 2, by = L.m + 22 * u, f = clamp(boss.hp / boss.maxHp, 0, 1);
-      HD.txt(boss.name.toUpperCase(), W / 2, by - 10 * u, 14 * u, C.pink, 1, 'center', 800, 2, 0, 4 * u);
+      const side = Math.max(msgW, L.mm + 24 * u) + L.m + 28 * u;
+      const bw = Math.max(160 * u, Math.min(620 * u, W - side * 2)), bx = (W - bw) / 2, by = L.m + 22 * u, f = clamp(boss.hp / boss.maxHp, 0, 1);
+      HD.txt(boss.name.toUpperCase(), W / 2, by - 10 * u, 14 * u, C.pink, 1, 'center', 800, 2, bw, 4 * u);
       HD.bar(bx, by, bw, 9 * u, f, 0xff3cd0, 0x2a0820, 20);
       HD.brackets(bx - 6 * u, by - 5 * u, bw + 12 * u, 19 * u, 8 * u, C.pink, 0.9, 1.5 * u);
-      HD.txt(Math.round(f * 100) + '%', bx + bw + 12 * u, by + 4.5 * u, 11 * u, 0xffc0f0, 1, 'left', 700, 1);
+      HD.txt(Math.round(f * 100) + '%', W / 2, by + 20 * u, 11 * u, 0xffc0f0, 1, 'center', 700, 1);
+    }
+    // ---- wanted level: top centre (under the boss bar when there is one) ----
+    if (typeof Wanted !== 'undefined' && Wanted.level > 0) {
+      const wy = L.m + (boss ? 64 : 18) * u, hot = Wanted.calm < 1.5, blink = hot && Math.floor(Game.t * 4) % 2;
+      HD.txt('WANTED', W / 2, wy, 11 * u, blink ? 0x6aa8ff : 0xff4040, 1, 'center', 800, 2, 0, 3 * u);
+      HD.txt(Wanted.stars(), W / 2, wy + 17 * u, 18 * u, 0xffd040, 1, 'center', 700, 2, 0, 2 * u);
     }
     this.minimap();
     this.hudJuice(dt);
@@ -443,10 +466,11 @@ const UIS = {
     let rx = vx + 12 * u; const ry = vy + 79 * u;
     HD.txt('RESIST', rx, ry, 9 * u, 0x5a8a78, 1, 'left', 700, 0, 0, 1.5 * u, false); rx += 50 * u;
     [['PHY', res[0], 0xd0d8e0], ['NRG', res[1], 0x60d0ff], ['TOX', res[2], 0xa8ff3c]].forEach(([k, v2, c2]) => { HD.txt(k, rx, ry, 9 * u, c2, 0.8, 'left', 700, 0, 0, 1 * u, false); HD.txt(v2 + '%', rx + 26 * u, ry, 10.5 * u, 0xe8f4f8, 1, 'left', 600, 1, 0, 0, false); rx += 70 * u; });
-    // status chips above the panel
+    // status chips: one row above the vitals plate, clear of its VITALS tab
     let sx = vx;
-    const chip = (t, col) => { const tw = HD.measure(t, 10 * u, 800, 0, 1.5 * u) + 14 * u; HD.rr(sx, vy - 22 * u, tw, 16 * u, 3 * u); g.fillStyle = HD.css(col, 0.18); g.fill(); g.strokeStyle = HD.css(col, 0.8); g.lineWidth = 1; g.stroke(); HD.txt(t, sx + 7 * u, vy - 13.5 * u, 10 * u, col, 1, 'left', 800, 0, 0, 1.5 * u, false); sx += tw + 6 * u; };
-    if (p.berserk > 0) chip('BERSERK', C.red);
+    const chip = (t, col, a = 1) => { const tw = HD.measure(t, 10 * u, 800, 0, 1.5 * u) + 14 * u, cy = vy - 34 * u; HD.rr(sx, cy, tw, 16 * u, 3 * u); g.fillStyle = HD.css(col, 0.22 * a); g.fill(); g.strokeStyle = HD.css(col, 0.85 * a); g.lineWidth = 1; g.stroke(); HD.txt(t, sx + 7 * u, cy + 8.5 * u, 10 * u, col, a, 'left', 800, 0, 0, 1.5 * u, false); sx += tw + 6 * u; };
+    if (hf < 0.3 && !p.dead) chip('! CRITICAL', C.red, Math.floor(Game.t * 2) % 2 ? 1 : 0.55);
+    if (p.berserk > 0) chip('BERSERK', 0xff7050);
     if (p.antitox > 0) chip('TOXIN IMMUNE', 0xb0ff40);
     // --- centre: compass ---
     this.compass();
@@ -658,7 +682,7 @@ const UIS = {
       if (Input.hit('ArrowUp') || Input.hit('KeyW')) this.invSel = (this.invSel - 1 + list.length) % list.length;
       this.invSel = clamp(this.invSel, 0, list.length - 1);
     }
-    const maxRows = B.h - 7;
+    const maxRows = B.h - 9;
     const off = Math.max(0, this.invSel - maxRows + 1);
     let act = false;
     list.slice(off, off + maxRows).forEach((e, ii) => {
@@ -670,7 +694,8 @@ const UIS = {
     if (Input.hit('Enter') || Input.hit('KeyE')) act = true;
     const sel = list[this.invSel];
     const dx = B.x + lw + 5, dw = B.w - lw - 8;
-    UI.box(dx, ly - 1, dw, B.h - 6, 0x2a6a80, C.panel, 1, 'DETAILS', false);
+    const footRows = Math.ceil(Object.keys(AMMO).length / Math.max(1, Math.min(Object.keys(AMMO).length, Math.floor((B.w - 4) / 19))));
+    UI.box(dx, ly - 1, dw, B.h - 5 - footRows, 0x2a6a80, C.panel, 1, 'DETAILS', false);
     let yy = ly + 1;
     const line = (t, c = C.white) => { wrap(t, dw - 4).forEach(l => UI.text(dx + 2, yy++, l, c)); };
     if (sel && sel.w) {
@@ -713,9 +738,9 @@ const UIS = {
       if (I.type === 'use') { line('[ENTER] Use', C.amber); if (act) Game.useItem(sel.it); }
       else line('Key item.', C.dim);
     }
-    // ammo summary
-    let ax = B.x + 2; const ay = B.y + B.h - 2;
-    for (const k in AMMO) { const s = `${AMMO[k].name} ${p.ammo[k]}/${P.ammoMax(k)}`; UI.text(ax, ay, s, AMMO[k].color); ax += s.length + 3; }
+    // ammo summary: even columns across the panel foot, wrapping to a second row when they do not fit
+    const ak = Object.keys(AMMO), cols = Math.max(1, Math.min(ak.length, Math.floor((B.w - 4) / 19))), arows = Math.ceil(ak.length / cols), cwA = Math.floor((B.w - 4) / cols);
+    ak.forEach((k, i) => { const s = `${AMMO[k].name} ${p.ammo[k]}/${P.ammoMax(k)}`; UI.text(B.x + 2 + (i % cols) * cwA, B.y + B.h - 1 - arows + Math.floor(i / cols), s.slice(0, cwA - 1), AMMO[k].color); });
   },
   character() {
     const p = Game.player, B = this.panel('CHARACTER', 116, 42);
@@ -857,10 +882,16 @@ const UIS = {
     const B = this.panel('MAP · ' + L.def.name, R.ucols - 4, R.urows - 3);
     const cw = HD.cw, ch = HD.ch;
     const AX = (B.x + 2) * cw, AY = (B.y + 2) * ch, AW = (B.w - 4) * cw, AH = (B.h - 5) * ch;
-    const ts = Math.max(5 * u, Math.min(AW / L.w, AH / L.h, 26 * u));
-    const mw = L.w * ts, mh = L.h * ts;
-    const ox = mw <= AW ? AX + (AW - mw) / 2 : clamp(AX + AW / 2 - p.x * ts, AX + AW - mw, AX);
-    const oy = mh <= AH ? AY + (AH - mh) / 2 : clamp(AY + AH / 2 - p.y * ts, AY + AH - mh, AY);
+    // frame what has been explored (plus a margin) so a fresh district is not a speck in an empty panel
+    let x0 = L.w, y0 = L.h, x1 = 0, y1 = 0;
+    for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) if (Game.explored[y * L.w + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < x0) { x0 = 0; y0 = 0; x1 = L.w - 1; y1 = L.h - 1; }
+    x0 = Math.max(0, x0 - 2); y0 = Math.max(0, y0 - 2); x1 = Math.min(L.w - 1, x1 + 2); y1 = Math.min(L.h - 1, y1 + 2);
+    const ew = x1 - x0 + 1, eh = y1 - y0 + 1;
+    const ts = Math.max(5 * u, Math.min(AW / ew, AH / eh, 34 * u));
+    const mw = ew * ts, mh = eh * ts;
+    const ox = (mw <= AW ? AX + (AW - mw) / 2 : clamp(AX + AW / 2 - (p.x - x0) * ts, AX + AW - mw, AX)) - x0 * ts;
+    const oy = (mh <= AH ? AY + (AH - mh) / 2 : clamp(AY + AH / 2 - (p.y - y0) * ts, AY + AH - mh, AY)) - y0 * ts;
     g.save(); g.beginPath(); g.rect(AX, AY, AW, AH); g.clip();
     const seen = (x, y) => Game.explored[y * L.w + x];
     for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {

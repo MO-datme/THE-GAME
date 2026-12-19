@@ -19,7 +19,36 @@ const Art = {
       const im = new Image(); im.src = 'data:image/png;base64,' + D[k]; this.img[k] = im;
       ps.push(im.decode ? im.decode().catch(() => {}) : new Promise(r => { im.onload = im.onerror = r; }));
     }
-    return this.ready = Promise.all(ps);
+    return this.ready = Promise.all(ps).then(() => this.recolor());
+  },
+  // Spit Gland and Gutburst were generated from the same purple flesh-gun as the Bloom Spitter and read as one
+  // weapon: re-hue their purple flesh (hands, skin and slime keep their colours) so each has its own look.
+  RECOLOR: { spitgland: { to: 62, sat: 1.7 }, gutburst: { to: 354, sat: 1.8 } },
+  recolor() {
+    const tasks = [];
+    for (const id in this.RECOLOR) for (const pre of ['gun_', 'gunrp_', 'icon_']) {
+      const im = this.img[pre + id]; if (!this.ok(im)) continue;
+      const { to, sat } = this.RECOLOR[id];
+      const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+      for (let i = 0; i < a.length; i += 4) {
+        if (!a[i + 3]) continue;
+        const r = a[i] / 255, gg = a[i + 1] / 255, b = a[i + 2] / 255, mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 2, dl = mx - mn;
+        if (dl < 0.06) continue;
+        const sv = dl / (1 - Math.abs(2 * l - 1) || 1);
+        let h = mx === r ? ((gg - b) / dl) % 6 : mx === gg ? (b - r) / dl + 2 : (r - gg) / dl + 4; h = (h * 60 + 360) % 360;
+        if (h < 250 || h > 340 || sv < 0.12) continue;     // only the purple-magenta flesh
+        const nh = (to + (h - 290) * 0.5 + 360) % 360, ns = Math.min(1, sv * sat);
+        const C = (1 - Math.abs(2 * l - 1)) * ns, X = C * (1 - Math.abs((nh / 60) % 2 - 1)), m = l - C / 2;
+        const [r1, g1, b1] = nh < 60 ? [C, X, 0] : nh < 120 ? [X, C, 0] : nh < 180 ? [0, C, X] : nh < 240 ? [0, X, C] : nh < 300 ? [X, 0, C] : [C, 0, X];
+        a[i] = (r1 + m) * 255; a[i + 1] = (g1 + m) * 255; a[i + 2] = (b1 + m) * 255;
+      }
+      g.putImageData(d, 0, 0);
+      const out = new Image(); out.src = c.toDataURL(); this.img[pre + id] = out;
+      tasks.push(out.decode ? out.decode().catch(() => {}) : new Promise(r => { out.onload = out.onerror = r; }));
+    }
+    return Promise.all(tasks);
   },
   id(key) { let k = String(key || ''); if (k.startsWith('npc_')) k = k.slice(4);
     // street walkers wear one of the generated crowd archetypes (crowd_<n>), when that art is packed
@@ -30,6 +59,7 @@ const Art = {
   sprite(key) { if (!this.on) return null; const im = this.img['spr_' + this.id(key)]; return this.ok(im) ? im : null; },
   gun(id) { if (!this.on) return null; const im = this.img['gun_' + id]; return this.ok(im) ? im : null; },
   gunReload(id) { if (!this.on) return null; const im = this.img['gunr_' + id]; return this.ok(im) ? im : null; },   // optional reload frames strip
+  gunParts(id) { if (!this.on) return null; const im = this.img['gunrp_' + id]; return this.ok(im) ? im : null; },   // procedural reload parts (tools/reload_pack.py)
   item(key) { if (!this.on) return null; const im = this.img['item_' + key]; return this.ok(im) ? im : null; },   // pickup / prop sprite
   icon(id) { if (!this.on) return null; const im = this.img['icon_' + id]; return this.ok(im) ? im : null; },
   headCache: {},
@@ -75,6 +105,14 @@ const Art = {
     g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = 0.28; g.imageSmoothingEnabled = true; g.drawImage(q, 0, 0, W, H); g.restore();
     P.crt = true;
   },
+  // opaque pixel box [x0, y0, x1, y1] of view cell cv, in cell pixels (cached per image and cell)
+  opaqueBox(im, cv, cw, ch) {
+    const c = im._ob || (im._ob = []); if (c[cv]) return c[cv];
+    const k = document.createElement('canvas'); k.width = cw; k.height = ch; const g = k.getContext('2d'); g.drawImage(im, cv * cw, 0, cw, ch, 0, 0, cw, ch);
+    const d = g.getImageData(0, 0, cw, ch).data; let x0 = cw, y0 = ch, x1 = 0, y1 = 0;
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (d[(y * cw + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x >= x1) x1 = x + 1; if (y < y0) y0 = y; if (y >= y1) y1 = y + 1; }
+    return c[cv] = x1 > x0 ? [x0, y0, x1, y1] : [0, 0, cw, ch];
+  },
   cells(im) { return { n: 5, cw: Math.floor(im.naturalWidth / 5), ch: im.naturalHeight }; },   // tools/art_pack.py always writes 5 cells
   // frames for view v of Sprites object o -> [6 textures]
   frames(o, v, im) {
@@ -86,45 +124,77 @@ const Art = {
     const out = [];
     // real generated walk/attack frames for the front (v0) and side (v2) views, when present
     const an = this.on && (v === 0 || v === 2) && this.img['anim_' + this.id(o.key)], anOk = this.ok(an), ab = v === 2 ? 3 : 0;
-    const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; };
-    const blit = (g) => g.drawImage(im, cv * cw, 0, cw, ch, x0, y0, dw, dh);
+    const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingEnabled = false; return [c, g]; };
+    // feet on the floor: the billboard's bottom edge is the floor, so drop each cell by its transparent rows under the
+    // lowest opaque pixel (the generated cells carry 0-10 px of air below the feet, some walk cells far more)
+    const drop = (img, cell) => (ch - this.opaqueBox(img, cell, cw, ch)[3]) * s;
+    const yv = y0 + drop(im, cv);
+    const blit = (g) => g.drawImage(im, cv * cw, 0, cw, ch, x0, yv, dw, dh);
+    // the walk shear, attack swell and pain recoil below move the art; keep its opaque pixels inside the canvas
+    // (the texture is the billboard, so anything past its edge is cut off): scale the move down about the feet
+    // and slide it back in when it would spill. Uses the cell's opaque box, not the cell, so most frames are untouched.
+    const ob = this.opaqueBox(im, cv, cw, ch), bx = [x0 + ob[0] * s, yv + ob[1] * s, x0 + ob[2] * s, yv + ob[3] * s];
+    const contain = (g) => {
+      const m = g.getTransform(), pts = [[bx[0], bx[1]], [bx[2], bx[1]], [bx[0], bx[3]], [bx[2], bx[3]]].map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]);
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
+      const M = 1;   // keep a pixel of air so a texel never sits on the texture's edge
+      if (l >= M && r <= W - M && t >= M && b <= H) return;
+      const k = Math.min(1, (W - 2 * M) / (r - l), (H - M) / (b - t)), ax = W / 2, ay = b;   // shrink about the lowest point (the feet)
+      const nl = ax + (l - ax) * k, nr = ax + (r - ax) * k, nt = ay + (t - ay) * k, nb = b;
+      const dx = nl < M ? M - nl : nr > W - M ? W - M - nr : 0, dy = nb > H ? H - nb : nt < M ? M - nt : 0;
+      g.setTransform(new DOMMatrix().translate(dx + ax, dy + ay).scale(k).translate(-ax, -ay).multiply(m));
+    };
     const flash = (g, mx, my, r) => {
+      mx = Math.max(r + 1, Math.min(W - r - 1, mx)); my = Math.max(r * 1.2, Math.min(H - r * 1.2, my));   // keep the whole flash on the texture
       g.fillStyle = '#fff2a0'; g.beginPath(); g.moveTo(mx - r, my); g.lineTo(mx, my - r * 1.2); g.lineTo(mx + r, my); g.lineTo(mx, my + r * 1.2); g.closePath(); g.fill();
       g.fillStyle = '#ffffff'; g.beginPath(); g.arc(mx, my, r * 0.4, 0, Math.PI * 2); g.fill();
+    };
+    // last word on the feet: slide the finished frame down so its lowest opaque row is the canvas's bottom row
+    // (the pain recoil and walk shear turn the art about a point, and contain() works on the turned bounding box,
+    // so a foot could end up a few pixels up)
+    const settle = (c, g) => {
+      const d = g.getImageData(0, 0, W, H).data; let yb = H;
+      const rowOpaque = y => { for (let x = 0, i = y * W * 4 + 3; x < W; x++, i += 4) if (d[i] > 40) return true; return false; };
+      while (yb > 1 && !rowOpaque(yb - 1)) yb--;
+      if (yb < H) { const im = g.getImageData(0, 0, W, yb); g.clearRect(0, 0, W, H); g.putImageData(im, 0, H - yb); }
     };
     const tint = (g, col) => { g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, W, H); g.restore(); };
     for (let f = 0; f < 6; f++) {
       if (f === 5 && v) { out.push(o.views[0][5]); continue; }
       const [c, g] = mk();
       g.save();
-      if (anOk && f >= 1 && f <= 3) { g.drawImage(an, (ab + f - 1) * cw, 0, cw, ch, x0, y0, dw, dh); g.restore();
+      if (anOk && f >= 1 && f <= 3) { const ya = y0 + drop(an, ab + f - 1); g.drawImage(an, (ab + f - 1) * cw, 0, cw, ch, x0, ya, dw, dh); g.restore();
         const mz = f === 3 && (this.MUZZLE[this.id(o.key)] || [])[v === 2 ? 1 : 0];   // generated attack frames that came out without a flash
-        if (mz) flash(g, x0 + dw * mz[0], y0 + dh * mz[1], W * 0.07);
-        out.push(Sprites.tex(c)); continue; }
+        if (mz) flash(g, x0 + dw * mz[0], ya + dh * mz[1], W * 0.07);
+        settle(c, g); out.push(Sprites.tex(c, true)); continue; }
       if (f === 1 || f === 2) { // walk: shear from the feet + a small bob
         const k = (f === 1 ? 1 : -1) * 0.045;
-        g.translate(W / 2, H); g.transform(1, 0, -k, 0.975, 0, 0); g.translate(-W / 2, -H); blit(g);
+        g.translate(W / 2, H); g.transform(1, 0, -k, 0.975, 0, 0); g.translate(-W / 2, -H); contain(g); blit(g);
       } else if (f === 3) { // attack: lunge toward the facing side, swell slightly
-        g.translate(W / 2 + fwd * W * 0.04, H); g.scale(1.05, 1.03); g.transform(1, 0, -fwd * 0.06, 1, 0, 0); g.translate(-W / 2, -H); blit(g);
+        g.translate(W / 2 + fwd * W * 0.04, H); g.scale(1.05, 1.03); g.transform(1, 0, -fwd * 0.06, 1, 0, 0); g.translate(-W / 2, -H); contain(g); blit(g);
       } else if (f === 4) { // pain: recoil backwards
-        g.translate(W / 2, H); g.rotate(-0.12 - fwd * 0.05); g.translate(-W / 2, -H); blit(g);
+        g.translate(W / 2, H); g.rotate(-0.12 - fwd * 0.05); g.translate(-W / 2, -H); contain(g); blit(g);
       } else if (f === 5) { // corpse: the front view laid flat on a pool of blood (or oil)
-        const sc = Math.min(W * 0.96 / dh, (H * 0.6) / dw), lw = dh * sc, lh = dw * sc;
+        const sc = Math.min(W * 0.96 / dh, (H * 0.6) / dw);
         g.fillStyle = spr.kind === 'drone' || spr.kind === 'turret' || spr.kind === 'warden' ? 'rgba(20,20,24,0.8)' : 'rgba(90,6,10,0.9)';
         g.beginPath(); g.ellipse(W / 2, H - 3, W * 0.47, Math.max(3, H * 0.05), 0, 0, Math.PI * 2); g.fill();
-        if (spr.kind === 'humanoid') { g.translate(W / 2, H - lh / 2 - 1); g.rotate(-Math.PI / 2); g.drawImage(im, 0, 0, cw, ch, -lh / 2, -lw / 2, lh, lw); }
-        else { const sh = dh * 0.42; g.drawImage(im, 0, 0, cw, ch, x0, H - sh - 1, dw, sh); } // creatures and machines: crumpled flat
+        // only the opaque part of the front cell is laid down, so the body lies on the pool: drawing the whole cell put
+        // its transparent side margin under the body once it was turned flat, and the corpse hovered above the blood
+        const o0 = this.opaqueBox(im, 0, cw, ch), ow = o0[2] - o0[0], oh = o0[3] - o0[1], k = sc * s;
+        if (spr.kind === 'humanoid') { const tw = ow * k, tl = oh * k; g.translate(W / 2, H - tw / 2 - 1); g.rotate(-Math.PI / 2); g.drawImage(im, o0[0], o0[1], ow, oh, -tw / 2, -tl / 2, tw, tl); }
+        else { const sh = oh * s * 0.42; g.drawImage(im, o0[0], o0[1], ow, oh, x0 + o0[0] * s, H - sh - 1, ow * s, sh); } // creatures and machines: crumpled flat
       } else blit(g);
       g.restore();
       if (f === 4) tint(g, 'rgba(255,40,40,0.38)');
       if (f === 5) tint(g, 'rgba(10,0,4,0.35)');
       if (f === 3) {
         tint(g, 'rgba(255,255,255,0.12)');
-        if (gun && front > -0.8) { // muzzle flash at the weapon side
-          flash(g, W / 2 + (Math.abs(front) > 0.6 ? -dw * 0.12 : dw * 0.46 * Math.sign(fwd || 1)), y0 + dh * 0.45, W * 0.09);
+        if (gun && front > -0.3) { // muzzle flash at the weapon side (not on views from behind, where it sat on the back)
+          flash(g, W / 2 + (Math.abs(front) > 0.6 ? -dw * 0.12 : dw * 0.46 * Math.sign(fwd || 1)), yv + dh * 0.45, W * 0.09);
         }
       }
-      out.push(Sprites.tex(c));
+      if (f !== 5) settle(c, g);
+      out.push(Sprites.tex(c, true));
     }
     return out;
   }

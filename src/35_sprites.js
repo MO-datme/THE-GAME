@@ -3,9 +3,16 @@
 // ===================================================================
 const Sprites = {
   cache: {},
-  tex(cv) {
+  // mip: world billboards (R.spriteMaterial). The scene is rendered far below screen resolution, so a 128px
+  // sprite frame is usually minified 2-6x; with a plain nearest filter every screen pixel then grabs one random
+  // texel (a speck of grime, a stray outline pixel) and the figure turns to shimmering garbled noise. Mipmaps
+  // average the art down first. Alpha is premultiplied so the averaging doesn't drag transparent black into the
+  // edges (spriteMaterial un-premultiplies). Magnification stays nearest, so close-ups keep their crisp pixels.
+  tex(cv, mip) {
     const t = new THREE.CanvasTexture(cv);
-    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+    t.magFilter = THREE.NearestFilter;
+    if (mip) { t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.premultiplyAlpha = true; }
+    else { t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; }
     return t;
   },
   // returns { frames:[tex x6] (front view), views:[...], view(v) -> frames for view v (0 front .. 4 back) }
@@ -36,7 +43,7 @@ const Sprites = {
         g.restore(); }
       if (f !== 5 && (k === 'mother' || k === 'warden' || k === 'turret')) this.shade(g, W, H);
       this.u = 1;
-      frames.push(this.tex(cv));
+      frames.push(this.tex(cv, true));
     }
     return frames;
   },
@@ -392,9 +399,9 @@ const Sprites = {
   icon(key) {
     if (this.cache['i_' + key]) return this.cache['i_' + key];
     const wi = key.startsWith('w_') && typeof Art !== 'undefined' && Art.icon(key.slice(2));
-    if (wi) { const c = document.createElement('canvas'); c.width = wi.naturalWidth; c.height = wi.naturalHeight; c.getContext('2d').drawImage(wi, 0, 0); return this.cache['i_' + key] = this.tex(c); }
+    if (wi) { const c = document.createElement('canvas'); c.width = wi.naturalWidth; c.height = wi.naturalHeight; c.getContext('2d').drawImage(wi, 0, 0); return this.cache['i_' + key] = this.tex(c, true); }
     const ia = typeof Art !== 'undefined' && Art.item(key);
-    if (ia) { const c = document.createElement('canvas'); c.width = ia.naturalWidth; c.height = ia.naturalHeight; c.getContext('2d').drawImage(ia, 0, 0); const t = this.tex(c); t.aspect = c.width / c.height; return this.cache['i_' + key] = t; }
+    if (ia) { const c = document.createElement('canvas'); c.width = ia.naturalWidth; c.height = ia.naturalHeight; c.getContext('2d').drawImage(ia, 0, 0); const t = this.tex(c, true); t.aspect = c.width / c.height; return this.cache['i_' + key] = t; }
     if (key.startsWith('w_')) key = 'weapon';
     const W = 32, H = 32;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -436,7 +443,10 @@ const Sprites = {
       case 'fire': this.ell(g, 16, 22, 10, 9, '#ff6020'); this.ell(g, 16, 18, 6, 9, '#ffc040'); this.ell(g, 16, 16, 3, 5, '#ffffc0'); this.rr(g, 6, 26, 20, 6, '#3a3a3a', 2); break;
       default: box('#808080');
     }
-    const t = this.tex(cv);
+    // sit the drawing on the bottom edge (the billboard's bottom is the floor); several icons had 2-8 px of air under them
+    { const d = g.getImageData(0, 0, W, H).data; let yb = H; while (yb > 1 && ![...Array(W).keys()].some(x => d[((yb - 1) * W + x) * 4 + 3] > 40)) yb--;
+      if (yb < H) { const im = g.getImageData(0, 0, W, yb); g.clearRect(0, 0, W, H); g.putImageData(im, 0, H - yb); } }
+    const t = this.tex(cv, true);
     return this.cache['i_' + key] = t;
   }
 };

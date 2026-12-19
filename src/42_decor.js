@@ -79,14 +79,14 @@ const Decor = {
         for (const [dx, dy] of dirs) {
           const B = L.T(x + dx, y + dy); if (!isBld(B)) continue;
           if (occ.has(x + ',' + y + ',' + dx + ',' + dy)) continue;
-          const wallTop = ceil !== null ? ceil : B.h;
+          const wallTop = Math.min(ceil !== null ? ceil : 99, B.h || 0);   // a partition under a high ceiling stops at its own top
           // face plane position & along-axis
           const fx = x + 0.5 + dx * 0.5, fz = y + 0.5 + dy * 0.5;
           const ax = dy !== 0 ? 1 : 0, az = dx !== 0 ? 1 : 0; // along-wall axis
           const nx = -dx, nz = -dy;                         // normal into the open tile
           const along = RR(-0.32, 0.32);
           const px = fx + ax * along, pz = fz + az * along;
-          const ry = dx !== 0 ? 0 : Math.PI / 2;
+          const ry = dx !== 0 ? Math.PI / 2 : 0;   // turns a box's x size onto the along-wall axis
           const r = R1();
           if (clean && !(r >= 0.26 && r < 0.42)) continue; // the Lid: no pipes, no AC, no buzzing tubes
           if (r < 0.14 && wallTop > f + 2.2) { // AC unit with fan grille
@@ -103,9 +103,9 @@ const Decor = {
             for (let i = -2; i <= 2; i++) box(0.025, 0.3, 0.025, fx + ax * i * 0.2 + nx * 0.3, hy + 0.17, fz + az * i * 0.2 + nz * 0.3, 0x6a7078);
             box(0.9, 0.025, 0.025, fx + nx * 0.3, hy + 0.32, fz + nz * 0.3, 0x6a7078, MAT.METAL, false, ry);
             if (R1() < 0.5) box(0.3, 0.2, 0.02, fx + nx * 0.02 + ax * 0.2, hy + 0.35, fz + nz * 0.02 + az * 0.2, pk(NEONS), MAT.WINDOW, true, ry); // lit window behind
-          } else if (r < 0.42 && outdoor) { // awning (slanted) with neon trim
+          } else if (r < 0.42 && outdoor && wallTop > f + 2.1) { // awning (slanted) with neon trim
             const hy = f + RR(1.5, 1.9), col = pk([0x803040, 0x305070, 0x406030, 0x705020, 0x3a3a48]);
-            add(BOX, col, MAT.BRICK, false, fx + nx * 0.28, hy, fz + nz * 0.28, dx !== 0 ? 0 : 0.45 * Math.sign(nz), ry, dx !== 0 ? -0.45 * Math.sign(nx) : 0, dx !== 0 ? 0.6 : 0.95, 0.04, dx !== 0 ? 0.95 : 0.6);
+            add(BOX, col, MAT.BRICK, false, fx + nx * 0.28, hy, fz + nz * 0.28, dx !== 0 ? 0 : 0.45 * Math.sign(nz), 0, dx !== 0 ? -0.45 * Math.sign(nx) : 0, dx !== 0 ? 0.6 : 0.95, 0.04, dx !== 0 ? 0.95 : 0.6);
             box(dx !== 0 ? 0.03 : 0.95, 0.03, dx !== 0 ? 0.95 : 0.03, fx + nx * 0.55, hy - 0.14, fz + nz * 0.55, pk(NEONS), MAT.NEON, true);
           } else if (r < 0.5) { // vertical neon tube
             const col = pk(NEONS), h0 = f + RR(0.9, 1.6), h1 = Math.min(wallTop - 0.2, h0 + RR(0.8, 2.5));
@@ -126,7 +126,7 @@ const Decor = {
             const col = pk(NEONS);
             add(PLANE, mulCol(col, 0.42), MAT.LIQUID, true, x + RR(0.25, 0.75), f + 0.012, y + RR(0.25, 0.75), -Math.PI / 2, 0, R1() * 3, RR(0.4, 0.9), RR(0.3, 0.7), 1);
           } else if (fr < 0.17 && nearWall) { // debris pile hugging the wall
-            for (let i = 0; i < 3 + R1() * 4; i++) box(RR(0.08, 0.25), RR(0.05, 0.16), RR(0.08, 0.25), x + RR(0.15, 0.85), f + 0.06, y + RR(0.15, 0.85), pk([0x3a3a3e, 0x4a4030, 0x2a3028, 0x505060]), MAT.METAL, false, R1() * 3);
+            for (let i = 0; i < 3 + R1() * 4; i++) { const dh = RR(0.05, 0.16); box(RR(0.08, 0.25), dh, RR(0.08, 0.25), x + RR(0.15, 0.85), f + dh / 2, y + RR(0.15, 0.85), pk([0x3a3a3e, 0x4a4030, 0x2a3028, 0x505060]), MAT.METAL, false, R1() * 3); }
           } else if (outdoor && ceil === null && fr < 0.205 && nearWall) { // street lamp
             const lx = x + 0.5, lz = y + 0.5; let ox = 0, oz = 0;
             for (const [dx, dy] of dirs) if (L.T(x + dx, y + dy).solid) { ox = dx * 0.38; oz = dy * 0.38; break; }
@@ -148,10 +148,14 @@ const Decor = {
             while (a < 8 && open(x - dx * (a + 1), y - dy * (a + 1))) a++;
             while (b < 8 && open(x + dx * (b + 1), y + dy * (b + 1))) b++;
             const span = a + b + 1; if (span < 2 || span > 9) continue;
-            if (!L.T(x - dx * (a + 1), y - dy * (a + 1)).solid || !L.T(x + dx * (b + 1), y + dy * (b + 1)).solid) continue;
-            const sx = x - dx * a + (dx ? 0 : 0.5) - dx * 0, sz = y - dy * a + (dy ? 0 : 0.5);
-            const ex = x + dx * (b + 1) + (dx ? 0 : 0), ez = y + dy * (b + 1) + (dy ? 0 : 0);
-            const hy = RR(2.8, 4.2), sag = RR(0.3, 0.8), segs = Math.max(4, span * 3);
+            const WA = L.T(x - dx * (a + 1), y - dy * (a + 1)), WB = L.T(x + dx * (b + 1), y + dy * (b + 1));
+            // both ends must be real walls tall enough to hold the cable (wrecks and low walls left cables hanging in the air)
+            if (!WA.solid || !WB.solid || WA.low || WB.low) continue;
+            const wTop = Math.min(WA === L.OOB ? 9 : WA.h || 0, WB === L.OOB ? 9 : WB.h || 0);
+            if (wTop < 3) continue;
+            const sx = x - dx * a + (dx ? 0 : 0.5), sz = y - dy * a + (dy ? 0 : 0.5);
+            const ex = x + dx * (b + 1) + (dx ? 0 : 0.5), ez = y + dy * (b + 1) + (dy ? 0 : 0.5);
+            const hy = RR(2.8, Math.min(4.2, wTop - 0.1)), sag = RR(0.3, 0.8), segs = Math.max(4, span * 3);
             const ox = dx ? 0 : RR(0.2, 0.8), oz = dy ? 0 : RR(0.2, 0.8);
             const lantern = R1() < 0.6, lc = pk(NEONS);
             for (let i = 0; i < segs; i++) {
@@ -162,7 +166,7 @@ const Decor = {
               const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]);
               const pitch = Math.atan2(p1[1] - p0[1], dx ? (p1[0] - p0[0]) : (p1[2] - p0[2]));
               box(dx ? len : 0.025, 0.025, dy ? len : 0.025, mx, my, mz, 0x15161a, MAT.METAL, false, 0, dy ? -pitch : 0, dx ? pitch : 0);
-              if (lantern && i % 3 === 1) { box(0.1, 0.14, 0.1, mx, my - 0.12, mz, lc, MAT.NEON, true); }
+              if (lantern && i % 3 === 1) { box(0.1, 0.14, 0.1, mx, my - 0.08, mz, lc, MAT.NEON, true); }   // hangs off the cable (was 4 cm under it)
             }
           }
         }
@@ -184,7 +188,7 @@ const Decor = {
           box(1.45, 0.75, 0.08, x + 0.5, t.h + 0.95, y + 0.5, col, MAT.NEON, true, ry);
           box(0.05, 0.5, 0.05, x + 0.5, t.h + 0.25, y + 0.5, 0x30343a);
         } else if (rr < 0.16) { // setback block (stepped skyline)
-          box(RR(0.4, 0.9), RR(0.4, 1.4), RR(0.4, 0.9), x + 0.5, t.h + 0.35, y + 0.5, 0x2a2e38, MAT.WALL);
+          const sh = RR(0.4, 1.4); box(RR(0.4, 0.9), sh, RR(0.4, 0.9), x + 0.5, t.h + sh / 2, y + 0.5, 0x2a2e38, MAT.WALL);
         }
         // convex street corners get a column so the block outline is not a hard right angle
         for (const [cx, cy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
@@ -218,8 +222,8 @@ const Decor = {
       const wallDir = (x, y) => { for (const [dx, dy] of dirs) { const B = L.T(x + dx, y + dy); if (B.solid && B !== L.OOB) return [dx, dy]; } return null; };
       // palettes per district
       const PAL = {
-        rustline: { bag: [0x3c4838, 0x485058, 0x5c5c48, 0x786445], paper: [0xa8a090, 0x908878, 0xc0b8a0], box: [0x7a5a34, 0x6a4c2c, 0x8a6a40], can: [0xc03030, 0x3070c0, 0xc0c040, 0x40a040, 0xa0a0a8] },
-        market: { bag: [0x5c3c5c, 0x3c4868, 0x684848], paper: [0xe0c0d0, 0xd0d0b0, 0xb0d0e0], box: [0x8a6a40, 0x7a5030, 0x9a7a4a], can: [0xff4fb0, 0x40e0ff, 0xffc040, 0xa8ff3c, 0xe0e0e0] },
+        rustline: { bag: [0x3c4838, 0x485058, 0x5c5c48, 0x786445], paper: [0xa8a090, 0x908878, 0xc0b8a0], box: [0x7a5a34, 0x6a4c2c, 0x8a6a40], can: [0x8a3028, 0x34587a, 0x8a8434, 0x3a6a3a, 0x7a7a80] },
+        market: { bag: [0x5c3c5c, 0x3c4868, 0x684848], paper: [0x9a8a86, 0x8e8a74, 0x7e8a90], box: [0x8a6a40, 0x7a5030, 0x9a7a4a], can: [0x8a3a62, 0x3a6a78, 0x8a6a30, 0x5a7a34, 0x8a8a88] },
         drain: { bag: [0x3c4828, 0x485838, 0x5c5c38], paper: [0x6a6a50, 0x787857], box: [0x785f3e, 0x786445], can: [0x5a6a40, 0x6a5040, 0x6b786b] },
         tower: { bag: [0x646c78, 0x485058], paper: [0xe8eef4, 0xd0d8e0, 0xf0f0f0], box: [0xb0b8c0, 0x8a9098], can: [0xe0e8f0, 0x40e0ff, 0x9aa4b0] }
       }[id] || null;
@@ -234,7 +238,7 @@ const Decor = {
             const px = x + RR(0.08, 0.92), pz = y + RR(0.08, 0.92), r = R1();
             if (r < 0.32) add(PLANE, pk(PAL.paper), MAT.WALL, false, px, f + 0.008, pz, -Math.PI / 2, 0, R1() * 6, RR(0.25, 0.45), RR(0.3, 0.55), 1); // paper / flyers
             else if (r < 0.5) cyl(0.05, 0.16, px, f + 0.05, pz, pk(PAL.can), MAT.METAL, false, Math.PI / 2, R1() * 6);             // can on its side
-            else if (r < 0.62) { for (let c = 0; c < 4; c++) box(0.02, 0.02, 0.05, px + RR(-0.15, 0.15), f + 0.008, pz + RR(-0.1, 0.1), brass, MAT.METAL, false, R1() * 6); } // spent casings
+            else if (r < 0.62) { for (let c = 0; c < 4; c++) box(0.02, 0.02, 0.05, clamp(px + RR(-0.15, 0.15), x + 0.04, x + 0.96), f + 0.008, clamp(pz + RR(-0.1, 0.1), y + 0.04, y + 0.96), brass, MAT.METAL, false, R1() * 6); } // spent casings
             else if (r < 0.74) box(RR(0.12, 0.32), RR(0.05, 0.12), RR(0.12, 0.3), px, f + 0.04, pz, pk([0x707078, 0x786850, 0x505060, 0x5c5c5c]), MAT.METAL, false, R1() * 6); // rubble chunk
             else if (r < 0.82 && id !== 'tower') sph(RR(0.08, 0.15), px, f + 0.04, pz, pk([0x6a5a40, 0x61784b, 0x786f6c]), MAT.WALL, false, 1, 0.4, 1); // food scrap / mush
             else if (r < 0.9) { // floor cable snaking
@@ -252,15 +256,20 @@ const Decor = {
               for (let b = 0; b < 2 + R1() * 4; b++) sph(RR(0.13, 0.2), bx + RR(-0.25, 0.25), f + 0.12 + (b > 2 ? 0.14 : 0), bz + RR(-0.25, 0.25), pk(PAL.bag), MAT.WALL, false, 1, 0.75, 1);
             } else if (wd && q < 0.12) { // cardboard boxes stacked
               const bx = x + 0.5 + wd[0] * 0.25, bz = y + 0.5 + wd[1] * 0.25;
-              for (let b = 0; b < 1 + R1() * 3; b++) { const s = RR(0.2, 0.34); box(s, s * 0.8, s, bx + RR(-0.15, 0.15), f + s * 0.4 + b * 0.24, bz + RR(-0.15, 0.15), pk(PAL.box), MAT.WALL, false, R1()); }
+              let sy = f, ls = 0.4; for (let b = 0; b < 1 + R1() * 3; b++) { const s = Math.min(ls, RR(0.2, 0.34)), j = b ? 0.04 : 0.15; box(s, s * 0.8, s, bx + RR(-j, j), sy + s * 0.4, bz + RR(-j, j), pk(PAL.box), MAT.WALL, false, R1()); sy += s * 0.8; ls = s; }
             } else if (q < 0.145 && !indoor) { // tyre(s)
               tor(0.16, x + RR(0.3, 0.7), f + 0.04, y + RR(0.3, 0.7), 0x38383c, MAT.METAL);
               if (R1() < 0.5) tor(0.16, x + RR(0.3, 0.7), f + 0.1, y + RR(0.3, 0.7), 0x48484c, MAT.METAL);
             } else if (q < 0.16 && !indoor) { // abandoned shopping cart (tipped sometimes)
               const cx2 = x + 0.5, cz2 = y + 0.5, ry = R1() * 6, tip = R1() < 0.4 ? 1.3 : 0, M = 0x8a9098;
-              const cg = (w, h, d, ox, oy, oz) => add(BOX, M, MAT.METAL, false, cx2 + Math.cos(ry) * ox - Math.sin(ry) * oz, f + oy, cz2 + Math.sin(ry) * ox + Math.cos(ry) * oz, 0, -ry, tip, w, h, d);
-              cg(0.5, 0.02, 0.32, 0, 0.32, 0); cg(0.5, 0.25, 0.02, 0, 0.45, 0.16); cg(0.5, 0.25, 0.02, 0, 0.45, -0.16); cg(0.02, 0.25, 0.32, 0.25, 0.45, 0); cg(0.02, 0.25, 0.32, -0.25, 0.45, 0); cg(0.03, 0.3, 0.03, -0.28, 0.2, 0.1);
-              if (!tip) for (const [ox, oz] of [[0.2, 0.13], [0.2, -0.13], [-0.2, 0.13], [-0.2, -0.13]]) cyl(0.04, 0.03, cx2 + ox, f + 0.04, cz2 + oz, 0x484848, MAT.METAL, false, Math.PI / 2);
+              // parts in cart space (x along the cart, y up), tipped about the cart's long axis, then yawed; the whole cart
+              // is dropped so its lowest corner is on the floor (before, a tipped cart's parts each turned about their own
+              // centres and hung in the air, and the wheels were not turned with the basket)
+              const parts = [[0.5, 0.02, 0.32, 0, 0.32, 0], [0.5, 0.25, 0.02, 0, 0.45, 0.16], [0.5, 0.25, 0.02, 0, 0.45, -0.16], [0.02, 0.25, 0.32, 0.25, 0.45, 0], [0.02, 0.25, 0.32, -0.25, 0.45, 0], [0.03, 0.42, 0.03, -0.28, 0.32, 0.1]];
+              for (const [ox, oz] of [[0.2, 0.13], [0.2, -0.13], [-0.2, 0.13], [-0.2, -0.13]]) parts.push([0.025, 0.25, 0.025, ox, 0.19, oz], [0.06, 0.08, 0.025, ox, 0.04, oz]);   // legs + wheels
+              const ct = Math.cos(tip), st = Math.sin(tip), tz = (ox, oy) => [ox * ct - oy * st, ox * st + oy * ct];
+              let low = 9; for (const [w, h, d, ox, oy] of parts) for (const sx of [-1, 1]) for (const sy of [-1, 1]) low = Math.min(low, tz(ox + sx * w / 2, oy + sy * h / 2)[1]);
+              for (const [w, h, d, ox, oy, oz] of parts) { const [px, py] = tz(ox, oy); add(BOX, M, MAT.METAL, false, cx2 + Math.cos(ry) * px - Math.sin(ry) * oz, f + py - low, cz2 + Math.sin(ry) * px + Math.cos(ry) * oz, 0, -ry, tip, w, h, d); }
             } else if (wd && q < 0.18) { // vending machine
               const bx = x + 0.5 + wd[0] * 0.3, bz = y + 0.5 + wd[1] * 0.3, ry = wd[0] !== 0 ? Math.PI / 2 : 0, col = pk(NEONS);
               box(0.55, 1.15, 0.38, bx, f + 0.575, bz, pk([0x646c78, 0x782f43, 0x2f5078]), MAT.ROBOT, false, ry);
@@ -268,8 +277,10 @@ const Decor = {
               box(0.4, 0.06, 0.02, bx - wd[0] * 0.2, f + 1.05, bz - wd[1] * 0.2, col, MAT.NEON, true, ry);
               box(0.12, 0.08, 0.02, bx - wd[0] * 0.2, f + 0.25, bz - wd[1] * 0.2, 0x282828, MAT.METAL, false, ry);
             } else if (q < 0.2 && !indoor) { // broken screen leaning / face down
-              box(0.45, 0.32, 0.03, x + RR(0.3, 0.7), f + 0.15, y + RR(0.3, 0.7), 0x485058, MAT.METAL, false, R1() * 6, 0.35);
-              box(0.4, 0.27, 0.01, x + 0.5, f + 0.16, y + 0.5, mulCol(pk(NEONS), 0.3), MAT.WINDOW, true, R1() * 6, 0.35);
+              // the glass sits on the frame's face (it used to get its own spot and turn, and hovered next to it)
+              const sx2 = x + RR(0.3, 0.7), sz2 = y + RR(0.3, 0.7), sry = R1() * 6, tl = 0.35, nx2 = Math.cos(tl) * Math.sin(sry), ny2 = -Math.sin(tl), nz2 = Math.cos(tl) * Math.cos(sry);
+              box(0.45, 0.32, 0.03, sx2, f + 0.15, sz2, 0x485058, MAT.METAL, false, sry, tl);
+              box(0.4, 0.27, 0.01, sx2 + nx2 * 0.02, f + 0.15 + ny2 * 0.02, sz2 + nz2 * 0.02, mulCol(pk(NEONS), 0.3), MAT.WINDOW, true, sry, tl);
             } else if (wd && q < 0.24 && id === 'market' && !indoor) { // market stall
               const bx = x + 0.5 + wd[0] * 0.15, bz = y + 0.5 + wd[1] * 0.15, ry = wd[0] !== 0 ? Math.PI / 2 : 0;
               const ax = wd[1] !== 0 ? 1 : 0, az = wd[0] !== 0 ? 1 : 0, nx = -wd[0], nz = -wd[1];
@@ -277,7 +288,7 @@ const Decor = {
               box(0.95, 0.55, 0.4, bx, f + 0.28, bz, pk([0x785743, 0x616c78, 0x6a5040]), MAT.WALL, false, ry);
               for (const s of [-1, 1]) box(0.04, 1.5, 0.04, bx + ax * s * 0.45 + nx * 0.2, f + 0.75, bz + az * s * 0.45 + nz * 0.2, 0x646c78);
               add(BOX, cloth, MAT.BRICK, false, bx + nx * 0.08, f + 1.55, bz + nz * 0.08, wd[1] !== 0 ? -0.35 * nz : 0, ry, wd[0] !== 0 ? 0.35 * nx : 0, 1.05, 0.03, 0.75);
-              for (let g2 = 0; g2 < 7; g2++) { const o = RR(-0.4, 0.4), gx = bx + ax * o + nx * RR(-0.1, 0.12), gz = bz + az * o + nz * RR(-0.1, 0.12); if (R1() < 0.5) sph(RR(0.04, 0.07), gx, f + 0.6, gz, pk([0xff6030, 0xffd040, 0x80ff40, 0xff40a0, 0xe0e0e0]), MAT.PICKUP); else box(RR(0.05, 0.1), RR(0.05, 0.12), RR(0.05, 0.1), gx, f + 0.6, gz, pk([0x40e0ff, 0xc0c0c0, 0xffb340, 0x804020]), MAT.PICKUP); }
+              for (let g2 = 0; g2 < 7; g2++) { const o = RR(-0.4, 0.4), gx = bx + ax * o + nx * RR(-0.1, 0.12), gz = bz + az * o + nz * RR(-0.1, 0.12); if (R1() < 0.5) { const gr = RR(0.04, 0.07); sph(gr, gx, f + 0.555 + gr * 0.85, gz, pk([0xff6030, 0xffd040, 0x80ff40, 0xff40a0, 0xe0e0e0]), MAT.PICKUP); } else { const gh = RR(0.05, 0.12); box(RR(0.05, 0.1), gh, RR(0.05, 0.1), gx, f + 0.555 + gh / 2, gz, pk([0x40e0ff, 0xc0c0c0, 0xffb340, 0x804020]), MAT.PICKUP); } }
               for (const s of [-0.35, 0, 0.35]) { box(0.08, 0.12, 0.08, bx + ax * s + nx * 0.38, f + 1.32, bz + az * s + nz * 0.38, pk(NEONS), MAT.NEON, true); box(0.01, 0.12, 0.01, bx + ax * s + nx * 0.38, f + 1.44, bz + az * s + nz * 0.38, 0x484848); }
               if (R1() < 0.6) box(0.5, 0.14, 0.02, bx + nx * 0.21, f + 0.42, bz + nz * 0.21, pk(NEONS), MAT.NEON, true, ry); // price strip
             } else if (q < 0.27 && !indoor && id === 'rustline') { // burnt-out barrel / crate cluster
@@ -293,7 +304,8 @@ const Decor = {
             if (wd && q < 0.1) { // horizontal pipes along the wall with valve wheel
               const ax = wd[1] !== 0 ? 1 : 0, az = wd[0] !== 0 ? 1 : 0, bx = x + 0.5 + wd[0] * 0.38, bz = y + 0.5 + wd[1] * 0.38, hy = f + RR(0.4, 1.1), col = pk([0x78644d, 0x64786b, 0x6a3a28]);
               cyl(0.07, 1.0, bx, hy, bz, col, MAT.METAL, false, az ? Math.PI / 2 : 0, ax ? Math.PI / 2 : 0);
-              if (R1() < 0.5) cyl(0.045, 1.0, bx, hy + 0.2, bz, mulCol(col, 0.8), MAT.METAL, false, az ? Math.PI / 2 : 0, ax ? Math.PI / 2 : 0);
+              for (const s2 of [-0.35, 0.35]) box(ax ? 0.04 : 0.1, 0.16, az ? 0.04 : 0.1, bx + ax * s2 + wd[0] * 0.07, hy, bz + az * s2 + wd[1] * 0.07, 0x3a3a3e);   // wall brackets
+              if (R1() < 0.5) { const b2x = x + 0.5 + wd[0] * 0.45, b2z = y + 0.5 + wd[1] * 0.45; cyl(0.045, 1.0, b2x, hy + 0.2, b2z, mulCol(col, 0.8), MAT.METAL, false, az ? Math.PI / 2 : 0, ax ? Math.PI / 2 : 0); }
               if (R1() < 0.4) tor(0.09, bx - wd[0] * 0.1, hy, bz - wd[1] * 0.1, 0xa02020, MAT.METAL, false, 0, wd[0] !== 0 ? Math.PI / 2 : 0);
             } else if (q < 0.16) { // sludge drums, glowing lids
               const cx2 = x + RR(0.3, 0.7), cz2 = y + RR(0.3, 0.7), tipped = R1() < 0.3;
@@ -320,8 +332,9 @@ const Decor = {
               const bx = x + 0.5 + wd[0] * 0.22, bz = y + 0.5 + wd[1] * 0.22, ry = wd[0] !== 0 ? Math.PI / 2 : 0, ax = wd[1] !== 0 ? 1 : 0, az = wd[0] !== 0 ? 1 : 0;
               box(0.95, 0.05, 0.45, bx, f + 0.55, bz, 0xd8dee4, MAT.METAL, false, ry);
               box(0.9, 0.5, 0.04, bx + wd[0] * 0.2, f + 0.27, bz + wd[1] * 0.2, 0x9aa4b0, MAT.METAL, false, ry);
-              box(0.34, 0.22, 0.03, bx + wd[0] * 0.12 + ax * 0.2, f + 0.75, bz + wd[1] * 0.12 + az * 0.2, 0x485058, MAT.METAL, false, ry);
-              box(0.3, 0.18, 0.01, bx + wd[0] * 0.1 + ax * 0.2, f + 0.75, bz + wd[1] * 0.1 + az * 0.2, pk([0x40e0ff, 0x60ff90, 0xc070ff]), MAT.WINDOW, true, ry);
+              box(0.34, 0.22, 0.03, bx + wd[0] * 0.12 + ax * 0.2, f + 0.715, bz + wd[1] * 0.12 + az * 0.2, 0x485058, MAT.METAL, false, ry);
+              box(0.06, 0.04, 0.06, bx + wd[0] * 0.12 + ax * 0.2, f + 0.595, bz + wd[1] * 0.12 + az * 0.2, 0x30343a);   // monitor foot
+              box(0.3, 0.18, 0.01, bx + wd[0] * 0.1 + ax * 0.2, f + 0.715, bz + wd[1] * 0.1 + az * 0.2, pk([0x40e0ff, 0x60ff90, 0xc070ff]), MAT.WINDOW, true, ry);
               for (let b = 0; b < 3; b++) { const o = RR(-0.4, 0); cyl(0.03, 0.1, bx + ax * o, f + 0.63, bz + az * o, pk([0x80ffe0, 0xff80c0, 0xc8ff40]), MAT.NEON, true); }
               add(PLANE, 0xf0f4f8, MAT.WALL, false, bx - ax * 0.25, f + 0.58, bz - az * 0.25, -Math.PI / 2, 0, R1(), 0.2, 0.26, 1);
             } else if (q < 0.18 && indoor) { // hologram pillar
@@ -332,7 +345,8 @@ const Decor = {
             } else if (q < 0.23) { // office plant
               const cx2 = x + RR(0.3, 0.7), cz2 = y + RR(0.3, 0.7);
               cyl(0.12, 0.25, cx2, f + 0.125, cz2, 0xe8e8e8, MAT.METAL);
-              for (let b = 0; b < 6; b++) sph(RR(0.07, 0.12), cx2 + RR(-0.1, 0.1), f + RR(0.3, 0.55), cz2 + RR(-0.1, 0.1), pk([0x2a8a40, 0x3aa050, 0x206a30]), MAT.BLOOM, false, 1, 1.6, 0.6);
+              cyl(0.015, 0.3, cx2, f + 0.4, cz2, 0x3a5a2a, MAT.BLOOM);
+              for (let b = 0; b < 6; b++) sph(RR(0.07, 0.12), cx2 + RR(-0.07, 0.07), f + RR(0.3, 0.5), cz2 + RR(-0.07, 0.07), pk([0x2a8a40, 0x3aa050, 0x206a30]), MAT.BLOOM, false, 1, 1.6, 0.6);
             } else if (wd && q < 0.27) { // glass partition panel
               const bx = x + 0.5 + wd[0] * 0.05, bz = y + 0.5 + wd[1] * 0.05, ry = wd[0] !== 0 ? 0 : Math.PI / 2;
               box(0.03, 1.1, 0.9, bx - wd[0] * 0.3, f + 0.55, bz - wd[1] * 0.3, 0x346178, MAT.WINDOW, true, ry);
@@ -419,16 +433,17 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard; float d=length(came
           let n = 1; while (n < 12 && openOut(x + dx * n, y + dy * n)) n++;
           const E = L.T(x + dx * n, y + dy * n); if (!E.solid || n < 2 || n > 11) continue;
           const B0 = L.T(x - dx, y - dy);
-          spans.push({ x, y, dx, dy, n, top: Math.min(B0.h || 3, E.h || 3), f: L.T(x, y).f || 0 });
+          if (B0.low || E.low) continue;   // a low wall or a wreck can't hold a line up
+          spans.push({ x, y, dx, dy, n, top: Math.min(B0 === L.OOB ? 9 : B0.h || 0, E === L.OOB ? 9 : E.h || 0), f: L.T(x, y).f || 0 });
         }
       }
       if (outdoor && !clean) {
         // ---- laundry lines and cable bundles strung high across the canyon ----
         for (const sp of spans) {
-          if (R1() > 0.4) continue;
+          if (R1() > 0.4 || sp.top < 3.7) continue;
           const lines = 1 + Math.floor(R1() * 3);
           for (let k = 0; k < lines; k++) {
-            const hy = RR(3.2, Math.max(3.4, Math.min(sp.top - 0.3, 8))), o = RR(0.15, 0.85), sagD = RR(0.15, 0.5) * sp.n / 4;
+            const hy = RR(3.2, Math.min(sp.top - 0.3, 8)), o = RR(0.15, 0.85), sagD = RR(0.15, 0.5) * sp.n / 4;
             const ax = sp.dx ? sp.x : sp.x + o, az = sp.dy ? sp.y : sp.y + o, bx = sp.dx ? sp.x + sp.n : sp.x + o, bz = sp.dy ? sp.y + sp.n : sp.y + o;
             const laundry = R1() < 0.55, cloth = [0xc04040, 0xd0c8b0, 0x4070b0, 0xd0a030, 0x80a060, 0xb060a0, 0xe0e0e0, 0x406060];
             const segs = Math.max(6, sp.n * 4);
@@ -437,7 +452,7 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard; float d=length(came
               if (laundry && i % 2 === 0 && R1() < 0.8) {
                 const cw = RR(0.16, 0.34), ch = RR(0.22, 0.5), col = pk(cloth);
                 box(sp.dx ? cw : 0.02, ch, sp.dy ? cw : 0.02, mx, my - ch / 2 - 0.02, mz, col, MAT.BRICK, false, 0, 0, RR(-0.08, 0.08));
-              } else if (!laundry && i % 5 === 2 && R1() < 0.5) box(0.07, 0.1, 0.07, mx, my - 0.08, mz, pk(NEONS), MAT.NEON, true);
+              } else if (!laundry && i % 5 === 2 && R1() < 0.5) box(0.07, 0.1, 0.07, mx, my - 0.06, mz, pk(NEONS), MAT.NEON, true);
             });
           }
         }
@@ -467,8 +482,14 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard; float d=length(came
         for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
           if (!openOut(x, y) || R1() > (lid === 'market' ? 0.05 : 0.02)) continue;
           const t = L.T(x, y); if (t.liquid || t.hurt || t.exit) continue;
-          const hy = (t.f || 0) + RR(2.4, 3.2);
-          for (let k = 0; k < 3; k++) { const lx = x + RR(0.2, 0.8), lz = y + RR(0.2, 0.8), col = pk([0xff5040, 0xffb340, 0xff4fb0, 0xffd080]); box(0.02, 0.5, 0.02, lx, hy + 0.3, lz, 0x202020); ball(0.11, lx, hy, lz, col, MAT.NEON, true, 1, 1.25, 1); }
+          if ((L.marks || []).some(m => Math.abs(m.x - x - 0.5) < 1 && Math.abs(m.y - y - 0.5) < 1)) continue;
+          if (D4.some(([dx, dy]) => { const n = L.T(x + dx, y + dy); return n.doorRef || n.exit; })) continue;
+          // the lanterns hang from a post with a cross-arm (they used to hang on strings tied to nothing)
+          const f0 = t.f || 0, hy = f0 + RR(2.4, 3.0), top = hy + 0.55, px = x + 0.5, pz = y + 0.5, along = R1() < 0.5;
+          cyl(0.035, top - f0, px, f0 + (top - f0) / 2, pz, 0x202226);
+          cyl(0.09, 0.08, px, f0 + 0.04, pz, 0x202226);
+          box(along ? 0.84 : 0.03, 0.03, along ? 0.03 : 0.84, px + (along ? 0.02 : 0), top, pz + (along ? 0 : 0.02), 0x202226);
+          for (const k of [-0.34, 0.15, 0.38]) { const lx = px + (along ? k : 0), lz = pz + (along ? 0 : k), col = pk([0xff5040, 0xffb340, 0xff4fb0, 0xffd080]); box(0.02, 0.43, 0.02, lx, hy + 0.33, lz, 0x202020); ball(0.11, lx, hy, lz, col, MAT.NEON, true, 1, 1.25, 1); }
         }
       }
       if (lid === 'drain') {
@@ -605,7 +626,7 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard; float d=length(came
         }
         // festoon lights strung over the garden
         for (const sp of spans) {
-          if (R1() > 0.35) continue;
+          if (R1() > 0.35 || sp.top < 2.4) continue;
           const hy = RR(1.7, 2.2), o = RR(0.2, 0.8), segs = Math.max(6, sp.n * 3);
           const ax = sp.dx ? sp.x : sp.x + o, az = sp.dy ? sp.y : sp.y + o, bx = sp.dx ? sp.x + sp.n : sp.x + o, bz = sp.dy ? sp.y + sp.n : sp.y + o;
           sag(ax, hy, az, bx, hy, bz, 0.35, segs, (mx, my, mz, len, pitch, i) => {

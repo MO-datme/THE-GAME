@@ -144,7 +144,6 @@ Object.assign(UIS, {
       const pulse = 0.5 + 0.5 * Math.sin(Game.t * (5 + (0.3 - hf) * 20));
       edge(0x900000, (0.25 + 0.3 * pulse) * (1.2 - hf * 2));
       try { FX.vignette = Math.max(FX.vignette, 0.35 + pulse * 0.25); } catch (e) { }
-      if (play && Math.floor(Game.t * 2) % 2) HD.txt('! CRITICAL', L.vx, L.vy - 34 * u, 13 * u, C.red, 1, 'left', 800, 0, 0, 3 * u);
     }
     // hurt flash on edges
     if (HUDFX.hurtT < 0.35) { HUDFX.hurtT += dt; edge(0xa00000, (1 - HUDFX.hurtT / 0.35) * (0.25 + HUDFX.hurtAmt * 0.45)); }

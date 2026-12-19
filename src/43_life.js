@@ -21,6 +21,8 @@ const Life = {
     const okT = (x, y) => { const t = L.T(x, y); return t && !t.solid && !t.doorRef && !t.exit && !t.liquid && !t.hurt; };
     const free = (x, y) => okT(x, y) && !marked.has(x + ',' + y) && Math.hypot(x + .5 - start.x, y + .5 - start.y) > 3;
     const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    // highest point a wall fixture can sit at on the face beside open tile (x, y): the wall's top or the ceiling
+    const wallTop = (x, y, ws) => { const t = L.T(x, y), B = L.T(x + ws[0], y + ws[1]); const h = B === L.OOB ? 99 : (B.h || 0); return Math.min(h, t.c === null || t.c === undefined ? 99 : t.c); };
     const wallSide = (x, y) => { for (const [dx, dy] of D4) { const n = L.T(x + dx, y + dy); if (n.solid && !n.doorRef) return [dx, dy]; } return null; };
     // gather candidate tiles
     const opens = [], walls = [], outs = [], ins = [];
@@ -57,11 +59,12 @@ const Life = {
 
     // ---- birds (outdoor) ----
     if (outdoor && outs.length) {
-      const bm = M(id === 'market' ? 0x7a7a88 : clean ? 0xe8e8e0 : 0x2a2a30, MAT.CREATURE, 0);
+      const bm = M(id === 'market' ? 0x7a7a88 : clean ? 0xe8e8e0 : 0x2a2a30, MAT.CREATURE, 0), legM = M(0x8a6a40, MAT.CREATURE, 0);
       const n = { rustline: 10, market: 12, tower: 6, terrace: 8 }[id] || 6;
       for (const [x, y] of take(outs.slice(), n)) {
         const g = new THREE.Group();
-        const b = new THREE.Mesh(SPH, bm); b.scale.set(.22, .14, .13); b.position.y = .09; g.add(b);
+        const b = new THREE.Mesh(SPH, bm); b.scale.set(.22, .14, .13); b.position.y = .1; g.add(b);
+        for (const s of [-.03, .03]) { const lg = new THREE.Mesh(BOX, legM); lg.scale.set(.012, .04, .012); lg.position.set(0, .02, s); g.add(lg); }   // legs, so the body isn't hovering
         const hd = new THREE.Mesh(SPH, bm); hd.scale.set(.09, .09, .09); hd.position.set(.12, .17, 0); g.add(hd);
         const w1 = new THREE.Mesh(BOX, bm); w1.scale.set(.14, .015, .22); w1.position.set(0, .12, .12); g.add(w1);
         const w2 = w1.clone(); w2.position.z = -.12; g.add(w2);
@@ -88,9 +91,12 @@ const Life = {
     // ---- sparking wires ----
     const wireMat = M(0x151515, MAT.METAL, 0);
     for (const [x, y, ws] of take(walls.slice(), clean ? 0 : id === 'tower' ? 4 : 7)) {
-      const f = L.floorAt(x + .5, y + .5), hgt = f + rand(1.6, 2.6);
-      const px = x + .5 + ws[0] * .45, py = y + .5 + ws[1] * .45;
-      const w = new THREE.Mesh(BOX, wireMat); w.scale.set(.025, .9, .025); w.position.set(px, hgt - .45, py); w.rotation.z = rand(-.3, .3); root.add(w);
+      const f = L.floorAt(x + .5, y + .5), top = wallTop(x, y, ws) - .05; if (top < f + 1.7) continue;
+      const hgt = Math.min(top, f + rand(1.6, 2.6));
+      const px = x + .5 + ws[0] * .485, py = y + .5 + ws[1] * .485;   // flat on the wall face (was 5 cm off it)
+      const w = new THREE.Mesh(BOX, wireMat); w.scale.set(.025, .9, .025); w.position.set(px, hgt - .45, py);
+      if (ws[0]) w.rotation.x = rand(-.3, .3); else w.rotation.z = rand(-.3, .3);   // swing along the wall, not out of it
+      root.add(w);
       this.wires.push({ x: px, y: py, z: hgt - .9, acc: rand(0, 3), m: w });
     }
 
@@ -103,7 +109,10 @@ const Life = {
       const px = x + .5 + ws[0] * .46, py = y + .5 + ws[1] * .46;
       const vert = Math.random() < .35;
       if (ws[0]) m.scale.set(.05, vert ? 1.2 : .07, vert ? .07 : .9); else m.scale.set(vert ? .07 : .9, vert ? 1.2 : .07, .05);
-      m.position.set(px, f + rand(2.2, 3.4), py); root.add(m);
+      const hi = wallTop(x, y, ws) - (vert ? .65 : .1);   // keep the whole tube on the wall (it hung in the air over low walls)
+      m.position.set(px, Math.min(f + rand(2.2, 3.4), hi), py);
+      if (hi < f + .9) continue;
+      root.add(m);
       this.flick.push({ mat, mode: Math.random() < .5 ? 0 : 1, ph: rand(0, 10), dead: 0 });
     }
 
@@ -117,7 +126,8 @@ const Life = {
         const p = new THREE.Mesh(BOX, mat); p.scale.set(1.6, 1.0, .03); g.add(p);
         const fr = new THREE.Mesh(BOX, M(0x1a1a22, MAT.METAL, 0)); fr.scale.set(1.75, 1.12, .02); fr.position.z = -.02; g.add(fr);
         const b = new THREE.Mesh(BOX, bar); b.scale.set(1.6, .06, .05); g.add(b);
-        g.position.set(x + .5 + ws[0] * .42, f + rand(2.8, 4.6), y + .5 + ws[1] * .42);
+        const hi = wallTop(x, y, ws) - .6; if (hi < f + 2.2) continue;   // the whole panel on the wall, never above its top
+        g.position.set(x + .5 + ws[0] * .47, Math.min(f + rand(2.8, 4.6), hi), y + .5 + ws[1] * .47);
         g.rotation.y = Math.atan2(-ws[0], -ws[1]); root.add(g);
         this.holos.push({ mat, b, cols, ph: rand(0, 10), i: 0 });
       }
@@ -148,8 +158,9 @@ const Life = {
         const m = new THREE.Mesh(BOX, mat); const hz = ws[0] !== 0;
         m.scale.set(hz ? .03 : .5, .03, hz ? .5 : .03);
         const px = x + .5 + ws[0] * .47, py = y + .5 + ws[1] * .47;
-        m.position.set(px, f + rand(.3, 2.8), py); root.add(m);
-        this.streaks.push({ m, mat, ax: hz ? 0 : 1, ay: hz ? 1 : 0, cx: px, cy: py, ph: rand(0, 4), sp: rand(1.5, 4), len: 3 });
+        const hi = Math.min(f + 2.8, wallTop(x, y, ws) - .05); if (hi < f + .4) continue;
+        m.position.set(px, f + rand(.3, hi - f), py); root.add(m);
+        this.streaks.push({ m, mat, ws, ax: hz ? 0 : 1, ay: hz ? 1 : 0, cx: px, cy: py, ph: rand(0, 4), sp: rand(1.5, 4), len: 3 });
       }
     }
 
@@ -217,16 +228,19 @@ const Life = {
         const mk = (mat, sx, sy, sz, x, y, z) => { const m = new THREE.Mesh(BOX, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); root.add(m); return m; };
         mk(deckM, s.dx ? len : 0.9, 0.08, s.dy ? len : 0.9, cx, hy, cz);
         for (let k = 0.5; k < len - 0.3; k += 1.5) mk(lampM, 0.16, 0.03, 0.16, cx + (s.dx ? k - len / 2 : 0), hy - 0.055, cz + (s.dy ? k - len / 2 : 0));
-        mk(stripM, s.dx ? len : 0.06, 0.04, s.dy ? len : 0.06, cx + (s.dy ? 0.52 : 0), hy - 0.08, cz + (s.dx ? 0.52 : 0));
-        mk(stripM, s.dx ? len : 0.06, 0.04, s.dy ? len : 0.06, cx - (s.dy ? 0.52 : 0), hy - 0.08, cz - (s.dx ? 0.52 : 0));
-        for (const side of [-1, 1]) mk(railM, s.dx ? len : 0.03, 0.03, s.dy ? len : 0.03, cx + (s.dy ? side * 0.53 : 0), hy + 0.55, cz + (s.dx ? side * 0.53 : 0));
-        mk(stripM, s.dx ? len : 0.03, 0.025, s.dy ? len : 0.03, cx + (s.dy ? 0.53 : 0), hy + 0.58, cz + (s.dx ? 0.53 : 0));
+        // edge strips on the deck's sides and railings on posts (the strips hung 4 cm off the deck and the rails had no posts)
+        for (const side of [-1, 1]) mk(stripM, s.dx ? len : 0.04, 0.04, s.dy ? len : 0.04, cx + (s.dy ? side * 0.47 : 0), hy - 0.02, cz + (s.dx ? side * 0.47 : 0));
+        for (const side of [-1, 1]) {
+          mk(railM, s.dx ? len : 0.03, 0.03, s.dy ? len : 0.03, cx + (s.dy ? side * 0.43 : 0), hy + 0.55, cz + (s.dx ? side * 0.43 : 0));
+          for (let k = 0.25; k < len; k += 0.75) mk(railM, 0.025, 0.52, 0.025, cx + (s.dx ? k - len / 2 : side * 0.43), hy + 0.3, cz + (s.dy ? k - len / 2 : side * 0.43));
+        }
+        mk(stripM, s.dx ? len : 0.03, 0.025, s.dy ? len : 0.03, cx + (s.dy ? 0.43 : 0), hy + 0.58, cz + (s.dx ? 0.43 : 0));
         const nW = 3 + ((Math.random() * 4) | 0);
         for (let k = 0; k < nW; k++) {
           const g = new THREE.Group();
-          const body = new THREE.Mesh(BOX, personM); body.scale.set(0.2, 0.62, 0.16); body.position.y = 0.36; g.add(body);
-          const head = new THREE.Mesh(SPH, personM); head.scale.set(0.15, 0.17, 0.15); head.position.y = 0.76; g.add(head);
-          if (Math.random() < 0.35) { const um = new THREE.Mesh(SPH, personM); um.scale.set(0.7, 0.15, 0.7); um.position.y = 1.0; g.add(um); } // umbrella
+          const body = new THREE.Mesh(BOX, personM); body.scale.set(0.2, 0.62, 0.16); body.position.y = 0.31; g.add(body);
+          const head = new THREE.Mesh(SPH, personM); head.scale.set(0.15, 0.17, 0.15); head.position.y = 0.7; g.add(head);
+          if (Math.random() < 0.35) { const um = new THREE.Mesh(SPH, personM); um.scale.set(0.7, 0.15, 0.7); um.position.y = 0.95; g.add(um); const st = new THREE.Mesh(BOX, personM); st.scale.set(0.015, 0.36, 0.015); st.position.set(0.11, 0.72, 0); g.add(st); }   // umbrella on a handle // umbrella
           root.add(g);
           this.walkers.push({ g, s, hy, cx, cz, len, t: Math.random(), sp: rand(0.05, 0.11) / len * 4 * (Math.random() < 0.5 ? 1 : -1), lane: rand(-0.3, 0.3), bob: rand(0, TAU) });
         }
@@ -263,7 +277,7 @@ const Life = {
     for (const w of this.walkers) {
       w.t = (w.t + w.sp * dt + 1) % 1;
       const along = (w.t - 0.5) * (w.len - 0.4), s = w.s;
-      w.g.position.set(w.cx + (s.dx ? along : w.lane), w.hy + 0.06 + Math.abs(Math.sin(T * 5 + w.bob)) * 0.025, w.cz + (s.dy ? along : w.lane));
+      w.g.position.set(w.cx + (s.dx ? along : w.lane), w.hy + 0.04, w.cz + (s.dy ? along : w.lane));
       w.g.rotation.y = s.dx ? (w.sp > 0 ? 0 : Math.PI) : (w.sp > 0 ? -Math.PI / 2 : Math.PI / 2);
     }
     for (const F of this.fount) {
@@ -399,7 +413,8 @@ const Life = {
     for (const s of this.streaks) {
       s.ph += dt * s.sp; const o = (s.ph % s.len) - s.len / 2;
       s.m.position.x = s.cx + s.ax * o; s.m.position.z = s.cy + s.ay * o;
-      if (L.T(s.m.position.x, s.m.position.z).solid && !L.T(s.cx, s.cy).solid) { /* keep on wall face */ }
+      const bk = L.T(s.m.position.x + s.ws[0] * 0.1, s.m.position.z + s.ws[1] * 0.1);
+      s.m.visible = bk.solid && (bk.h || 0) >= s.m.position.y && !L.T(s.m.position.x - s.ws[0] * 0.1, s.m.position.z - s.ws[1] * 0.1).solid;   // off the wall's end it would run through the air
       s.mat.uniforms.uBlink.value = 1 - Math.abs(o) / (s.len / 2) * .8;
     }
 
