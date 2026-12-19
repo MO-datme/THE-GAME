@@ -443,7 +443,7 @@ const Audio2 = {
   reload(W, dur, w) {
     if (!this.ready) return;
     if (W.rsnd) return this.play(W.rsnd);
-    let plan = W.ammo === 'cells' ? this.RELOADS.cells : W.art === 'revolver' ? this.RELOADS.revolver : W.cat === 'shotgun' ? 'shells' : W.cat === 'heavy' ? this.RELOADS.heavy : W.cat === 'pistol' ? this.RELOADS.pistol : this.RELOADS.auto;
+    let plan = W.rplan ? this.RELOADS[W.rplan] : W.ammo === 'cells' ? this.RELOADS.cells : W.art === 'revolver' ? this.RELOADS.revolver : W.cat === 'shotgun' ? 'shells' : W.cat === 'heavy' ? this.RELOADS.heavy : W.cat === 'pistol' ? this.RELOADS.pistol : this.RELOADS.auto;
     if (plan === 'shells') {   // one shell in per round missing (up to 6), then rack it
       const n = clamp(W.mag - ((w && w.mag) || 0), 1, 6); plan = [[0.05, 'rl_bolt']];
       for (let i = 0; i < n; i++) plan.push([0.18 + 0.6 * i / n, 'rl_shellin']);

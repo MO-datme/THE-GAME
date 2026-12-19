@@ -333,11 +333,11 @@ def main():
         edge = 24 + im.width - 1                                   # last row / column of the generated art
         box = (0, 0, edge + 1 + GUN_EXT, edge + 1 + GUN_EXT)
         strip([extend_arm(c, edge) for c in cells], box).save(os.path.join(OUT, f'gun_{k}.png'), optimize=True)
-        # reload_<k> (reload clip) -> gunr_<k>, same cell size and origin as gun_<k>; ends on a frame close to idle
-        if os.path.exists(rel):
-            r = [dirty(c, k, 'gun') for c in grid_frames(rel)]   # same seed and canvas as idle: the dirt stays put
-            strip([extend_arm(c, edge) for c in r + [idle]], box).save(os.path.join(OUT, f'gunr_{k}.png'), optimize=True)
+        # the generated reload clips (raw/wpn/reload_<k>.png) morphed the guns instead of reloading them, so they are no
+        # longer packed: tools/reload_pack.py cuts the idle card into parts for a procedural reload (gunrp_<k>)
     print('packed', n, 'sprites,', len(os.listdir(os.path.join(RAW, 'head'))), 'headshots')
+    import subprocess
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reload_pack.py')], check=True)
 
 
 if __name__ == '__main__':

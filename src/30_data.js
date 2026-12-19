@@ -76,7 +76,7 @@ const WEAPONS = {
     desc: 'Construction tool. Rivets pin through multiple targets.' },
   shotgun: { name: 'Breach Scattergun', cat: 'shotgun', art: 'shotgun', snd: 'shotgun', dmg: 9, pellets: 9, rate: 1.15, spread: 0.1, ammo: 'shells', mag: 6, reload: 2.0, dtype: 'phys', stat: 'STR', req: {}, price: 240, pal: { M: 0x505860, W: 0x6a4428 },
     desc: 'Door-breacher. The great equaliser at close range.' },
-  autoshotgun: { name: 'Riot Drum AS-12', cat: 'shotgun', art: 'shotgun', snd: 'autoshotgun', dmg: 7, pellets: 7, rate: 3.4, spread: 0.12, ammo: 'shells', mag: 12, reload: 2.4, dtype: 'phys', stat: 'STR', auto: true, req: { STR: 5 }, price: 620, pal: { M: 0x303438, W: 0xd02020 },
+  autoshotgun: { name: 'Riot Drum AS-12', cat: 'shotgun', art: 'shotgun', snd: 'autoshotgun', rplan: 'auto', dmg: 7, pellets: 7, rate: 3.4, spread: 0.12, ammo: 'shells', mag: 12, reload: 2.4, dtype: 'phys', stat: 'STR', auto: true, req: { STR: 5 }, price: 620, pal: { M: 0x303438, W: 0xd02020 },
     desc: 'Drum-fed riot gun. Needs a strong frame to control.' },
   rail: { name: 'Vanta Rail Rifle', cat: 'rifle', art: 'rifle', snd: 'rail', dmg: 130, rate: 0.75, spread: 0.0, ammo: 'cells', perShot: 15, mag: 60, reload: 2.2, dtype: 'energy', stat: 'REF', pierce: 9, rail: true, req: { REF: 5, TEC: 4 }, price: 900, pal: { M: 0x283038, A: 0x40e0ff, G: 0xa0f8ff },
     desc: 'Magnetic accelerator. One slug through a whole hallway.' },
