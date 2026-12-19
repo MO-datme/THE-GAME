@@ -443,6 +443,9 @@ const Sprites = {
       case 'fire': this.ell(g, 16, 22, 10, 9, '#ff6020'); this.ell(g, 16, 18, 6, 9, '#ffc040'); this.ell(g, 16, 16, 3, 5, '#ffffc0'); this.rr(g, 6, 26, 20, 6, '#3a3a3a', 2); break;
       default: box('#808080');
     }
+    // sit the drawing on the bottom edge (the billboard's bottom is the floor); several icons had 2-8 px of air under them
+    { const d = g.getImageData(0, 0, W, H).data; let yb = H; while (yb > 1 && ![...Array(W).keys()].some(x => d[((yb - 1) * W + x) * 4 + 3] > 40)) yb--;
+      if (yb < H) { const im = g.getImageData(0, 0, W, yb); g.clearRect(0, 0, W, H); g.putImageData(im, 0, H - yb); } }
     const t = this.tex(cv, true);
     return this.cache['i_' + key] = t;
   }

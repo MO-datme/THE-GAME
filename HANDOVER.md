@@ -83,6 +83,7 @@ node tools/build.js            -> embeds them as ART_DATA in dist/index.html
 - **Tool locations.** Headless Chromium and Playwright are preinstalled in the cloud container. The older `tools/test*.js` expect puppeteer-core and need their paths adjusted.
 - **Screenshot flags.** For screenshots, launch Chromium with `--use-angle=swiftshader --enable-unsafe-swiftshader`. Then call `Game.startNew({...})`, `Game.setState('play')`, and clear `Overlay`/`Comms` (see `tools/rd/gshot.js`).
 - **Frame rate.** Swiftshader runs at only a few frames per second, so physics tests sample a handful of frames.
+- **Floating objects.** `tools/test_float.js` (Playwright) loads every district and fails if anything hangs in the air: billboards whose lowest opaque texel is above the floor, sprite frames with air under the feet, and decor / Life meshes that a support graph can't tie to the floor, a wall face, a ceiling or something already held. Billboards are grounded by the art, not by hand: `Art.frames` drops each cell by its transparent rows under the feet and `settle()` slides every finished frame onto the bottom edge.
 
 ## Open items and ideas
 
