@@ -103,7 +103,7 @@ Object.assign(Story, {
       fact: ['Down in the sewers, 114? Then let me tell you who you were, since nobody else will.'].concat(bgLine, ['Everybody has a price. I just keep the receipts.']),
       bargain: [`${Story.name()}. You see? I can learn a name, when it\'s worth it.`, 'There is a corner office on floor ninety with real windows. An Evergreen subscription. A long life. A very long one.', 'Bring me the key. Everybody gets bought. I\'m offering you the good price.', 'The Core is north. I\'ll be waiting. I\'m always waiting.']
     }[kind];
-    SX.call({ name: 'DIRECTOR KADE // CHIP LINE', voice: 'kade', portrait: 'kade', lines: C, onEnd: () => {
+    SX.call({ name: 'DIRECTOR KADE // CHIP LINE', voice: 'kade', emo: 'smug', portrait: 'kade', lines: C, onEnd: () => {
       if (kind === 'offer' || kind === 'threat') this.later(() => this.chipMenu(), 0.6);
       if (kind === 'threat' && !f.kade_line_dead) this.later(() => this.quest('fenn', this.stage('fenn') ? this.stage('fenn') : 'start'), 1);
     } });

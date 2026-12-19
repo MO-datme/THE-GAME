@@ -579,8 +579,8 @@ class Enemy extends Ent {
       // slow drift toward player
       if (d > 3) this.moveDir(dx / d, dy / d, this.speed, dt);
     } else if (this.type === 'warden') {
-      if (hpf < 0.5 && this.phase === 0) { this.phase = 1; Audio2.speak('Security! Deploy everything!', VOICES.kade, this); for (let i = 0; i < 3; i++) { const e = Game.spawnEnemy('drone', this.x + rand(-2, 2), this.y + rand(-2, 2)); if (e) { e.friendly = false; e.faction = 'helix'; e.alert(); } } }
-      if (hpf < 0.25 && this.phase === 1) { this.phase = 2; Audio2.speak('You think this ends with me?', VOICES.kade, this); this.speed *= 1.4; }
+      if (hpf < 0.5 && this.phase === 0) { this.phase = 1; Audio2.speak('Security! Deploy everything!', VOICES.kade, this, 'angry'); for (let i = 0; i < 3; i++) { const e = Game.spawnEnemy('drone', this.x + rand(-2, 2), this.y + rand(-2, 2)); if (e) { e.friendly = false; e.faction = 'helix'; e.alert(); } } }
+      if (hpf < 0.25 && this.phase === 1) { this.phase = 2; Audio2.speak('You think this ends with me?', VOICES.kade, this, 'rattled'); this.speed *= 1.4; }
       if (this.laser > 0) {
         this.laser -= dt; this.bossFrame = 3;
         this.laserA += angDiff(this.laserA, Math.atan2(dy, dx)) * dt * 1.3;
