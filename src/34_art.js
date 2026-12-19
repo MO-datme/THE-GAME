@@ -94,12 +94,16 @@ const Art = {
     const out = [];
     // real generated walk/attack frames for the front (v0) and side (v2) views, when present
     const an = this.on && (v === 0 || v === 2) && this.img['anim_' + this.id(o.key)], anOk = this.ok(an), ab = v === 2 ? 3 : 0;
-    const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; };
-    const blit = (g) => g.drawImage(im, cv * cw, 0, cw, ch, x0, y0, dw, dh);
+    const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingEnabled = false; return [c, g]; };
+    // feet on the floor: the billboard's bottom edge is the floor, so drop each cell by its transparent rows under the
+    // lowest opaque pixel (the generated cells carry 0-10 px of air below the feet, some walk cells far more)
+    const drop = (img, cell) => (ch - this.opaqueBox(img, cell, cw, ch)[3]) * s;
+    const yv = y0 + drop(im, cv);
+    const blit = (g) => g.drawImage(im, cv * cw, 0, cw, ch, x0, yv, dw, dh);
     // the walk shear, attack swell and pain recoil below move the art; keep its opaque pixels inside the canvas
     // (the texture is the billboard, so anything past its edge is cut off): scale the move down about the feet
     // and slide it back in when it would spill. Uses the cell's opaque box, not the cell, so most frames are untouched.
-    const ob = this.opaqueBox(im, cv, cw, ch), bx = [x0 + ob[0] * s, y0 + ob[1] * s, x0 + ob[2] * s, y0 + ob[3] * s];
+    const ob = this.opaqueBox(im, cv, cw, ch), bx = [x0 + ob[0] * s, yv + ob[1] * s, x0 + ob[2] * s, yv + ob[3] * s];
     const contain = (g) => {
       const m = g.getTransform(), pts = [[bx[0], bx[1]], [bx[2], bx[1]], [bx[0], bx[3]], [bx[2], bx[3]]].map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]);
       const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
@@ -115,15 +119,24 @@ const Art = {
       g.fillStyle = '#fff2a0'; g.beginPath(); g.moveTo(mx - r, my); g.lineTo(mx, my - r * 1.2); g.lineTo(mx + r, my); g.lineTo(mx, my + r * 1.2); g.closePath(); g.fill();
       g.fillStyle = '#ffffff'; g.beginPath(); g.arc(mx, my, r * 0.4, 0, Math.PI * 2); g.fill();
     };
+    // last word on the feet: slide the finished frame down so its lowest opaque row is the canvas's bottom row
+    // (the pain recoil and walk shear turn the art about a point, and contain() works on the turned bounding box,
+    // so a foot could end up a few pixels up)
+    const settle = (c, g) => {
+      const d = g.getImageData(0, 0, W, H).data; let yb = H;
+      const rowOpaque = y => { for (let x = 0, i = y * W * 4 + 3; x < W; x++, i += 4) if (d[i] > 40) return true; return false; };
+      while (yb > 1 && !rowOpaque(yb - 1)) yb--;
+      if (yb < H) { const im = g.getImageData(0, 0, W, yb); g.clearRect(0, 0, W, H); g.putImageData(im, 0, H - yb); }
+    };
     const tint = (g, col) => { g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, W, H); g.restore(); };
     for (let f = 0; f < 6; f++) {
       if (f === 5 && v) { out.push(o.views[0][5]); continue; }
       const [c, g] = mk();
       g.save();
-      if (anOk && f >= 1 && f <= 3) { g.drawImage(an, (ab + f - 1) * cw, 0, cw, ch, x0, y0, dw, dh); g.restore();
+      if (anOk && f >= 1 && f <= 3) { const ya = y0 + drop(an, ab + f - 1); g.drawImage(an, (ab + f - 1) * cw, 0, cw, ch, x0, ya, dw, dh); g.restore();
         const mz = f === 3 && (this.MUZZLE[this.id(o.key)] || [])[v === 2 ? 1 : 0];   // generated attack frames that came out without a flash
-        if (mz) flash(g, x0 + dw * mz[0], y0 + dh * mz[1], W * 0.07);
-        out.push(Sprites.tex(c)); continue; }
+        if (mz) flash(g, x0 + dw * mz[0], ya + dh * mz[1], W * 0.07);
+        settle(c, g); out.push(Sprites.tex(c)); continue; }
       if (f === 1 || f === 2) { // walk: shear from the feet + a small bob
         const k = (f === 1 ? 1 : -1) * 0.045;
         g.translate(W / 2, H); g.transform(1, 0, -k, 0.975, 0, 0); g.translate(-W / 2, -H); contain(g); blit(g);
@@ -132,11 +145,14 @@ const Art = {
       } else if (f === 4) { // pain: recoil backwards
         g.translate(W / 2, H); g.rotate(-0.12 - fwd * 0.05); g.translate(-W / 2, -H); contain(g); blit(g);
       } else if (f === 5) { // corpse: the front view laid flat on a pool of blood (or oil)
-        const sc = Math.min(W * 0.96 / dh, (H * 0.6) / dw), lw = dh * sc, lh = dw * sc;
+        const sc = Math.min(W * 0.96 / dh, (H * 0.6) / dw);
         g.fillStyle = spr.kind === 'drone' || spr.kind === 'turret' || spr.kind === 'warden' ? 'rgba(20,20,24,0.8)' : 'rgba(90,6,10,0.9)';
         g.beginPath(); g.ellipse(W / 2, H - 3, W * 0.47, Math.max(3, H * 0.05), 0, 0, Math.PI * 2); g.fill();
-        if (spr.kind === 'humanoid') { g.translate(W / 2, H - lh / 2 - 1); g.rotate(-Math.PI / 2); g.drawImage(im, 0, 0, cw, ch, -lh / 2, -lw / 2, lh, lw); }
-        else { const sh = dh * 0.42; g.drawImage(im, 0, 0, cw, ch, x0, H - sh - 1, dw, sh); } // creatures and machines: crumpled flat
+        // only the opaque part of the front cell is laid down, so the body lies on the pool: drawing the whole cell put
+        // its transparent side margin under the body once it was turned flat, and the corpse hovered above the blood
+        const o0 = this.opaqueBox(im, 0, cw, ch), ow = o0[2] - o0[0], oh = o0[3] - o0[1], k = sc * s;
+        if (spr.kind === 'humanoid') { const tw = ow * k, tl = oh * k; g.translate(W / 2, H - tw / 2 - 1); g.rotate(-Math.PI / 2); g.drawImage(im, o0[0], o0[1], ow, oh, -tw / 2, -tl / 2, tw, tl); }
+        else { const sh = oh * s * 0.42; g.drawImage(im, o0[0], o0[1], ow, oh, x0 + o0[0] * s, H - sh - 1, ow * s, sh); } // creatures and machines: crumpled flat
       } else blit(g);
       g.restore();
       if (f === 4) tint(g, 'rgba(255,40,40,0.38)');
@@ -144,9 +160,10 @@ const Art = {
       if (f === 3) {
         tint(g, 'rgba(255,255,255,0.12)');
         if (gun && front > -0.3) { // muzzle flash at the weapon side (not on views from behind, where it sat on the back)
-          flash(g, W / 2 + (Math.abs(front) > 0.6 ? -dw * 0.12 : dw * 0.46 * Math.sign(fwd || 1)), y0 + dh * 0.45, W * 0.09);
+          flash(g, W / 2 + (Math.abs(front) > 0.6 ? -dw * 0.12 : dw * 0.46 * Math.sign(fwd || 1)), yv + dh * 0.45, W * 0.09);
         }
       }
+      if (f !== 5) settle(c, g);
       out.push(Sprites.tex(c));
     }
     return out;

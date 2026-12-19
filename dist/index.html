@@ -5168,12 +5168,16 @@ const Art = {
     const out = [];
     // real generated walk/attack frames for the front (v0) and side (v2) views, when present
     const an = this.on && (v === 0 || v === 2) && this.img['anim_' + this.id(o.key)], anOk = this.ok(an), ab = v === 2 ? 3 : 0;
-    const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; };
-    const blit = (g) => g.drawImage(im, cv * cw, 0, cw, ch, x0, y0, dw, dh);
+    const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingEnabled = false; return [c, g]; };
+    // feet on the floor: the billboard's bottom edge is the floor, so drop each cell by its transparent rows under the
+    // lowest opaque pixel (the generated cells carry 0-10 px of air below the feet, some walk cells far more)
+    const drop = (img, cell) => (ch - this.opaqueBox(img, cell, cw, ch)[3]) * s;
+    const yv = y0 + drop(im, cv);
+    const blit = (g) => g.drawImage(im, cv * cw, 0, cw, ch, x0, yv, dw, dh);
     // the walk shear, attack swell and pain recoil below move the art; keep its opaque pixels inside the canvas
     // (the texture is the billboard, so anything past its edge is cut off): scale the move down about the feet
     // and slide it back in when it would spill. Uses the cell's opaque box, not the cell, so most frames are untouched.
-    const ob = this.opaqueBox(im, cv, cw, ch), bx = [x0 + ob[0] * s, y0 + ob[1] * s, x0 + ob[2] * s, y0 + ob[3] * s];
+    const ob = this.opaqueBox(im, cv, cw, ch), bx = [x0 + ob[0] * s, yv + ob[1] * s, x0 + ob[2] * s, yv + ob[3] * s];
     const contain = (g) => {
       const m = g.getTransform(), pts = [[bx[0], bx[1]], [bx[2], bx[1]], [bx[0], bx[3]], [bx[2], bx[3]]].map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]);
       const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
@@ -5189,15 +5193,24 @@ const Art = {
       g.fillStyle = '#fff2a0'; g.beginPath(); g.moveTo(mx - r, my); g.lineTo(mx, my - r * 1.2); g.lineTo(mx + r, my); g.lineTo(mx, my + r * 1.2); g.closePath(); g.fill();
       g.fillStyle = '#ffffff'; g.beginPath(); g.arc(mx, my, r * 0.4, 0, Math.PI * 2); g.fill();
     };
+    // last word on the feet: slide the finished frame down so its lowest opaque row is the canvas's bottom row
+    // (the pain recoil and walk shear turn the art about a point, and contain() works on the turned bounding box,
+    // so a foot could end up a few pixels up)
+    const settle = (c, g) => {
+      const d = g.getImageData(0, 0, W, H).data; let yb = H;
+      const rowOpaque = y => { for (let x = 0, i = y * W * 4 + 3; x < W; x++, i += 4) if (d[i] > 40) return true; return false; };
+      while (yb > 1 && !rowOpaque(yb - 1)) yb--;
+      if (yb < H) { const im = g.getImageData(0, 0, W, yb); g.clearRect(0, 0, W, H); g.putImageData(im, 0, H - yb); }
+    };
     const tint = (g, col) => { g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, W, H); g.restore(); };
     for (let f = 0; f < 6; f++) {
       if (f === 5 && v) { out.push(o.views[0][5]); continue; }
       const [c, g] = mk();
       g.save();
-      if (anOk && f >= 1 && f <= 3) { g.drawImage(an, (ab + f - 1) * cw, 0, cw, ch, x0, y0, dw, dh); g.restore();
+      if (anOk && f >= 1 && f <= 3) { const ya = y0 + drop(an, ab + f - 1); g.drawImage(an, (ab + f - 1) * cw, 0, cw, ch, x0, ya, dw, dh); g.restore();
         const mz = f === 3 && (this.MUZZLE[this.id(o.key)] || [])[v === 2 ? 1 : 0];   // generated attack frames that came out without a flash
-        if (mz) flash(g, x0 + dw * mz[0], y0 + dh * mz[1], W * 0.07);
-        out.push(Sprites.tex(c)); continue; }
+        if (mz) flash(g, x0 + dw * mz[0], ya + dh * mz[1], W * 0.07);
+        settle(c, g); out.push(Sprites.tex(c)); continue; }
       if (f === 1 || f === 2) { // walk: shear from the feet + a small bob
         const k = (f === 1 ? 1 : -1) * 0.045;
         g.translate(W / 2, H); g.transform(1, 0, -k, 0.975, 0, 0); g.translate(-W / 2, -H); contain(g); blit(g);
@@ -5206,11 +5219,14 @@ const Art = {
       } else if (f === 4) { // pain: recoil backwards
         g.translate(W / 2, H); g.rotate(-0.12 - fwd * 0.05); g.translate(-W / 2, -H); contain(g); blit(g);
       } else if (f === 5) { // corpse: the front view laid flat on a pool of blood (or oil)
-        const sc = Math.min(W * 0.96 / dh, (H * 0.6) / dw), lw = dh * sc, lh = dw * sc;
+        const sc = Math.min(W * 0.96 / dh, (H * 0.6) / dw);
         g.fillStyle = spr.kind === 'drone' || spr.kind === 'turret' || spr.kind === 'warden' ? 'rgba(20,20,24,0.8)' : 'rgba(90,6,10,0.9)';
         g.beginPath(); g.ellipse(W / 2, H - 3, W * 0.47, Math.max(3, H * 0.05), 0, 0, Math.PI * 2); g.fill();
-        if (spr.kind === 'humanoid') { g.translate(W / 2, H - lh / 2 - 1); g.rotate(-Math.PI / 2); g.drawImage(im, 0, 0, cw, ch, -lh / 2, -lw / 2, lh, lw); }
-        else { const sh = dh * 0.42; g.drawImage(im, 0, 0, cw, ch, x0, H - sh - 1, dw, sh); } // creatures and machines: crumpled flat
+        // only the opaque part of the front cell is laid down, so the body lies on the pool: drawing the whole cell put
+        // its transparent side margin under the body once it was turned flat, and the corpse hovered above the blood
+        const o0 = this.opaqueBox(im, 0, cw, ch), ow = o0[2] - o0[0], oh = o0[3] - o0[1], k = sc * s;
+        if (spr.kind === 'humanoid') { const tw = ow * k, tl = oh * k; g.translate(W / 2, H - tw / 2 - 1); g.rotate(-Math.PI / 2); g.drawImage(im, o0[0], o0[1], ow, oh, -tw / 2, -tl / 2, tw, tl); }
+        else { const sh = oh * s * 0.42; g.drawImage(im, o0[0], o0[1], ow, oh, x0 + o0[0] * s, H - sh - 1, ow * s, sh); } // creatures and machines: crumpled flat
       } else blit(g);
       g.restore();
       if (f === 4) tint(g, 'rgba(255,40,40,0.38)');
@@ -5218,9 +5234,10 @@ const Art = {
       if (f === 3) {
         tint(g, 'rgba(255,255,255,0.12)');
         if (gun && front > -0.3) { // muzzle flash at the weapon side (not on views from behind, where it sat on the back)
-          flash(g, W / 2 + (Math.abs(front) > 0.6 ? -dw * 0.12 : dw * 0.46 * Math.sign(fwd || 1)), y0 + dh * 0.45, W * 0.09);
+          flash(g, W / 2 + (Math.abs(front) > 0.6 ? -dw * 0.12 : dw * 0.46 * Math.sign(fwd || 1)), yv + dh * 0.45, W * 0.09);
         }
       }
+      if (f !== 5) settle(c, g);
       out.push(Sprites.tex(c));
     }
     return out;
@@ -5667,6 +5684,9 @@ const Sprites = {
       case 'fire': this.ell(g, 16, 22, 10, 9, '#ff6020'); this.ell(g, 16, 18, 6, 9, '#ffc040'); this.ell(g, 16, 16, 3, 5, '#ffffc0'); this.rr(g, 6, 26, 20, 6, '#3a3a3a', 2); break;
       default: box('#808080');
     }
+    // sit the drawing on the bottom edge (the billboard's bottom is the floor); several icons had 2-8 px of air under them
+    { const d = g.getImageData(0, 0, W, H).data; let yb = H; while (yb > 1 && ![...Array(W).keys()].some(x => d[((yb - 1) * W + x) * 4 + 3] > 40)) yb--;
+      if (yb < H) { const im = g.getImageData(0, 0, W, yb); g.clearRect(0, 0, W, H); g.putImageData(im, 0, H - yb); } }
     const t = this.tex(cv);
     return this.cache['i_' + key] = t;
   }
@@ -7062,14 +7082,14 @@ const Decor = {
         for (const [dx, dy] of dirs) {
           const B = L.T(x + dx, y + dy); if (!isBld(B)) continue;
           if (occ.has(x + ',' + y + ',' + dx + ',' + dy)) continue;
-          const wallTop = ceil !== null ? ceil : B.h;
+          const wallTop = Math.min(ceil !== null ? ceil : 99, B.h || 0);   // a partition under a high ceiling stops at its own top
           // face plane position & along-axis
           const fx = x + 0.5 + dx * 0.5, fz = y + 0.5 + dy * 0.5;
           const ax = dy !== 0 ? 1 : 0, az = dx !== 0 ? 1 : 0; // along-wall axis
           const nx = -dx, nz = -dy;                         // normal into the open tile
           const along = RR(-0.32, 0.32);
           const px = fx + ax * along, pz = fz + az * along;
-          const ry = dx !== 0 ? 0 : Math.PI / 2;
+          const ry = dx !== 0 ? Math.PI / 2 : 0;   // turns a box's x size onto the along-wall axis
           const r = R1();
           if (clean && !(r >= 0.26 && r < 0.42)) continue; // the Lid: no pipes, no AC, no buzzing tubes
           if (r < 0.14 && wallTop > f + 2.2) { // AC unit with fan grille
@@ -7086,9 +7106,9 @@ const Decor = {
             for (let i = -2; i <= 2; i++) box(0.025, 0.3, 0.025, fx + ax * i * 0.2 + nx * 0.3, hy + 0.17, fz + az * i * 0.2 + nz * 0.3, 0x6a7078);
             box(0.9, 0.025, 0.025, fx + nx * 0.3, hy + 0.32, fz + nz * 0.3, 0x6a7078, MAT.METAL, false, ry);
             if (R1() < 0.5) box(0.3, 0.2, 0.02, fx + nx * 0.02 + ax * 0.2, hy + 0.35, fz + nz * 0.02 + az * 0.2, pk(NEONS), MAT.WINDOW, true, ry); // lit window behind
-          } else if (r < 0.42 && outdoor) { // awning (slanted) with neon trim
+          } else if (r < 0.42 && outdoor && wallTop > f + 2.1) { // awning (slanted) with neon trim
             const hy = f + RR(1.5, 1.9), col = pk([0x803040, 0x305070, 0x406030, 0x705020, 0x3a3a48]);
-            add(BOX, col, MAT.BRICK, false, fx + nx * 0.28, hy, fz + nz * 0.28, dx !== 0 ? 0 : 0.45 * Math.sign(nz), ry, dx !== 0 ? -0.45 * Math.sign(nx) : 0, dx !== 0 ? 0.6 : 0.95, 0.04, dx !== 0 ? 0.95 : 0.6);
+            add(BOX, col, MAT.BRICK, false, fx + nx * 0.28, hy, fz + nz * 0.28, dx !== 0 ? 0 : 0.45 * Math.sign(nz), 0, dx !== 0 ? -0.45 * Math.sign(nx) : 0, dx !== 0 ? 0.6 : 0.95, 0.04, dx !== 0 ? 0.95 : 0.6);
             box(dx !== 0 ? 0.03 : 0.95, 0.03, dx !== 0 ? 0.95 : 0.03, fx + nx * 0.55, hy - 0.14, fz + nz * 0.55, pk(NEONS), MAT.NEON, true);
           } else if (r < 0.5) { // vertical neon tube
             const col = pk(NEONS), h0 = f + RR(0.9, 1.6), h1 = Math.min(wallTop - 0.2, h0 + RR(0.8, 2.5));
@@ -7109,7 +7129,7 @@ const Decor = {
             const col = pk(NEONS);
             add(PLANE, mulCol(col, 0.42), MAT.LIQUID, true, x + RR(0.25, 0.75), f + 0.012, y + RR(0.25, 0.75), -Math.PI / 2, 0, R1() * 3, RR(0.4, 0.9), RR(0.3, 0.7), 1);
           } else if (fr < 0.17 && nearWall) { // debris pile hugging the wall
-            for (let i = 0; i < 3 + R1() * 4; i++) box(RR(0.08, 0.25), RR(0.05, 0.16), RR(0.08, 0.25), x + RR(0.15, 0.85), f + 0.06, y + RR(0.15, 0.85), pk([0x3a3a3e, 0x4a4030, 0x2a3028, 0x505060]), MAT.METAL, false, R1() * 3);
+            for (let i = 0; i < 3 + R1() * 4; i++) { const dh = RR(0.05, 0.16); box(RR(0.08, 0.25), dh, RR(0.08, 0.25), x + RR(0.15, 0.85), f + dh / 2, y + RR(0.15, 0.85), pk([0x3a3a3e, 0x4a4030, 0x2a3028, 0x505060]), MAT.METAL, false, R1() * 3); }
           } else if (outdoor && ceil === null && fr < 0.205 && nearWall) { // street lamp
             const lx = x + 0.5, lz = y + 0.5; let ox = 0, oz = 0;
             for (const [dx, dy] of dirs) if (L.T(x + dx, y + dy).solid) { ox = dx * 0.38; oz = dy * 0.38; break; }
@@ -7131,10 +7151,14 @@ const Decor = {
             while (a < 8 && open(x - dx * (a + 1), y - dy * (a + 1))) a++;
             while (b < 8 && open(x + dx * (b + 1), y + dy * (b + 1))) b++;
             const span = a + b + 1; if (span < 2 || span > 9) continue;
-            if (!L.T(x - dx * (a + 1), y - dy * (a + 1)).solid || !L.T(x + dx * (b + 1), y + dy * (b + 1)).solid) continue;
-            const sx = x - dx * a + (dx ? 0 : 0.5) - dx * 0, sz = y - dy * a + (dy ? 0 : 0.5);
-            const ex = x + dx * (b + 1) + (dx ? 0 : 0), ez = y + dy * (b + 1) + (dy ? 0 : 0);
-            const hy = RR(2.8, 4.2), sag = RR(0.3, 0.8), segs = Math.max(4, span * 3);
+            const WA = L.T(x - dx * (a + 1), y - dy * (a + 1)), WB = L.T(x + dx * (b + 1), y + dy * (b + 1));
+            // both ends must be real walls tall enough to hold the cable (wrecks and low walls left cables hanging in the air)
+            if (!WA.solid || !WB.solid || WA.low || WB.low) continue;
+            const wTop = Math.min(WA === L.OOB ? 9 : WA.h || 0, WB === L.OOB ? 9 : WB.h || 0);
+            if (wTop < 3) continue;
+            const sx = x - dx * a + (dx ? 0 : 0.5), sz = y - dy * a + (dy ? 0 : 0.5);
+            const ex = x + dx * (b + 1) + (dx ? 0 : 0.5), ez = y + dy * (b + 1) + (dy ? 0 : 0.5);
+            const hy = RR(2.8, Math.min(4.2, wTop - 0.1)), sag = RR(0.3, 0.8), segs = Math.max(4, span * 3);
             const ox = dx ? 0 : RR(0.2, 0.8), oz = dy ? 0 : RR(0.2, 0.8);
             const lantern = R1() < 0.6, lc = pk(NEONS);
             for (let i = 0; i < segs; i++) {
@@ -7145,7 +7169,7 @@ const Decor = {
               const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]);
               const pitch = Math.atan2(p1[1] - p0[1], dx ? (p1[0] - p0[0]) : (p1[2] - p0[2]));
               box(dx ? len : 0.025, 0.025, dy ? len : 0.025, mx, my, mz, 0x15161a, MAT.METAL, false, 0, dy ? -pitch : 0, dx ? pitch : 0);
-              if (lantern && i % 3 === 1) { box(0.1, 0.14, 0.1, mx, my - 0.12, mz, lc, MAT.NEON, true); }
+              if (lantern && i % 3 === 1) { box(0.1, 0.14, 0.1, mx, my - 0.08, mz, lc, MAT.NEON, true); }   // hangs off the cable (was 4 cm under it)
             }
           }
         }
@@ -7167,7 +7191,7 @@ const Decor = {
           box(1.45, 0.75, 0.08, x + 0.5, t.h + 0.95, y + 0.5, col, MAT.NEON, true, ry);
           box(0.05, 0.5, 0.05, x + 0.5, t.h + 0.25, y + 0.5, 0x30343a);
         } else if (rr < 0.16) { // setback block (stepped skyline)
-          box(RR(0.4, 0.9), RR(0.4, 1.4), RR(0.4, 0.9), x + 0.5, t.h + 0.35, y + 0.5, 0x2a2e38, MAT.WALL);
+          const sh = RR(0.4, 1.4); box(RR(0.4, 0.9), sh, RR(0.4, 0.9), x + 0.5, t.h + sh / 2, y + 0.5, 0x2a2e38, MAT.WALL);
         }
         // convex street corners get a column so the block outline is not a hard right angle
         for (const [cx, cy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
@@ -7217,7 +7241,7 @@ const Decor = {
             const px = x + RR(0.08, 0.92), pz = y + RR(0.08, 0.92), r = R1();
             if (r < 0.32) add(PLANE, pk(PAL.paper), MAT.WALL, false, px, f + 0.008, pz, -Math.PI / 2, 0, R1() * 6, RR(0.25, 0.45), RR(0.3, 0.55), 1); // paper / flyers
             else if (r < 0.5) cyl(0.05, 0.16, px, f + 0.05, pz, pk(PAL.can), MAT.METAL, false, Math.PI / 2, R1() * 6);             // can on its side
-            else if (r < 0.62) { for (let c = 0; c < 4; c++) box(0.02, 0.02, 0.05, px + RR(-0.15, 0.15), f + 0.008, pz + RR(-0.1, 0.1), brass, MAT.METAL, false, R1() * 6); } // spent casings
+            else if (r < 0.62) { for (let c = 0; c < 4; c++) box(0.02, 0.02, 0.05, clamp(px + RR(-0.15, 0.15), x + 0.04, x + 0.96), f + 0.008, clamp(pz + RR(-0.1, 0.1), y + 0.04, y + 0.96), brass, MAT.METAL, false, R1() * 6); } // spent casings
             else if (r < 0.74) box(RR(0.12, 0.32), RR(0.05, 0.12), RR(0.12, 0.3), px, f + 0.04, pz, pk([0x707078, 0x786850, 0x505060, 0x5c5c5c]), MAT.METAL, false, R1() * 6); // rubble chunk
             else if (r < 0.82 && id !== 'tower') sph(RR(0.08, 0.15), px, f + 0.04, pz, pk([0x6a5a40, 0x61784b, 0x786f6c]), MAT.WALL, false, 1, 0.4, 1); // food scrap / mush
             else if (r < 0.9) { // floor cable snaking
@@ -7235,15 +7259,20 @@ const Decor = {
               for (let b = 0; b < 2 + R1() * 4; b++) sph(RR(0.13, 0.2), bx + RR(-0.25, 0.25), f + 0.12 + (b > 2 ? 0.14 : 0), bz + RR(-0.25, 0.25), pk(PAL.bag), MAT.WALL, false, 1, 0.75, 1);
             } else if (wd && q < 0.12) { // cardboard boxes stacked
               const bx = x + 0.5 + wd[0] * 0.25, bz = y + 0.5 + wd[1] * 0.25;
-              for (let b = 0; b < 1 + R1() * 3; b++) { const s = RR(0.2, 0.34); box(s, s * 0.8, s, bx + RR(-0.15, 0.15), f + s * 0.4 + b * 0.24, bz + RR(-0.15, 0.15), pk(PAL.box), MAT.WALL, false, R1()); }
+              let sy = f, ls = 0.4; for (let b = 0; b < 1 + R1() * 3; b++) { const s = Math.min(ls, RR(0.2, 0.34)), j = b ? 0.04 : 0.15; box(s, s * 0.8, s, bx + RR(-j, j), sy + s * 0.4, bz + RR(-j, j), pk(PAL.box), MAT.WALL, false, R1()); sy += s * 0.8; ls = s; }
             } else if (q < 0.145 && !indoor) { // tyre(s)
               tor(0.16, x + RR(0.3, 0.7), f + 0.04, y + RR(0.3, 0.7), 0x38383c, MAT.METAL);
               if (R1() < 0.5) tor(0.16, x + RR(0.3, 0.7), f + 0.1, y + RR(0.3, 0.7), 0x48484c, MAT.METAL);
             } else if (q < 0.16 && !indoor) { // abandoned shopping cart (tipped sometimes)
               const cx2 = x + 0.5, cz2 = y + 0.5, ry = R1() * 6, tip = R1() < 0.4 ? 1.3 : 0, M = 0x8a9098;
-              const cg = (w, h, d, ox, oy, oz) => add(BOX, M, MAT.METAL, false, cx2 + Math.cos(ry) * ox - Math.sin(ry) * oz, f + oy, cz2 + Math.sin(ry) * ox + Math.cos(ry) * oz, 0, -ry, tip, w, h, d);
-              cg(0.5, 0.02, 0.32, 0, 0.32, 0); cg(0.5, 0.25, 0.02, 0, 0.45, 0.16); cg(0.5, 0.25, 0.02, 0, 0.45, -0.16); cg(0.02, 0.25, 0.32, 0.25, 0.45, 0); cg(0.02, 0.25, 0.32, -0.25, 0.45, 0); cg(0.03, 0.3, 0.03, -0.28, 0.2, 0.1);
-              if (!tip) for (const [ox, oz] of [[0.2, 0.13], [0.2, -0.13], [-0.2, 0.13], [-0.2, -0.13]]) cyl(0.04, 0.03, cx2 + ox, f + 0.04, cz2 + oz, 0x484848, MAT.METAL, false, Math.PI / 2);
+              // parts in cart space (x along the cart, y up), tipped about the cart's long axis, then yawed; the whole cart
+              // is dropped so its lowest corner is on the floor (before, a tipped cart's parts each turned about their own
+              // centres and hung in the air, and the wheels were not turned with the basket)
+              const parts = [[0.5, 0.02, 0.32, 0, 0.32, 0], [0.5, 0.25, 0.02, 0, 0.45, 0.16], [0.5, 0.25, 0.02, 0, 0.45, -0.16], [0.02, 0.25, 0.32, 0.25, 0.45, 0], [0.02, 0.25, 0.32, -0.25, 0.45, 0], [0.03, 0.42, 0.03, -0.28, 0.32, 0.1]];
+              for (const [ox, oz] of [[0.2, 0.13], [0.2, -0.13], [-0.2, 0.13], [-0.2, -0.13]]) parts.push([0.025, 0.25, 0.025, ox, 0.19, oz], [0.06, 0.08, 0.025, ox, 0.04, oz]);   // legs + wheels
+              const ct = Math.cos(tip), st = Math.sin(tip), tz = (ox, oy) => [ox * ct - oy * st, ox * st + oy * ct];
+              let low = 9; for (const [w, h, d, ox, oy] of parts) for (const sx of [-1, 1]) for (const sy of [-1, 1]) low = Math.min(low, tz(ox + sx * w / 2, oy + sy * h / 2)[1]);
+              for (const [w, h, d, ox, oy, oz] of parts) { const [px, py] = tz(ox, oy); add(BOX, M, MAT.METAL, false, cx2 + Math.cos(ry) * px - Math.sin(ry) * oz, f + py - low, cz2 + Math.sin(ry) * px + Math.cos(ry) * oz, 0, -ry, tip, w, h, d); }
             } else if (wd && q < 0.18) { // vending machine
               const bx = x + 0.5 + wd[0] * 0.3, bz = y + 0.5 + wd[1] * 0.3, ry = wd[0] !== 0 ? Math.PI / 2 : 0, col = pk(NEONS);
               box(0.55, 1.15, 0.38, bx, f + 0.575, bz, pk([0x646c78, 0x782f43, 0x2f5078]), MAT.ROBOT, false, ry);
@@ -7251,8 +7280,10 @@ const Decor = {
               box(0.4, 0.06, 0.02, bx - wd[0] * 0.2, f + 1.05, bz - wd[1] * 0.2, col, MAT.NEON, true, ry);
               box(0.12, 0.08, 0.02, bx - wd[0] * 0.2, f + 0.25, bz - wd[1] * 0.2, 0x282828, MAT.METAL, false, ry);
             } else if (q < 0.2 && !indoor) { // broken screen leaning / face down
-              box(0.45, 0.32, 0.03, x + RR(0.3, 0.7), f + 0.15, y + RR(0.3, 0.7), 0x485058, MAT.METAL, false, R1() * 6, 0.35);
-              box(0.4, 0.27, 0.01, x + 0.5, f + 0.16, y + 0.5, mulCol(pk(NEONS), 0.3), MAT.WINDOW, true, R1() * 6, 0.35);
+              // the glass sits on the frame's face (it used to get its own spot and turn, and hovered next to it)
+              const sx2 = x + RR(0.3, 0.7), sz2 = y + RR(0.3, 0.7), sry = R1() * 6, tl = 0.35, nx2 = Math.cos(tl) * Math.sin(sry), ny2 = -Math.sin(tl), nz2 = Math.cos(tl) * Math.cos(sry);
+              box(0.45, 0.32, 0.03, sx2, f + 0.15, sz2, 0x485058, MAT.METAL, false, sry, tl);
+              box(0.4, 0.27, 0.01, sx2 + nx2 * 0.02, f + 0.15 + ny2 * 0.02, sz2 + nz2 * 0.02, mulCol(pk(NEONS), 0.3), MAT.WINDOW, true, sry, tl);
             } else if (wd && q < 0.24 && id === 'market' && !indoor) { // market stall
               const bx = x + 0.5 + wd[0] * 0.15, bz = y + 0.5 + wd[1] * 0.15, ry = wd[0] !== 0 ? Math.PI / 2 : 0;
               const ax = wd[1] !== 0 ? 1 : 0, az = wd[0] !== 0 ? 1 : 0, nx = -wd[0], nz = -wd[1];
@@ -7260,7 +7291,7 @@ const Decor = {
               box(0.95, 0.55, 0.4, bx, f + 0.28, bz, pk([0x785743, 0x616c78, 0x6a5040]), MAT.WALL, false, ry);
               for (const s of [-1, 1]) box(0.04, 1.5, 0.04, bx + ax * s * 0.45 + nx * 0.2, f + 0.75, bz + az * s * 0.45 + nz * 0.2, 0x646c78);
               add(BOX, cloth, MAT.BRICK, false, bx + nx * 0.08, f + 1.55, bz + nz * 0.08, wd[1] !== 0 ? -0.35 * nz : 0, ry, wd[0] !== 0 ? 0.35 * nx : 0, 1.05, 0.03, 0.75);
-              for (let g2 = 0; g2 < 7; g2++) { const o = RR(-0.4, 0.4), gx = bx + ax * o + nx * RR(-0.1, 0.12), gz = bz + az * o + nz * RR(-0.1, 0.12); if (R1() < 0.5) sph(RR(0.04, 0.07), gx, f + 0.6, gz, pk([0xff6030, 0xffd040, 0x80ff40, 0xff40a0, 0xe0e0e0]), MAT.PICKUP); else box(RR(0.05, 0.1), RR(0.05, 0.12), RR(0.05, 0.1), gx, f + 0.6, gz, pk([0x40e0ff, 0xc0c0c0, 0xffb340, 0x804020]), MAT.PICKUP); }
+              for (let g2 = 0; g2 < 7; g2++) { const o = RR(-0.4, 0.4), gx = bx + ax * o + nx * RR(-0.1, 0.12), gz = bz + az * o + nz * RR(-0.1, 0.12); if (R1() < 0.5) { const gr = RR(0.04, 0.07); sph(gr, gx, f + 0.555 + gr * 0.85, gz, pk([0xff6030, 0xffd040, 0x80ff40, 0xff40a0, 0xe0e0e0]), MAT.PICKUP); } else { const gh = RR(0.05, 0.12); box(RR(0.05, 0.1), gh, RR(0.05, 0.1), gx, f + 0.555 + gh / 2, gz, pk([0x40e0ff, 0xc0c0c0, 0xffb340, 0x804020]), MAT.PICKUP); } }
               for (const s of [-0.35, 0, 0.35]) { box(0.08, 0.12, 0.08, bx + ax * s + nx * 0.38, f + 1.32, bz + az * s + nz * 0.38, pk(NEONS), MAT.NEON, true); box(0.01, 0.12, 0.01, bx + ax * s + nx * 0.38, f + 1.44, bz + az * s + nz * 0.38, 0x484848); }
               if (R1() < 0.6) box(0.5, 0.14, 0.02, bx + nx * 0.21, f + 0.42, bz + nz * 0.21, pk(NEONS), MAT.NEON, true, ry); // price strip
             } else if (q < 0.27 && !indoor && id === 'rustline') { // burnt-out barrel / crate cluster
@@ -7276,7 +7307,8 @@ const Decor = {
             if (wd && q < 0.1) { // horizontal pipes along the wall with valve wheel
               const ax = wd[1] !== 0 ? 1 : 0, az = wd[0] !== 0 ? 1 : 0, bx = x + 0.5 + wd[0] * 0.38, bz = y + 0.5 + wd[1] * 0.38, hy = f + RR(0.4, 1.1), col = pk([0x78644d, 0x64786b, 0x6a3a28]);
               cyl(0.07, 1.0, bx, hy, bz, col, MAT.METAL, false, az ? Math.PI / 2 : 0, ax ? Math.PI / 2 : 0);
-              if (R1() < 0.5) cyl(0.045, 1.0, bx, hy + 0.2, bz, mulCol(col, 0.8), MAT.METAL, false, az ? Math.PI / 2 : 0, ax ? Math.PI / 2 : 0);
+              for (const s2 of [-0.35, 0.35]) box(ax ? 0.04 : 0.1, 0.16, az ? 0.04 : 0.1, bx + ax * s2 + wd[0] * 0.07, hy, bz + az * s2 + wd[1] * 0.07, 0x3a3a3e);   // wall brackets
+              if (R1() < 0.5) { const b2x = x + 0.5 + wd[0] * 0.45, b2z = y + 0.5 + wd[1] * 0.45; cyl(0.045, 1.0, b2x, hy + 0.2, b2z, mulCol(col, 0.8), MAT.METAL, false, az ? Math.PI / 2 : 0, ax ? Math.PI / 2 : 0); }
               if (R1() < 0.4) tor(0.09, bx - wd[0] * 0.1, hy, bz - wd[1] * 0.1, 0xa02020, MAT.METAL, false, 0, wd[0] !== 0 ? Math.PI / 2 : 0);
             } else if (q < 0.16) { // sludge drums, glowing lids
               const cx2 = x + RR(0.3, 0.7), cz2 = y + RR(0.3, 0.7), tipped = R1() < 0.3;
@@ -7303,8 +7335,9 @@ const Decor = {
               const bx = x + 0.5 + wd[0] * 0.22, bz = y + 0.5 + wd[1] * 0.22, ry = wd[0] !== 0 ? Math.PI / 2 : 0, ax = wd[1] !== 0 ? 1 : 0, az = wd[0] !== 0 ? 1 : 0;
               box(0.95, 0.05, 0.45, bx, f + 0.55, bz, 0xd8dee4, MAT.METAL, false, ry);
               box(0.9, 0.5, 0.04, bx + wd[0] * 0.2, f + 0.27, bz + wd[1] * 0.2, 0x9aa4b0, MAT.METAL, false, ry);
-              box(0.34, 0.22, 0.03, bx + wd[0] * 0.12 + ax * 0.2, f + 0.75, bz + wd[1] * 0.12 + az * 0.2, 0x485058, MAT.METAL, false, ry);
-              box(0.3, 0.18, 0.01, bx + wd[0] * 0.1 + ax * 0.2, f + 0.75, bz + wd[1] * 0.1 + az * 0.2, pk([0x40e0ff, 0x60ff90, 0xc070ff]), MAT.WINDOW, true, ry);
+              box(0.34, 0.22, 0.03, bx + wd[0] * 0.12 + ax * 0.2, f + 0.715, bz + wd[1] * 0.12 + az * 0.2, 0x485058, MAT.METAL, false, ry);
+              box(0.06, 0.04, 0.06, bx + wd[0] * 0.12 + ax * 0.2, f + 0.595, bz + wd[1] * 0.12 + az * 0.2, 0x30343a);   // monitor foot
+              box(0.3, 0.18, 0.01, bx + wd[0] * 0.1 + ax * 0.2, f + 0.715, bz + wd[1] * 0.1 + az * 0.2, pk([0x40e0ff, 0x60ff90, 0xc070ff]), MAT.WINDOW, true, ry);
               for (let b = 0; b < 3; b++) { const o = RR(-0.4, 0); cyl(0.03, 0.1, bx + ax * o, f + 0.63, bz + az * o, pk([0x80ffe0, 0xff80c0, 0xc8ff40]), MAT.NEON, true); }
               add(PLANE, 0xf0f4f8, MAT.WALL, false, bx - ax * 0.25, f + 0.58, bz - az * 0.25, -Math.PI / 2, 0, R1(), 0.2, 0.26, 1);
             } else if (q < 0.18 && indoor) { // hologram pillar
@@ -7315,7 +7348,8 @@ const Decor = {
             } else if (q < 0.23) { // office plant
               const cx2 = x + RR(0.3, 0.7), cz2 = y + RR(0.3, 0.7);
               cyl(0.12, 0.25, cx2, f + 0.125, cz2, 0xe8e8e8, MAT.METAL);
-              for (let b = 0; b < 6; b++) sph(RR(0.07, 0.12), cx2 + RR(-0.1, 0.1), f + RR(0.3, 0.55), cz2 + RR(-0.1, 0.1), pk([0x2a8a40, 0x3aa050, 0x206a30]), MAT.BLOOM, false, 1, 1.6, 0.6);
+              cyl(0.015, 0.3, cx2, f + 0.4, cz2, 0x3a5a2a, MAT.BLOOM);
+              for (let b = 0; b < 6; b++) sph(RR(0.07, 0.12), cx2 + RR(-0.07, 0.07), f + RR(0.3, 0.5), cz2 + RR(-0.07, 0.07), pk([0x2a8a40, 0x3aa050, 0x206a30]), MAT.BLOOM, false, 1, 1.6, 0.6);
             } else if (wd && q < 0.27) { // glass partition panel
               const bx = x + 0.5 + wd[0] * 0.05, bz = y + 0.5 + wd[1] * 0.05, ry = wd[0] !== 0 ? 0 : Math.PI / 2;
               box(0.03, 1.1, 0.9, bx - wd[0] * 0.3, f + 0.55, bz - wd[1] * 0.3, 0x346178, MAT.WINDOW, true, ry);
@@ -7402,16 +7436,17 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard; float d=length(came
           let n = 1; while (n < 12 && openOut(x + dx * n, y + dy * n)) n++;
           const E = L.T(x + dx * n, y + dy * n); if (!E.solid || n < 2 || n > 11) continue;
           const B0 = L.T(x - dx, y - dy);
-          spans.push({ x, y, dx, dy, n, top: Math.min(B0.h || 3, E.h || 3), f: L.T(x, y).f || 0 });
+          if (B0.low || E.low) continue;   // a low wall or a wreck can't hold a line up
+          spans.push({ x, y, dx, dy, n, top: Math.min(B0 === L.OOB ? 9 : B0.h || 0, E === L.OOB ? 9 : E.h || 0), f: L.T(x, y).f || 0 });
         }
       }
       if (outdoor && !clean) {
         // ---- laundry lines and cable bundles strung high across the canyon ----
         for (const sp of spans) {
-          if (R1() > 0.4) continue;
+          if (R1() > 0.4 || sp.top < 3.7) continue;
           const lines = 1 + Math.floor(R1() * 3);
           for (let k = 0; k < lines; k++) {
-            const hy = RR(3.2, Math.max(3.4, Math.min(sp.top - 0.3, 8))), o = RR(0.15, 0.85), sagD = RR(0.15, 0.5) * sp.n / 4;
+            const hy = RR(3.2, Math.min(sp.top - 0.3, 8)), o = RR(0.15, 0.85), sagD = RR(0.15, 0.5) * sp.n / 4;
             const ax = sp.dx ? sp.x : sp.x + o, az = sp.dy ? sp.y : sp.y + o, bx = sp.dx ? sp.x + sp.n : sp.x + o, bz = sp.dy ? sp.y + sp.n : sp.y + o;
             const laundry = R1() < 0.55, cloth = [0xc04040, 0xd0c8b0, 0x4070b0, 0xd0a030, 0x80a060, 0xb060a0, 0xe0e0e0, 0x406060];
             const segs = Math.max(6, sp.n * 4);
@@ -7420,7 +7455,7 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard; float d=length(came
               if (laundry && i % 2 === 0 && R1() < 0.8) {
                 const cw = RR(0.16, 0.34), ch = RR(0.22, 0.5), col = pk(cloth);
                 box(sp.dx ? cw : 0.02, ch, sp.dy ? cw : 0.02, mx, my - ch / 2 - 0.02, mz, col, MAT.BRICK, false, 0, 0, RR(-0.08, 0.08));
-              } else if (!laundry && i % 5 === 2 && R1() < 0.5) box(0.07, 0.1, 0.07, mx, my - 0.08, mz, pk(NEONS), MAT.NEON, true);
+              } else if (!laundry && i % 5 === 2 && R1() < 0.5) box(0.07, 0.1, 0.07, mx, my - 0.06, mz, pk(NEONS), MAT.NEON, true);
             });
           }
         }
@@ -7450,8 +7485,14 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard; float d=length(came
         for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
           if (!openOut(x, y) || R1() > (lid === 'market' ? 0.05 : 0.02)) continue;
           const t = L.T(x, y); if (t.liquid || t.hurt || t.exit) continue;
-          const hy = (t.f || 0) + RR(2.4, 3.2);
-          for (let k = 0; k < 3; k++) { const lx = x + RR(0.2, 0.8), lz = y + RR(0.2, 0.8), col = pk([0xff5040, 0xffb340, 0xff4fb0, 0xffd080]); box(0.02, 0.5, 0.02, lx, hy + 0.3, lz, 0x202020); ball(0.11, lx, hy, lz, col, MAT.NEON, true, 1, 1.25, 1); }
+          if ((L.marks || []).some(m => Math.abs(m.x - x - 0.5) < 1 && Math.abs(m.y - y - 0.5) < 1)) continue;
+          if (D4.some(([dx, dy]) => { const n = L.T(x + dx, y + dy); return n.doorRef || n.exit; })) continue;
+          // the lanterns hang from a post with a cross-arm (they used to hang on strings tied to nothing)
+          const f0 = t.f || 0, hy = f0 + RR(2.4, 3.0), top = hy + 0.55, px = x + 0.5, pz = y + 0.5, along = R1() < 0.5;
+          cyl(0.035, top - f0, px, f0 + (top - f0) / 2, pz, 0x202226);
+          cyl(0.09, 0.08, px, f0 + 0.04, pz, 0x202226);
+          box(along ? 0.84 : 0.03, 0.03, along ? 0.03 : 0.84, px + (along ? 0.02 : 0), top, pz + (along ? 0 : 0.02), 0x202226);
+          for (const k of [-0.34, 0.15, 0.38]) { const lx = px + (along ? k : 0), lz = pz + (along ? 0 : k), col = pk([0xff5040, 0xffb340, 0xff4fb0, 0xffd080]); box(0.02, 0.43, 0.02, lx, hy + 0.33, lz, 0x202020); ball(0.11, lx, hy, lz, col, MAT.NEON, true, 1, 1.25, 1); }
         }
       }
       if (lid === 'drain') {
@@ -7588,7 +7629,7 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard; float d=length(came
         }
         // festoon lights strung over the garden
         for (const sp of spans) {
-          if (R1() > 0.35) continue;
+          if (R1() > 0.35 || sp.top < 2.4) continue;
           const hy = RR(1.7, 2.2), o = RR(0.2, 0.8), segs = Math.max(6, sp.n * 3);
           const ax = sp.dx ? sp.x : sp.x + o, az = sp.dy ? sp.y : sp.y + o, bx = sp.dx ? sp.x + sp.n : sp.x + o, bz = sp.dy ? sp.y + sp.n : sp.y + o;
           sag(ax, hy, az, bx, hy, bz, 0.35, segs, (mx, my, mz, len, pitch, i) => {
@@ -7963,6 +8004,8 @@ const Life = {
     const okT = (x, y) => { const t = L.T(x, y); return t && !t.solid && !t.doorRef && !t.exit && !t.liquid && !t.hurt; };
     const free = (x, y) => okT(x, y) && !marked.has(x + ',' + y) && Math.hypot(x + .5 - start.x, y + .5 - start.y) > 3;
     const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    // highest point a wall fixture can sit at on the face beside open tile (x, y): the wall's top or the ceiling
+    const wallTop = (x, y, ws) => { const t = L.T(x, y), B = L.T(x + ws[0], y + ws[1]); const h = B === L.OOB ? 99 : (B.h || 0); return Math.min(h, t.c === null || t.c === undefined ? 99 : t.c); };
     const wallSide = (x, y) => { for (const [dx, dy] of D4) { const n = L.T(x + dx, y + dy); if (n.solid && !n.doorRef) return [dx, dy]; } return null; };
     // gather candidate tiles
     const opens = [], walls = [], outs = [], ins = [];
@@ -7999,11 +8042,12 @@ const Life = {
 
     // ---- birds (outdoor) ----
     if (outdoor && outs.length) {
-      const bm = M(id === 'market' ? 0x7a7a88 : clean ? 0xe8e8e0 : 0x2a2a30, MAT.CREATURE, 0);
+      const bm = M(id === 'market' ? 0x7a7a88 : clean ? 0xe8e8e0 : 0x2a2a30, MAT.CREATURE, 0), legM = M(0x8a6a40, MAT.CREATURE, 0);
       const n = { rustline: 10, market: 12, tower: 6, terrace: 8 }[id] || 6;
       for (const [x, y] of take(outs.slice(), n)) {
         const g = new THREE.Group();
-        const b = new THREE.Mesh(SPH, bm); b.scale.set(.22, .14, .13); b.position.y = .09; g.add(b);
+        const b = new THREE.Mesh(SPH, bm); b.scale.set(.22, .14, .13); b.position.y = .1; g.add(b);
+        for (const s of [-.03, .03]) { const lg = new THREE.Mesh(BOX, legM); lg.scale.set(.012, .04, .012); lg.position.set(0, .02, s); g.add(lg); }   // legs, so the body isn't hovering
         const hd = new THREE.Mesh(SPH, bm); hd.scale.set(.09, .09, .09); hd.position.set(.12, .17, 0); g.add(hd);
         const w1 = new THREE.Mesh(BOX, bm); w1.scale.set(.14, .015, .22); w1.position.set(0, .12, .12); g.add(w1);
         const w2 = w1.clone(); w2.position.z = -.12; g.add(w2);
@@ -8030,9 +8074,12 @@ const Life = {
     // ---- sparking wires ----
     const wireMat = M(0x151515, MAT.METAL, 0);
     for (const [x, y, ws] of take(walls.slice(), clean ? 0 : id === 'tower' ? 4 : 7)) {
-      const f = L.floorAt(x + .5, y + .5), hgt = f + rand(1.6, 2.6);
-      const px = x + .5 + ws[0] * .45, py = y + .5 + ws[1] * .45;
-      const w = new THREE.Mesh(BOX, wireMat); w.scale.set(.025, .9, .025); w.position.set(px, hgt - .45, py); w.rotation.z = rand(-.3, .3); root.add(w);
+      const f = L.floorAt(x + .5, y + .5), top = wallTop(x, y, ws) - .05; if (top < f + 1.7) continue;
+      const hgt = Math.min(top, f + rand(1.6, 2.6));
+      const px = x + .5 + ws[0] * .485, py = y + .5 + ws[1] * .485;   // flat on the wall face (was 5 cm off it)
+      const w = new THREE.Mesh(BOX, wireMat); w.scale.set(.025, .9, .025); w.position.set(px, hgt - .45, py);
+      if (ws[0]) w.rotation.x = rand(-.3, .3); else w.rotation.z = rand(-.3, .3);   // swing along the wall, not out of it
+      root.add(w);
       this.wires.push({ x: px, y: py, z: hgt - .9, acc: rand(0, 3), m: w });
     }
 
@@ -8045,7 +8092,10 @@ const Life = {
       const px = x + .5 + ws[0] * .46, py = y + .5 + ws[1] * .46;
       const vert = Math.random() < .35;
       if (ws[0]) m.scale.set(.05, vert ? 1.2 : .07, vert ? .07 : .9); else m.scale.set(vert ? .07 : .9, vert ? 1.2 : .07, .05);
-      m.position.set(px, f + rand(2.2, 3.4), py); root.add(m);
+      const hi = wallTop(x, y, ws) - (vert ? .65 : .1);   // keep the whole tube on the wall (it hung in the air over low walls)
+      m.position.set(px, Math.min(f + rand(2.2, 3.4), hi), py);
+      if (hi < f + .9) continue;
+      root.add(m);
       this.flick.push({ mat, mode: Math.random() < .5 ? 0 : 1, ph: rand(0, 10), dead: 0 });
     }
 
@@ -8059,7 +8109,8 @@ const Life = {
         const p = new THREE.Mesh(BOX, mat); p.scale.set(1.6, 1.0, .03); g.add(p);
         const fr = new THREE.Mesh(BOX, M(0x1a1a22, MAT.METAL, 0)); fr.scale.set(1.75, 1.12, .02); fr.position.z = -.02; g.add(fr);
         const b = new THREE.Mesh(BOX, bar); b.scale.set(1.6, .06, .05); g.add(b);
-        g.position.set(x + .5 + ws[0] * .42, f + rand(2.8, 4.6), y + .5 + ws[1] * .42);
+        const hi = wallTop(x, y, ws) - .6; if (hi < f + 2.2) continue;   // the whole panel on the wall, never above its top
+        g.position.set(x + .5 + ws[0] * .47, Math.min(f + rand(2.8, 4.6), hi), y + .5 + ws[1] * .47);
         g.rotation.y = Math.atan2(-ws[0], -ws[1]); root.add(g);
         this.holos.push({ mat, b, cols, ph: rand(0, 10), i: 0 });
       }
@@ -8090,8 +8141,9 @@ const Life = {
         const m = new THREE.Mesh(BOX, mat); const hz = ws[0] !== 0;
         m.scale.set(hz ? .03 : .5, .03, hz ? .5 : .03);
         const px = x + .5 + ws[0] * .47, py = y + .5 + ws[1] * .47;
-        m.position.set(px, f + rand(.3, 2.8), py); root.add(m);
-        this.streaks.push({ m, mat, ax: hz ? 0 : 1, ay: hz ? 1 : 0, cx: px, cy: py, ph: rand(0, 4), sp: rand(1.5, 4), len: 3 });
+        const hi = Math.min(f + 2.8, wallTop(x, y, ws) - .05); if (hi < f + .4) continue;
+        m.position.set(px, f + rand(.3, hi - f), py); root.add(m);
+        this.streaks.push({ m, mat, ws, ax: hz ? 0 : 1, ay: hz ? 1 : 0, cx: px, cy: py, ph: rand(0, 4), sp: rand(1.5, 4), len: 3 });
       }
     }
 
@@ -8159,16 +8211,19 @@ const Life = {
         const mk = (mat, sx, sy, sz, x, y, z) => { const m = new THREE.Mesh(BOX, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); root.add(m); return m; };
         mk(deckM, s.dx ? len : 0.9, 0.08, s.dy ? len : 0.9, cx, hy, cz);
         for (let k = 0.5; k < len - 0.3; k += 1.5) mk(lampM, 0.16, 0.03, 0.16, cx + (s.dx ? k - len / 2 : 0), hy - 0.055, cz + (s.dy ? k - len / 2 : 0));
-        mk(stripM, s.dx ? len : 0.06, 0.04, s.dy ? len : 0.06, cx + (s.dy ? 0.52 : 0), hy - 0.08, cz + (s.dx ? 0.52 : 0));
-        mk(stripM, s.dx ? len : 0.06, 0.04, s.dy ? len : 0.06, cx - (s.dy ? 0.52 : 0), hy - 0.08, cz - (s.dx ? 0.52 : 0));
-        for (const side of [-1, 1]) mk(railM, s.dx ? len : 0.03, 0.03, s.dy ? len : 0.03, cx + (s.dy ? side * 0.53 : 0), hy + 0.55, cz + (s.dx ? side * 0.53 : 0));
-        mk(stripM, s.dx ? len : 0.03, 0.025, s.dy ? len : 0.03, cx + (s.dy ? 0.53 : 0), hy + 0.58, cz + (s.dx ? 0.53 : 0));
+        // edge strips on the deck's sides and railings on posts (the strips hung 4 cm off the deck and the rails had no posts)
+        for (const side of [-1, 1]) mk(stripM, s.dx ? len : 0.04, 0.04, s.dy ? len : 0.04, cx + (s.dy ? side * 0.47 : 0), hy - 0.02, cz + (s.dx ? side * 0.47 : 0));
+        for (const side of [-1, 1]) {
+          mk(railM, s.dx ? len : 0.03, 0.03, s.dy ? len : 0.03, cx + (s.dy ? side * 0.43 : 0), hy + 0.55, cz + (s.dx ? side * 0.43 : 0));
+          for (let k = 0.25; k < len; k += 0.75) mk(railM, 0.025, 0.52, 0.025, cx + (s.dx ? k - len / 2 : side * 0.43), hy + 0.3, cz + (s.dy ? k - len / 2 : side * 0.43));
+        }
+        mk(stripM, s.dx ? len : 0.03, 0.025, s.dy ? len : 0.03, cx + (s.dy ? 0.43 : 0), hy + 0.58, cz + (s.dx ? 0.43 : 0));
         const nW = 3 + ((Math.random() * 4) | 0);
         for (let k = 0; k < nW; k++) {
           const g = new THREE.Group();
-          const body = new THREE.Mesh(BOX, personM); body.scale.set(0.2, 0.62, 0.16); body.position.y = 0.36; g.add(body);
-          const head = new THREE.Mesh(SPH, personM); head.scale.set(0.15, 0.17, 0.15); head.position.y = 0.76; g.add(head);
-          if (Math.random() < 0.35) { const um = new THREE.Mesh(SPH, personM); um.scale.set(0.7, 0.15, 0.7); um.position.y = 1.0; g.add(um); } // umbrella
+          const body = new THREE.Mesh(BOX, personM); body.scale.set(0.2, 0.62, 0.16); body.position.y = 0.31; g.add(body);
+          const head = new THREE.Mesh(SPH, personM); head.scale.set(0.15, 0.17, 0.15); head.position.y = 0.7; g.add(head);
+          if (Math.random() < 0.35) { const um = new THREE.Mesh(SPH, personM); um.scale.set(0.7, 0.15, 0.7); um.position.y = 0.95; g.add(um); const st = new THREE.Mesh(BOX, personM); st.scale.set(0.015, 0.36, 0.015); st.position.set(0.11, 0.72, 0); g.add(st); }   // umbrella on a handle // umbrella
           root.add(g);
           this.walkers.push({ g, s, hy, cx, cz, len, t: Math.random(), sp: rand(0.05, 0.11) / len * 4 * (Math.random() < 0.5 ? 1 : -1), lane: rand(-0.3, 0.3), bob: rand(0, TAU) });
         }
@@ -8205,7 +8260,7 @@ const Life = {
     for (const w of this.walkers) {
       w.t = (w.t + w.sp * dt + 1) % 1;
       const along = (w.t - 0.5) * (w.len - 0.4), s = w.s;
-      w.g.position.set(w.cx + (s.dx ? along : w.lane), w.hy + 0.06 + Math.abs(Math.sin(T * 5 + w.bob)) * 0.025, w.cz + (s.dy ? along : w.lane));
+      w.g.position.set(w.cx + (s.dx ? along : w.lane), w.hy + 0.04, w.cz + (s.dy ? along : w.lane));
       w.g.rotation.y = s.dx ? (w.sp > 0 ? 0 : Math.PI) : (w.sp > 0 ? -Math.PI / 2 : Math.PI / 2);
     }
     for (const F of this.fount) {
@@ -8341,7 +8396,8 @@ const Life = {
     for (const s of this.streaks) {
       s.ph += dt * s.sp; const o = (s.ph % s.len) - s.len / 2;
       s.m.position.x = s.cx + s.ax * o; s.m.position.z = s.cy + s.ay * o;
-      if (L.T(s.m.position.x, s.m.position.z).solid && !L.T(s.cx, s.cy).solid) { /* keep on wall face */ }
+      const bk = L.T(s.m.position.x + s.ws[0] * 0.1, s.m.position.z + s.ws[1] * 0.1);
+      s.m.visible = bk.solid && (bk.h || 0) >= s.m.position.y && !L.T(s.m.position.x - s.ws[0] * 0.1, s.m.position.z - s.ws[1] * 0.1).solid;   // off the wall's end it would run through the air
       s.mat.uniforms.uBlink.value = 1 - Math.abs(o) / (s.len / 2) * .8;
     }
 
@@ -10399,7 +10455,7 @@ class Pickup extends Ent {
     this.mesh.material.uniforms.uFull.value = 0.6;
   }
   update(dt) {
-    this.t += dt * 2.5; this.z = Game.level.floorAt(this.x, this.y); this.zOff = 0.05 + Math.abs(Math.sin(this.t)) * 0.06;
+    this.t += dt * 2.5; this.z = Game.level.floorAt(this.x, this.y); this.zOff = 0;   // rests on the floor (it used to hover and bob 5-11 cm up)
     this.setLight(); this.place();
     const pl = Game.player; if (!pl || pl.dead) return;
     const d = dist2(pl.x, pl.y, this.x, this.y);

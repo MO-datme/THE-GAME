@@ -761,7 +761,7 @@ class Pickup extends Ent {
     this.mesh.material.uniforms.uFull.value = 0.6;
   }
   update(dt) {
-    this.t += dt * 2.5; this.z = Game.level.floorAt(this.x, this.y); this.zOff = 0.05 + Math.abs(Math.sin(this.t)) * 0.06;
+    this.t += dt * 2.5; this.z = Game.level.floorAt(this.x, this.y); this.zOff = 0;   // rests on the floor (it used to hover and bob 5-11 cm up)
     this.setLight(); this.place();
     const pl = Game.player; if (!pl || pl.dead) return;
     const d = dist2(pl.x, pl.y, this.x, this.y);
