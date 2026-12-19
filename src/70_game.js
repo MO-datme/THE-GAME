@@ -964,12 +964,18 @@ const Game = {
   },
 
   // ---------------- particles / fx ----------------
+  // the same, drawn with the Retro Diffusion particle art (Fx.TILE): kind is an Fx.K name (steam, drop, splash, ember, blood, spark...)
+  // size grows from size to size * grow over the life. Falls back to a plain dot when Fx can't attach.
+  fxp(kind, x, y, z, vx, vy, vz, col, size, mat, life, grav = 9, grow = 1, drag = 0) {
+    if (typeof Fx === 'undefined' || !Fx.attach()) return this.particle(x, y, z, vx, vy, vz, col, size, mat, life, grav);
+    Fx.spawn(Fx.K[kind] ?? 0, x, y, z, vx, vy, vz, life, size, size * grow, col[0], col[1], col[2], mat, grav, drag);
+  },
   particle(x, y, z, vx, vy, vz, col, size, mat, life, grav = 9) {
     if (this.parts.length > 1000) this.parts.shift();
     this.parts.push({ x, y, z, vx, vy, vz, col, size, mat, life, max: life, grav });
   },
-  blood(x, y, z, n, col) { for (let i = 0; i < n; i++) this.particle(x, y, z, rand(-1.5, 1.5), rand(-1.5, 1.5), rand(0, 2.5), col.map(v => v * rand(0.7, 1.2)), rand(0.03, 0.07), MAT.GORE, rand(0.4, 1.2), 9); },
-  sparks(x, y, z, col) { for (let i = 0; i < 6; i++) this.particle(x, y, z, rand(-1.5, 1.5), rand(-1.5, 1.5), rand(0, 2), col || [1, 0.8, 0.4], 0.03, MAT.FX, rand(0.15, 0.35), 6); },
+  blood(x, y, z, n, col) { for (let i = 0; i < n; i++) this.fxp('blood', x, y, z, rand(-1.5, 1.5), rand(-1.5, 1.5), rand(0, 2.5), col.map(v => v * rand(0.7, 1.2)), rand(0.03, 0.07), MAT.GORE, rand(0.4, 1.2), 9, 0.6, 0.4); },
+  sparks(x, y, z, col) { for (let i = 0; i < 6; i++) this.fxp('spark', x, y, z, rand(-1.5, 1.5), rand(-1.5, 1.5), rand(0, 2), col || [1, 0.8, 0.4], 0.035, MAT.FX, rand(0.15, 0.35), 6, 0.5, 0.6); },
   ring(x, y, z, col, r) { for (let i = 0; i < 36; i++) { const a = i / 36 * TAU; this.particle(x, y, z, Math.cos(a) * r * 2.2, Math.sin(a) * r * 2.2, 0, col, 0.06, MAT.FX, 0.4, 0); } },
   muzzle(x, y, z, col) { this.addLight(x, y, z, col, 3, 0.08); },
   tracer(ax, ay, az, bx, by, bz, col) { const c = hexToArr(col); const n = Math.ceil(dist2(ax, ay, bx, by) * 2.5); for (let i = 0; i < n; i++) { const t = i / n; this.particle(lerp(ax, bx, t), lerp(ay, by, t), lerp(az, bz, t), 0, 0, 0, c, 0.025, MAT.FX, 0.06 + t * 0.04, 0); } },
