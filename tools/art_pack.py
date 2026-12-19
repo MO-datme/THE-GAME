@@ -280,7 +280,7 @@ def pack_guns():
         # otherwise the older fire_<k> -> idle + the single frame with the biggest flash
         seq, rel = os.path.join(wd, f'fireseq_{k}.png'), os.path.join(wd, f'reload_{k}.png')
         if os.path.exists(seq): cells = [idle] + [c for c in grid_frames(seq) if diff(c, idle) > 30]
-        elif k not in MELEE: cells = [idle] + muzzle_fx.fire_frames(idle, k)   # built from the idle art itself, so it can't drift
+        elif k not in MELEE: cells = [idle] + (muzzle_fx.rd_fire_frames(idle, k, wd) or muzzle_fx.fire_frames(idle, k))   # RD effect, else drawn   # built from the idle art itself, so it can't drift
         else: cells = [idle, idle]
         edge = 24 + im.width - 1                                   # last row / column of the generated art
         box = (0, 0, edge + 1 + GUN_EXT, edge + 1 + GUN_EXT)

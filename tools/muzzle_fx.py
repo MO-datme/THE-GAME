@@ -218,3 +218,56 @@ def fire_frames(idle, k, default=('flame', 34, 8, 3.0, YEL)):
         else: fr.alpha_composite(layer)
         out.append(fr)
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Retro Diffusion firing effects (preferred when present). tools/rd: rd_advanced_animation__attack was run on each gun
+# cropped square with room up-left for the effect (raw/wpn/fx_<k>.png, a 3x2 sheet; fx_<k>.json has the crop: bb = gun
+# bbox in the fps art, S2 = square side). RD redraws the gun too, so only the effect is kept: every pixel outside the
+# (dilated) gun silhouette. It is mapped back onto the idle card and follows the same kick as the gun.
+
+def _rd_effects(k, raw):
+    import json, os
+    import numpy as np
+    from PIL import ImageFilter
+    sp, mp = os.path.join(raw, f'fx_{k}.png'), os.path.join(raw, f'fx_{k}.json')
+    if not (os.path.exists(sp) and os.path.exists(mp)): return None
+    meta = json.load(open(mp)); sh = Image.open(sp).convert('RGBA'); cw, ch = sh.width // 3, sh.height // 2
+    S2, bb = meta['S2'], meta['bb']; gw, gh = bb[2] - bb[0], bb[3] - bb[1]
+    # the gun's silhouette in the RD input frame (S2 square, gun at bottom-right), grown so a redrawn edge isn't kept
+    fps = Image.open(os.path.join(raw, f'fps_{k}.png')).convert('RGBA').crop(bb)
+    gun = Image.new('L', (S2, S2)); gun.paste(fps.getchannel('A').point(lambda a: 255 if a > 40 else 0), (S2 - gw, S2 - gh))
+    gun = np.array(gun.filter(ImageFilter.MaxFilter(7))) > 0
+    fx = []
+    for i in range(6):
+        c = sh.crop((i % 3 * cw, i // 3 * ch, i % 3 * cw + cw, i // 3 * ch + ch)).resize((S2, S2), Image.NEAREST)
+        a = np.array(c); keep = (a[:, :, 3] > 40) & ~gun
+        # drop blobs RD leaves that aren't the effect: mostly-black shapes (shadow remnants) and bits by the hand
+        from art_pack import components
+        lab, big = components(keep); lum = a[:, :, :3].astype(int).sum(2) / 3
+        for l in np.unique(lab[keep]):
+            b = lab == l; ys = np.nonzero(b)[0]
+            if lum[b].mean() < 48 or ys.min() > S2 * 0.55: keep &= ~b
+        a[~keep] = 0; a[keep, 3] = 255
+        hot = int((keep & (lum > 170)).sum())
+        fx.append((Image.fromarray(a), int(keep.sum()), hot))
+    # the shot starts on the hottest frame (the flash) and plays on in RD's order, wrapping past the end
+    peak = max(range(6), key=lambda i: fx[i][2])
+    order = [i % 6 for i in range(peak, peak + 6) if fx[i % 6][1] > 0][:4]
+    order = (order + [order[-1]] * 4)[:4]
+    off = (bb[0] - (S2 - gw) + 24, bb[1] - (S2 - gh) + 24)   # where the S2 square sits on the idle card
+    return [(fx[i][0], off) for i in order], [fx[i][1] for i in order]
+
+
+def rd_fire_frames(idle, k, raw):
+    got = _rd_effects(k, raw)
+    if not got: return None
+    eff, counts = got
+    _, _, kick, tilt, _ = SPEC.get(k, ('flame', 30, 8, 3.0, YEL))
+    out = []
+    for f, ((e, off), (kk, rot)) in enumerate(zip(eff, ((1.0, 1.0), (0.66, 0.62), (0.33, 0.3), (0.1, 0.08)))):
+        if f == 3 and counts[3] > counts[0] * 0.5: e = Image.new('RGBA', e.size)   # last frame: settle clean if nothing fades
+        layer = Image.new('RGBA', idle.size); layer.paste(e, off, e)
+        both = idle.copy(); both.alpha_composite(layer)
+        out.append(both.rotate(-tilt * rot, resample=Image.NEAREST, center=(idle.width, idle.height), translate=(kick * kk * 0.6, kick * kk)))
+    return out
