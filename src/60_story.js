@@ -338,7 +338,7 @@ const Dialog = {
     const tx = x + 3 + pc, twc = w - (tx - x) - 3;
     const fs = HD.fs * 1.08;
     const lines = HD.wrap(this.text, twc * cw, fs, 500);   // wrap the whole line once: no reflow while typing
-    const h = Math.min(Rw - 2, Math.max(lines.length + opts.length + 7, this.portrait ? 19 : 12));
+    const h = Math.min(Rw - 2, Math.max(lines.length + opts.length + 7, this.portrait ? 19 : 10));
     const y = Rw - h - 1;
     UI.box(x, y, w, h, 0x40e0ff, 0x04070b, 0.9, null);
     if (this.portrait) Portrait.card(this.portrait, (x + 2) * cw, (y + 1.6) * chh, (pc - 1) * cw, (h - 3.2) * chh, { col: fcol, name: this.cur.name, sub: flab, tag: 'ID ' + String((sp && sp.id || 0) * 7919 % 99991).padStart(5, '0') });
@@ -353,7 +353,8 @@ const Dialog = {
       if (s2) HD.txt(s2, tx * cw, (y + 3.6 + i) * chh, fs, 0xe8f4f8, 1, 'left', 500, 0, 0, 0, false);
     });
     if (this.shown >= this.text.length) {
-      let oy = y + h - opts.length - 2;
+      // choices sit right under the text (one blank row), not pinned to the bottom with a gap in between
+      let oy = Math.min(y + h - opts.length - 2, Math.ceil(y + 3.6 + lines.length + 0.6));
       if (!opts.length) { const kw = HD.key(tx * cw, (y + h - 1.5) * chh, 'SPACE', 0x60a0b0, HD.fs * 0.8); HD.txt('continue', tx * cw + kw + 8 * u, (y + h - 1.5) * chh, HD.fs * 0.95, 0x60a0b0, 1, 'left', 600, 0, 0, 0, false); }
       opts.forEach((o, i) => {
         const ok = (!o.check || P.check(o.check[0], o.check[1])) && (!o.cost || Game.player.creds >= o.cost);

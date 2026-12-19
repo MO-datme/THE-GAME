@@ -47,7 +47,12 @@ const Comms = {
     const f = typeof UIS !== 'undefined' ? UIS.frameNo : -2;
     if (f === this._uf) return; this._uf = f;
     if (typeof Overlay !== 'undefined' && Overlay.blocking) return;
-    if (!this.cur) { if (!this.queue.length) { this.active = false; return; } this._start(this.queue.shift()); }
+    if (!this.cur) {
+      if (!this.queue.length) { this.active = false; return; }
+      // a new call waits out an act title card so the two never stack in the middle of the screen
+      if (typeof Overlay !== 'undefined' && Overlay.card && Game.state === 'play') { this.active = true; this._tab = false; return; }
+      this._start(this.queue.shift());
+    }
     const c = this.cur; c.t += dt; c.slide = Math.min(1, c.slide + dt * 5);
     this.active = true;
     const skip = Input.hit('Tab') || this._tab; this._tab = false; if (skip) delete Input.pressed.Tab;
@@ -76,7 +81,8 @@ const Comms = {
     const W = Math.min(HD.W * 0.46, 560 * u), H = 196 * u;
     const sl = c.phase === 'close' ? clamp(c.slide, 0, 1) : c.slide;
     const ease = 1 - Math.pow(1 - sl, 3);
-    const x = lerp(-W - 20 * u, 18 * u, ease), y = clamp(HD.H * 0.3, 120 * u, HD.H - H - 120 * u);
+    const top = Math.max(HD.H * 0.3, (UIS._leftY || 0) + 10 * u);   // dock under the objective and event feed
+    const x = lerp(-W - 20 * u, 18 * u, ease), y = clamp(top, 120 * u, HD.H - H - 130 * u);
     HD.panel(x, y, W, H, fc, kade ? 0x03080e : 0x0a0703, 0.88);
     // header strip
     const blink = Math.floor(t * 3) % 2 === 0, hh = 24 * u;
