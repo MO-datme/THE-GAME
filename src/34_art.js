@@ -10,6 +10,8 @@
 const Art = {
   img: {}, ready: null,
   on: !/[?&]art=0\b/.test(typeof location !== 'undefined' ? location.search : ''),   // ?art=0 shows the procedural art for comparison
+  // muzzle points [x, y] (fractions of the cell) for generated attack frames that lack a flash: [front, side]
+  MUZZLE: { trooper: [[0.69, 0.31], [0.92, 0.36]] },
   ALIAS: { rook2: 'rook', hush2: 'hush', okoro2: 'okoro' },
   load() {
     const D = typeof ART_DATA !== 'undefined' ? ART_DATA : {}, ps = [];
@@ -19,10 +21,16 @@ const Art = {
     }
     return this.ready = Promise.all(ps);
   },
-  id(key) { let k = String(key || ''); if (k.startsWith('npc_')) k = k.slice(4); return this.ALIAS[k] || k; },
+  id(key) { let k = String(key || ''); if (k.startsWith('npc_')) k = k.slice(4);
+    // street walkers wear one of the generated crowd archetypes (crowd_<n>), when that art is packed
+    const D = k.startsWith('walker_') && typeof NPC_DEFS !== 'undefined' && NPC_DEFS[k];
+    if (D && D.art && this.img['spr_' + D.art]) return D.art;
+    return this.ALIAS[k] || k; },
   ok(im) { return !!(im && im.complete && im.naturalWidth > 0); },
   sprite(key) { if (!this.on) return null; const im = this.img['spr_' + this.id(key)]; return this.ok(im) ? im : null; },
   gun(id) { if (!this.on) return null; const im = this.img['gun_' + id]; return this.ok(im) ? im : null; },
+  gunReload(id) { if (!this.on) return null; const im = this.img['gunr_' + id]; return this.ok(im) ? im : null; },   // optional reload frames strip
+  item(key) { if (!this.on) return null; const im = this.img['item_' + key]; return this.ok(im) ? im : null; },   // pickup / prop sprite
   icon(id) { if (!this.on) return null; const im = this.img['icon_' + id]; return this.ok(im) ? im : null; },
   headCache: {},
   // 240x300 portrait canvas: the generated headshot, or a crop of the sprite's head if there is none
@@ -80,12 +88,19 @@ const Art = {
     const an = this.on && (v === 0 || v === 2) && this.img['anim_' + this.id(o.key)], anOk = this.ok(an), ab = v === 2 ? 3 : 0;
     const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; return [c, g]; };
     const blit = (g) => g.drawImage(im, cv * cw, 0, cw, ch, x0, y0, dw, dh);
+    const flash = (g, mx, my, r) => {
+      g.fillStyle = '#fff2a0'; g.beginPath(); g.moveTo(mx - r, my); g.lineTo(mx, my - r * 1.2); g.lineTo(mx + r, my); g.lineTo(mx, my + r * 1.2); g.closePath(); g.fill();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(mx, my, r * 0.4, 0, Math.PI * 2); g.fill();
+    };
     const tint = (g, col) => { g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = col; g.fillRect(0, 0, W, H); g.restore(); };
     for (let f = 0; f < 6; f++) {
       if (f === 5 && v) { out.push(o.views[0][5]); continue; }
       const [c, g] = mk();
       g.save();
-      if (anOk && f >= 1 && f <= 3) { g.drawImage(an, (ab + f - 1) * cw, 0, cw, ch, x0, y0, dw, dh); g.restore(); out.push(Sprites.tex(c)); continue; }
+      if (anOk && f >= 1 && f <= 3) { g.drawImage(an, (ab + f - 1) * cw, 0, cw, ch, x0, y0, dw, dh); g.restore();
+        const mz = f === 3 && (this.MUZZLE[this.id(o.key)] || [])[v === 2 ? 1 : 0];   // generated attack frames that came out without a flash
+        if (mz) flash(g, x0 + dw * mz[0], y0 + dh * mz[1], W * 0.07);
+        out.push(Sprites.tex(c)); continue; }
       if (f === 1 || f === 2) { // walk: shear from the feet + a small bob
         const k = (f === 1 ? 1 : -1) * 0.045;
         g.translate(W / 2, H); g.transform(1, 0, -k, 0.975, 0, 0); g.translate(-W / 2, -H); blit(g);
@@ -106,9 +121,7 @@ const Art = {
       if (f === 3) {
         tint(g, 'rgba(255,255,255,0.12)');
         if (gun && front > -0.8) { // muzzle flash at the weapon side
-          const mx = W / 2 + (Math.abs(front) > 0.6 ? -dw * 0.12 : dw * 0.46 * Math.sign(fwd || 1)), my = y0 + dh * 0.45, r = W * 0.09;
-          g.fillStyle = '#fff2a0'; g.beginPath(); g.moveTo(mx - r, my); g.lineTo(mx, my - r * 1.2); g.lineTo(mx + r, my); g.lineTo(mx, my + r * 1.2); g.closePath(); g.fill();
-          g.fillStyle = '#ffffff'; g.beginPath(); g.arc(mx, my, r * 0.4, 0, Math.PI * 2); g.fill();
+          flash(g, W / 2 + (Math.abs(front) > 0.6 ? -dw * 0.12 : dw * 0.46 * Math.sign(fwd || 1)), y0 + dh * 0.45, W * 0.09);
         }
       }
       out.push(Sprites.tex(c));
@@ -116,4 +129,4 @@ const Art = {
     return out;
   }
 };
-Art.load();
+Art.load().then(() => { Art.loaded = true; if (typeof R !== 'undefined' && R.applyArtTextures) R.applyArtTextures(); });

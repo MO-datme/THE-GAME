@@ -310,7 +310,11 @@ void main(){
   build2d(id) {
     if (this.g2d) { this.root.remove(this.g2d); this.g2d.geometry.dispose(); this.g2d.material.dispose(); this.g2d = null; }
     const im = typeof Art !== 'undefined' && Art.gun(id); if (!im) return;
-    const cw = im.naturalWidth / 2, ch = im.naturalHeight, cv = [0, 1].map(i => { const c = document.createElement('canvas'); c.width = cw; c.height = ch; c.getContext('2d').drawImage(im, i * cw, 0, cw, ch, 0, 0, cw, ch); return Sprites.tex(c); });
+    // gun_<id>: square cells [idle, fire 1..n]; gunr_<id> (optional): square cells [reload 1..m], same size and origin
+    const cut = img => { const ch = img.naturalHeight, n = Math.max(1, Math.round(img.naturalWidth / ch)), w = img.naturalWidth / n;
+      return Array.from({ length: n }, (_, i) => { const c = document.createElement('canvas'); c.width = w; c.height = ch; c.getContext('2d').drawImage(img, i * w, 0, w, ch, 0, 0, w, ch); return Sprites.tex(c); }); };
+    const cv = cut(im), rim = Art.gunReload && Art.gunReload(id), rl = rim ? cut(rim) : [];
+    const cw = im.naturalWidth / cv.length, ch = im.naturalHeight;
     // the packer smears the arm 64px past the art's cut edge (GUN_EXT in tools/art_pack.py): put the origin on
     // that cut corner, so pose2d can park it past the screen's bottom-right corner and the wrist never shows
     const EXT = 64, H = 1, Wd = H * cw / ch, geo = new THREE.PlaneGeometry(Wd, H);
@@ -322,7 +326,7 @@ void main(){
 void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard;
   float am=max(uAmb.r,max(uAmb.g,uAmb.b)); vec3 tint=mix(vec3(1.),uAmb/max(am,0.001),0.35);
   vec3 c=t.rgb*tint*clamp(am,0.9,1.15)+t.rgb*uFlash*0.25; gl_FragColor=vec4(c,(uMat+.5)/32.); }` });
-    this.g2d = new THREE.Mesh(geo, mat); this.g2d.renderOrder = 10; this.g2d.userData.tex = cv; this.g2d.userData.aspect = Wd;
+    this.g2d = new THREE.Mesh(geo, mat); this.g2d.renderOrder = 10; this.g2d.userData.tex = cv; this.g2d.userData.reload = rl; this.g2d.userData.aspect = Wd;
     this.root.add(this.g2d);
   },
   pose2d(x, y, z, rx, ry, rz) {
@@ -332,12 +336,29 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard;
     if (!on) return;
     const [hx, hy, hz] = P.hold, brz = (P.rz ?? -0.16) + (P.melee ? 0.42 : 0), brx = (P.rx ?? 0.04) + (P.melee ? -0.3 : 0);
     const D = 0.5, halfH = D * Math.tan(this.cam.fov * Math.PI / 360), halfW = halfH * this.cam.aspect;
+    // with drawn reload frames the art carries the motion, so the procedural reload tilt is damped to a light sway
+    const rl = m.userData.reload, rk = rl.length && Weap.reload > 0 ? 0.25 : 1;
+    x = hx + (x - hx) * rk; y = hy + (y - hy) * rk; rz = brz + (rz - brz) * rk; rx = brx + (rx - brx) * rk;
     const dx = (x - hx) * 1.6 + (ry - P.ry) * -0.12, dy = (y - hy) * 1.6 - Math.max(0, rx - brx) * 0.12 - (z - hz) * 0.9;
     // the art's cut corner sits just past the screen corner; the smeared arm covers bob, recoil and swing
     m.position.set(halfW + halfH * 0.03 + dx, -halfH - halfH * 0.03 + Math.min(0, dy) + Math.max(0, dy) * 0.5, -D);
     m.rotation.set(0, 0, (rz - brz) * 0.55);
-    const s = 1 + (z - hz) * 1.2; m.scale.setScalar(Math.max(halfH * 1.25, halfW * 1.05) * (P.melee ? 1.1 : 1) * clamp(s, 0.85, 1.2));   // wide enough that the hand sits right of centre, clear of the corner
-    m.material.uniforms.map.value = m.userData.tex[!P.melee && Weap.flash > 0 ? 1 : 0];
+    // sized from the screen height, as at 16:9 (1.87 x halfH), easing only gently with aspect: ultrawide no longer
+    // balloons the gun over the crosshair, and 4:3 no longer shrinks it; tall windows cap it by width so the hand stays right of centre
+    const k = clamp(Math.pow(this.cam.aspect / 1.78, 0.35), 0.75, 1.15), base = Math.min(halfH * 1.87 * k, halfW * 2.2);
+    const s = 1 + (z - hz) * 1.2; m.scale.setScalar(base * (P.melee ? 1.1 : 1) * clamp(s, 0.85, 1.2));
+    m.material.uniforms.map.value = this.frame2d(m.userData, P);
+  },
+  // which card to show: reload frames follow reload progress; fire frames play once per shot, fitted inside the
+  // weapon's shot interval so rapid fire never skips back to idle mid-cycle; a 2-cell strip keeps the old flash swap
+  frame2d(d, P) {
+    const tex = d.tex, rl = d.reload;
+    if (rl.length && Weap.reload > 0) { const u = 1 - clamp(Weap.reload / (Weap.reloadT || 1), 0, 1); return rl[Math.min(rl.length - 1, Math.floor(u * rl.length))]; }
+    if (P.melee || tex.length < 2) return tex[0];
+    const n = tex.length - 1;
+    if (n === 1) return tex[Weap.flash > 0 ? 1 : 0];
+    const W = WEAPONS[(Weap.cur() || {}).id] || {}, step = Math.min(0.05, 0.9 / Math.max(1, W.rate || 1) / n), i = Math.floor((Weap.fireT ?? 9) / step);
+    return i < n ? tex[1 + i] : tex[0];
   },
 
   shell(col) {

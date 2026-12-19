@@ -84,6 +84,51 @@ const HD = {
     return out;
   },
   rr(x, y, w, h, r) { const g = this.g; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))); else g.rect(x, y, w, h); },
+  // plate outline: rounded corners, with one corner cut on a long bevel ('tl' | 'tr' | 'bl' | 'br')
+  plateP(x, y, w, h, r, cut = 0, at = 'tr') {
+    const g = this.g, c = k => at === k ? Math.max(r, cut) : r, ch = k => at === k && cut > 0;
+    g.beginPath();
+    g.moveTo(x + c('tl'), y);
+    g.lineTo(x + w - c('tr'), y); if (ch('tr')) g.lineTo(x + w, y + cut); else g.arcTo(x + w, y, x + w, y + r, r);
+    g.lineTo(x + w, y + h - c('br')); if (ch('br')) g.lineTo(x + w - cut, y + h); else g.arcTo(x + w, y + h, x + w - r, y + h, r);
+    g.lineTo(x + c('bl'), y + h); if (ch('bl')) g.lineTo(x, y + h - cut); else g.arcTo(x, y + h, x, y + h - r, r);
+    g.lineTo(x, y + c('tl')); if (ch('tl')) g.lineTo(x + cut, y); else g.arcTo(x, y, x + r, y, r);
+    g.closePath();
+  },
+  // HUD plate: soft rounded body with a bevelled cut corner, depth gradient, inner bevel line, fine scanlines,
+  // a glowing accent strip along the top, rivets, and an optional label tab
+  plate(x, y, w, h, col, bg = 0x03080a, bga = 0.66, o = {}) {
+    const g = this.g, u = this.u, r = o.r ?? 11 * u, cut = o.cut ?? 16 * u, at = o.at || 'tr';
+    g.save();
+    this.plateP(x, y, w, h, r, cut, at);
+    const gr = g.createLinearGradient(0, y, 0, y + h);
+    gr.addColorStop(0, this.css(mulCol(bg, 2.6), bga * 0.8)); gr.addColorStop(0.45, this.css(bg, bga)); gr.addColorStop(1, this.css(0, Math.min(1, bga + 0.12)));
+    g.fillStyle = gr; g.fill();
+    g.clip();
+    const sh = g.createLinearGradient(0, y, 0, y + h * 0.5); sh.addColorStop(0, this.css(col, 0.13)); sh.addColorStop(1, this.css(col, 0));
+    g.fillStyle = sh; g.fillRect(x, y, w, h * 0.5);
+    g.fillStyle = this.css(0x000000, 0.16); for (let yy = y + 1; yy < y + h; yy += Math.max(2, 3 * u)) g.fillRect(x, yy, w, Math.max(1, u * 0.7));   // scanlines
+    const vg = g.createRadialGradient(x + w / 2, y + h / 2, Math.min(w, h) * 0.3, x + w / 2, y + h / 2, Math.max(w, h) * 0.7);
+    vg.addColorStop(0, this.css(0, 0)); vg.addColorStop(1, this.css(0, 0.35)); g.fillStyle = vg; g.fillRect(x, y, w, h);   // vignette
+    g.restore();
+    // inner bevel + outer edge
+    g.lineWidth = Math.max(1, u); g.strokeStyle = this.css(0xffffff, 0.07); this.plateP(x + 3 * u, y + 3 * u, w - 6 * u, h - 6 * u, Math.max(2, r - 3 * u), Math.max(0, cut - 2 * u), at); g.stroke();
+    g.lineWidth = Math.max(1.2, 1.3 * u); g.strokeStyle = this.css(col, o.edge ?? 0.42); this.plateP(x + 0.5, y + 0.5, w - 1, h - 1, r, cut, at); g.stroke();
+    // glowing accent strip along the top edge (fades toward the cut corner)
+    const ax0 = x + r + 4 * u, ax1 = x + w - Math.max(r, cut) - 6 * u, ag = g.createLinearGradient(ax0, 0, ax1, 0);
+    ag.addColorStop(0, this.css(col, 0)); ag.addColorStop(0.25, this.css(col, 0.95)); ag.addColorStop(1, this.css(col, 0.15));
+    g.fillStyle = ag; this.rr(ax0, y - 1.5 * u, ax1 - ax0, 3 * u, 1.5 * u); g.fill();
+    g.save(); g.shadowColor = this.css(col, 0.8); g.shadowBlur = 8 * u; g.fillStyle = this.css(col, 0.5); g.fillRect(ax0 + (ax1 - ax0) * 0.25, y - 0.5 * u, (ax1 - ax0) * 0.4, 1); g.restore();
+    // rivets in the two rounded corners away from the cut
+    const rv = (xx, yy) => { this.circle(xx, yy, 1.9 * u, 0x000000, 0.6); this.circle(xx, yy, 1.3 * u, col, 0.45); this.circle(xx - 0.4 * u, yy - 0.4 * u, 0.5 * u, 0xffffff, 0.5); };
+    if (o.rivets !== false) { rv(x + 6 * u, y + h - 6 * u); rv(at === 'tl' ? x + w - 6 * u : x + 6 * u, y + 6 * u); if (at !== 'br') rv(x + w - 6 * u, y + h - 6 * u); }
+    // label tab hanging off the top edge
+    if (o.label) {
+      const fs = 8.5 * u, tw = this.measure(o.label, fs, 800, 0, 2 * u) + 16 * u, tx = o.labelRight ? x + w - Math.max(r, cut) - tw - 8 * u : x + r + 8 * u, ty = y - 9 * u;
+      this.plateP(tx, ty, tw, 12 * u, 6 * u, 0, 'tr'); g.fillStyle = this.css(0x02060a, 0.92); g.fill(); g.lineWidth = 1; g.strokeStyle = this.css(col, 0.7); g.stroke();
+      this.txt(o.label, tx + tw / 2, ty + 6.5 * u, fs, col, 1, 'center', 800, 0, 0, 2 * u, false);
+    }
+  },
   // glass panel: translucent fill, faint top sheen, hairline border, bright corner brackets
   panel(x, y, w, h, col = 0x40e0ff, bg = 0x05080d, bga = 0.86, o = {}) {
     const g = this.g, u = this.u, r = o.r ?? 5 * u;
@@ -130,18 +175,21 @@ const HD = {
   },
   // real bar: track + gradient fill + optional segment gaps + bright leading edge
   bar(x, y, w, h, frac, col, track = 0x16202a, seg = 0, a = 1) {
-    const g = this.g; frac = clamp(frac || 0, 0, 1);
-    g.fillStyle = this.css(track, 0.8 * a); g.fillRect(x, y, w, h);
+    const g = this.g, r = h / 2; frac = clamp(frac || 0, 0, 1);
+    g.save(); this.rr(x, y, w, h, r); g.fillStyle = this.css(track, 0.85 * a); g.fill(); g.clip();
+    g.fillStyle = this.css(0x000000, 0.35 * a); g.fillRect(x, y, w, Math.max(1, h * 0.35));   // inset shadow
     const fw = w * frac;
     if (fw > 0.3) {
       const gr = g.createLinearGradient(x, 0, x + w, 0);
       gr.addColorStop(0, this.css(mulCol(col, 0.55), a)); gr.addColorStop(1, this.css(col, a));
-      g.fillStyle = gr; g.fillRect(x, y, fw, h);
-      g.fillStyle = this.css(0xffffff, 0.18 * a); g.fillRect(x, y, fw, Math.max(1, h * 0.3));
-      g.fillStyle = this.css(0xffffff, 0.75 * a); g.fillRect(x + fw - 1, y, 1.2, h);
+      g.fillStyle = gr; this.rr(x, y, fw, h, r); g.fill();
+      g.fillStyle = this.css(0xffffff, 0.22 * a); this.rr(x + r * 0.5, y + h * 0.12, Math.max(0, fw - r), Math.max(1, h * 0.28), h * 0.14); g.fill();
+      if (h > 4) { g.fillStyle = this.css(0xffffff, 0.08 * a); for (let k = x - h + ((Game.t || 0) * 18 * this.u) % (h * 2); k < x + fw; k += h * 2) { g.beginPath(); g.moveTo(k, y + h); g.lineTo(k + h, y); g.lineTo(k + h * 1.6, y); g.lineTo(k + h * 0.6, y + h); g.fill(); } }   // moving hatching
+      g.fillStyle = this.css(0xffffff, 0.8 * a); g.fillRect(x + fw - 1.2, y, 1.2, h);
     }
     if (seg > 1) { g.fillStyle = this.css(0x000000, 0.5 * a); const st = w / seg; for (let i = 1; i < seg; i++) g.fillRect(Math.round(x + i * st), y, 1, h); }
-    g.lineWidth = 1; g.strokeStyle = this.css(col, 0.28 * a); g.strokeRect(x - 0.5, y - 0.5, w + 1, h + 1);
+    g.restore();
+    g.lineWidth = 1; g.strokeStyle = this.css(col, 0.32 * a); this.rr(x - 0.5, y - 0.5, w + 1, h + 1, r + 0.5); g.stroke();
   },
   // key cap: rounded box with the key name
   key(x, y, label, col = 0xe8f4f8, size = 0, a = 1) {

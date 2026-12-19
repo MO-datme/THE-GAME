@@ -240,6 +240,10 @@ const Audio2 = {
     arc: { s: [['glitch', 0.45, 1.2]], mix: 0.8 },
     launcher: { s: [['launch', 0.8], ['thump', 0.4, 1.4]], mix: 0.6 },
     bio: { s: [['slime', 0.65, 1.2]], mix: 0.6 },
+    // bio-mutant weapons (tools/bio_sfx.py, original)
+    bio_spit: { s: [['bio_spit', 0.9]], mix: 0 }, bio_glob: { s: [['bio_glob', 1]], mix: 0 }, bio_pod: { s: [['bio_pod', 1]], mix: 0 },
+    bio_squirt: { s: [['bio_squirt', 0.6]], mix: 0 }, bio_claw: { s: [['bio_claw', 0.85]], mix: 0 }, bio_reload: { s: [['bio_reload', 0.8]], mix: 0 },
+    bio_sizzle: { s: [['bio_sizzle', 0.55]], mix: 0 }, bio_splat: { s: [['bio_splat', 0.8]], mix: 0 },
     nail: { s: [['crack', 0.35, 1.5], ['metal', 0.25, 1.6]], mix: 0.7 },
     swing: { s: [['whoosh', 0.8, 1.1]], mix: 0.35 },
     swingHeavy: { s: [['whoosh', 0.9, 0.8]], mix: 0.4 },
@@ -303,7 +307,7 @@ const Audio2 = {
     ui_hover: { s: [['ui_hover', 0.35]], mix: 0 }, ui_select: { s: [['ui_select', 0.5]], mix: 0 }, ui_back: { s: [['ui_back', 0.5]], mix: 0 },
     page: { s: [['book', 0.55]], mix: 0 }
   },
-  DEDUPE: { hitmarker: 0.07, killconfirm: 0.1, headshot: 0.1, slide: 0.2, dash: 0.15, jump: 0.08, land: 0.08, coins: 0.06, shell: 0.03 },
+  DEDUPE: { bio_sizzle: 0.08, bio_splat: 0.05, hitmarker: 0.07, killconfirm: 0.1, headshot: 0.1, slide: 0.2, dash: 0.15, jump: 0.08, land: 0.08, coins: 0.06, shell: 0.03 },
   // Audio2.play(name, pos?, vol?, pitch? | { pitch, surface })  -- unknown names are silent no-ops
   play(name, pos = null, vol = 1, pitch = 1) {
     if (!this.ready || typeof name !== 'string') return;
@@ -637,6 +641,7 @@ const Ambience = {
       this.every(14000, () => { if (chance(0.4)) Ambience.thunder(); });
       this.every(7000, () => { if (chance(0.45)) Ambience.flyby(); });
       this.loopSample('amb_hum', 0.05, 0.6, 400); // the Wall's distant pump hum
+      this.loopSample('amb_rain', 0.32); this.loopSample('amb_city', 0.2, 1, 1200);   // synthesised beds (tools/amb_synth.py)
     } else if (kind === 'market') {
       this.loopNoise('bandpass', 1400, 0.4, 0.06);
       this.loopNoise('lowpass', 220, 0.7, 0.3, true);
@@ -644,19 +649,21 @@ const Ambience = {
       this.every(1700, () => { if (chance(0.7)) { const p = pick(VOICES_CROWD); A.speak(pick(CROWD_LINES), Object.assign({}, p, { vol: 0.11 }), near(9)); A.voiceOut = null; } });
       this.every(8000, () => { if (chance(0.5)) Ambience.siren(); });
       this.every(5500, () => { if (chance(0.55)) Ambience.flyby(); });
+      this.loopSample('amb_city', 0.24, 1, 1600); this.loopSample('amb_rain', 0.1, 1, 3000); this.loopSample('amb_vent', 0.06, 1.1, 900);
     } else if (kind === 'sewer') {
       this.loopNoise('bandpass', 380, 0.8, 0.25, false, 0.11);
       this.loopNoise('lowpass', 90, 0.8, 0.4, true);
       this.drone(41, 'sine', 0.08);
       this.every(420, () => { if (chance(0.5)) { const p = near(8); const t = c.currentTime; const o = A.spatial(p, 0.5, A.ambBus, 0.8); A.osc('sine', rand(1100, 2600), t, 0.07, o, 0.3, rand(600, 1000)); } });
       this.every(6000, () => { if (chance(0.5)) A.grunt(ENEMY_TYPES.shambler.voice, 'idle', near(14)); });
+      this.loopSample('amb_drip', 0.38); this.loopSample('amb_vent', 0.07, 0.6, 400);
     } else if (kind === 'tower') {
       this.loopNoise('lowpass', 320, 0.6, 0.22, true);
       this.drone(55, 'sine', 0.07); this.drone(110.5, 'triangle', 0.015, 600);
       this.every(1300, () => { if (chance(0.4)) { const t = c.currentTime; const o = A.spatial(near(7), 0.3, A.ambBus, 0.3); A.osc('square', pick([880, 1320, 1760, 990]), t, 0.06, o, 0.08); } });
       this.every(5000, () => { if (chance(0.3)) A.play('hover', near(6), 0.5); });
       // Helix Tower: building-wide engine hum, server-room chatter and a faint forcefield shimmer
-      this.loopSample('amb_hum', 0.22, 1, 900); this.loopSample('amb_computer', 0.05, 1, 5000); this.loopSample('amb_field', 0.025, 0.7, 2500);
+      this.loopSample('amb_hum', 0.22, 1, 900); this.loopSample('amb_computer', 0.05, 1, 5000); this.loopSample('amb_field', 0.025, 0.7, 2500); this.loopSample('amb_vent', 0.16, 1, 2200);
       this.every(9000, () => { if (chance(0.35)) Ambience.flyby(); });
     } else if (kind === 'terrace') {
       // above the Wall: fountains, faint birds, dry air, the city a muffled rumble far below
@@ -665,11 +672,13 @@ const Ambience = {
       this.loopNoise('lowpass', 140, 0.7, 0.12, true, 0.05);
       this.loopSample('amb_hum', 0.035, 0.5, 300);
       this.every(1700, () => { if (chance(0.45)) Ambience.chirp(); });
+      this.loopSample('amb_wind', 0.2, 1, 3500);
       this.every(12000, () => { if (chance(0.35)) Ambience.flyby(); });
     } else if (kind === 'title') {
       this.loopNoise('bandpass', 1400, 0.4, 0.06);
       this.loopNoise('lowpass', 180, 0.7, 0.2, true);
       this.every(8000, () => { if (chance(0.5)) Ambience.flyby(); });
+      this.loopSample('amb_rain', 0.22); this.loopSample('amb_city', 0.12, 1, 1000);
     }
     // positional emitters (neon buzz, sludge bubbling, machinery)
     for (const e of emitters) {
@@ -720,6 +729,8 @@ const SCALES = { minor: [0, 2, 3, 5, 7, 8, 10], phryg: [0, 1, 3, 5, 7, 8, 10], d
 // '-' = hold the previous note, '.' = rest, a trailing '#'/'b' adds/subtracts a semitone (leads only)
 const MP = str => str.trim().split(/\s+/).map(tk => tk === '-' ? '-' : tk === '.' ? null : { n: parseInt(tk, 10), a: tk.endsWith('#') ? 1 : tk.endsWith('b') && tk !== 'b' ? -1 : 0 });
 const MPL = arr => arr.map(b => b ? MP(b) : null);
+// riff parser: 'm0 o3 .' -> palm-muted / open power chord on a semitone offset, '.' = rest
+const MR = str => str.trim().split(/\s+/).map(tk => tk === '.' ? null : { n: parseInt(tk.slice(1), 10), o: tk[0] === 'o' });
 // Song fields: bpm, root (midi), scale, prog (chord degree per bar), steps (default 16), swing,
 // form (one letter per `block` bars: I intro / A groove / B full / D breakdown; loops back to `loop`),
 // drums: kick snare clap hat (closed) ohat metal (+ kickHot/snareHot/hatHot used when combat is hot),
@@ -773,6 +784,234 @@ const SONGS = {
     pad: 'saw', arp: [0, 2, 4, 7], arpRate: 4, arpInst: 'saw', stab: 'x..x..x.....x...',
     lead: MPL(['0 - - 4 - - 6 - 7 - 6 - 4 - 2 -', '4 - - - - - - - 2 - 3 - 4 - - -', '7 - - 9 - - 11 - 12 - - - 11 9 7 -', '6 - - - - - - - 4 - - - 6 - - -']), leadOct: 1, glide: 0.05
   },
+  // dnb: "Fight" (environment / radio track, was a combat draft) - original dark drum & bass / neurofunk at 174 BPM in E minor (Em / Em / Am / Bm, all minor, the
+  // b2 C over Bm for menace). A fast two-step break (kick on 1 and the "and" of 3, snare on 2 and 4, ghost snares,
+  // rolling 16th hats and shakers, chopped amen-style fills built from synthesised hits), a tight growling neuro
+  // mid-bass (high-passed, its formant filter moving differently on every note) with a short separate sub, a low dark
+  // pad and a high fast crystal pluck hook in a driving 3-3-3-3-2-2 rhythm. One 60 s (44-bar) arc (`fightDnb`, one
+  // letter per bar, see Music.schedDnb).
+  dnb: {
+    bpm: 174, root: 40, scale: 'minor', vol: 0.95, prog: [0], swing: 0, block: 4, form: 'B', loop: 0,
+    // G groove / U swell / F drop / D dip / X drum breakdown / V bigger build / H final drop / S settle back into G
+    fightDnb: 'GGGGUUUUFFFFFFFFDDDDXXXXVVVVHHHHHHHHHHHHSSSS',
+    kick: ['x.........x.....', 'x.........x.....', 'x.........x.....', 'x.x.......x.....'],
+    kickH: ['x.........x.....', 'x.........x..x..', 'x.........x.....', 'x.x.......x...x.'],
+    ghost: ['.......x.x......', '.......x......x.', '.......x.x....x.', '.......x.x......'],
+    // fills over the last 4 steps (k kick, s snare, g ghost) and the 8-step section-end fills
+    fills: ['s.gs', 'sgss', 's.ks', 'ssgs'], fills8: ['k.s.gsss', 'kss.gsks', 'k.sgs.ss'],
+    // the lone break in the breakdown (amen-style chops)
+    brk: ['k.k.s..g.gk..s.g', 'k.k.s..g.gk.gs..', 'k.k.s..g.gkk.s.g', 'k...s.kg.gk.ssss'],
+    hatGain: 2.2, hatLen: 0.02, ohatLen: 0.08, pump: 0.3, kickVol: 0.45, roomAmt: 0.4,
+    roots: [0, 0, 5, 7], chords: [[52, 55, 59], [52, 55, 59], [52, 57, 60], [54, 59, 62]], padGain: 1.2, padSub: 0,
+    // neuro bass: semitones over the bar root (E2 / A2 / B2), '-' holds, '.' rests
+    bass: MPL(['0 - - . . . 0 - . . 0 - . 0 12 .', '0 - - . . . 0 - . . 0 - - . 3 2', '0 - - . . . 0 - . . 0 - . 0 12 .', '0 - - . . . 0 - . . 0 - - . 1 -']),
+    bassH: MPL(['0 - - . . 0 0 - . . 0 - . 0 12 0', '0 - - . . 0 0 - . . 0 - 0 . 3 2', '0 - - . . 0 0 - . . 0 - . 0 12 0', '0 - - . . 0 0 - . . 0 - 1 . 1 -']),
+    bassRoot: 40, bassVol: 1, subVol: 0.8,
+    // crystal hook: semitones over E5, '.' lets the pluck ring
+    hook: MPL(['12 . . 10 . . 7 . . 3 . . 5 . 7 .', '12 . . 10 . . 7 . . 15 . . 14 . 10 .', '12 . . 8 . . 5 . . 0 . . 3 . 5 .', '14 . . 10 . . 7 . . 5 . . 7 . 8 10']),
+    hookH: MPL(['19 . . 17 . . 15 . . 12 . . 14 . 15 .', '19 . . 17 . . 15 . . 12 . . 15 . 17 .', '17 . . 15 . . 12 . . 8 . . 12 . 13 .', '19 . . 14 . . 10 . . 7 . . 10 . 12 14']),
+    hookRoot: 76, hookGain: 4, leadDel: 0.3, revAmt: 0.2, revHP: 350, delFb: 0.3,
+    layers: [1, 1, 1]
+  },
+  // combat ("Rotblade Run"): plays whenever a fight breaks out outside a boss arena. A steadier, faster cut of Rotblade:
+  // 215 BPM, no intro, dip, breakdown or settle - it alternates the drop (F) and the final-drop groove (H) the whole way
+  // so the drive never lets up (impact + crash at each section change, tom fills every 4 bars). Original aggressive cyber-metal /
+  // industrial hybrid at 200 BPM in E minor (grim: Em / Em / Cm / Bm under the riff, a phrygian F in the stabs, no
+  // major chords). Relentless double-kick 16ths in the drops, a snare backbeat on 2 and 4 almost everywhere, a
+  // double-tracked palm-muted synth guitar chugging 16ths with open power-chord stabs, a short punchy bass on the 8ths,
+  // a low dark pad and a high, fast crystal pluck hook (E5-B6). One 48-bar (57.6 s) arc (`fightMetal`, one letter per
+  // bar, see Music.schedFight): A intro groove / U swell / F drop / D dip / X drum breakdown / V bigger build /
+  // H final drop / S settle back into A.
+  combat: {
+    bpm: 215, root: 40, scale: 'minor', vol: 0.55, prog: [0], swing: 0, block: 4, form: 'B', loop: 0,
+    // I = one-bar lead-in (played once when a fight starts, not looped); O = one-bar lead-out (played when the fight
+    // ends, then the area music returns). The loop is the bars between them.
+    // 96 looped bars (~1:47): F drop / H final-drop groove / G sweep section (E - F - D - B, a galloping riff and
+    // arpeggio sweeps on the shred guitar), all at full drive
+    fightMetal: 'IFFFFFFFFHHHHHHHHHHHHFFFFFFFFGGGGGGGGHHHHHHHHHHHHGGGGGGGGFFFFHHHHHHHHHHHHGGGGGGGGHHHHHHHHHHHHHHHHO', leadIn: 1, leadOut: 1,
+    rootsG: [0, 1, -2, -5], chordsG: [[52, 55, 59], [53, 56, 60], [50, 53, 57], [47, 50, 54]],   // G: Em Fm Dm Bm
+    riffG: [MR('m0 . m0 m0 m0 . m0 m0 o0 . m0 m0 m0 . o3 .'), MR('m0 . m0 m0 m0 . m0 m0 o0 . m0 m0 o-1 . o2 .'),
+      MR('m0 . m0 m0 m0 . m0 m0 o0 . m0 m0 m0 . o3 .'), MR('m0 . m0 m0 m0 . m0 m0 o0 . o1 . o3 . o5 .')],
+    shredG: MPL(['12 15 19 15 12 15 19 15 24 19 15 19 24 19 15 12', '13 16 20 16 13 16 20 16 25 20 16 20 25 20 16 13',
+      '10 13 17 13 10 13 17 13 22 17 13 17 22 17 13 10', '7 10 14 10 7 10 14 10 19 14 10 14 19 22 - -']),
+    // second bass: a punchy picked bass (hard attack, fast filter snap, click) on the 8ths, galloping in H and G
+    punch: 'x.x.x.x.x.x.x.x.', punchH: 'x.xxx.xxx.xxx.xx', punchVol: 1.5,
+    // shredding lead guitar through the whole track: 16th lines over the chords (semitones over E4), F = pedal-tone
+    // tremolo arpeggios, H = scalar runs climbing to the top of the phrase; '-' holds (with vibrato)
+    shredF: MPL(['12 7 3 7 12 7 3 7 15 12 7 12 15 12 7 12', '12 11 12 15 12 11 12 17 15 14 15 19 17 15 14 12',
+      '8 3 -4 3 8 3 -4 3 11 8 3 8 11 8 3 8', '7 2 -2 2 7 2 -2 2 10 7 2 7 14 10 7 14']),
+    shredH: MPL(['0 2 3 5 7 8 7 5 3 5 7 8 10 12 10 8', '12 10 8 7 8 10 12 15 14 12 10 12 15 17 19 17',
+      '8 7 8 11 8 7 8 11 15 11 8 11 15 20 15 11', '7 6 7 10 7 6 7 10 14 10 7 10 14 19 - -']),
+    // second versions, used on every other 4-bar phrase: held notes and bends, higher climbs, descending sweeps
+    shredF2: MPL(['7 8 7 5 7 8 10 8 7 5 3 5 7 - - -', '12 - 10 12 15 - 14 12 10 12 14 15 17 15 14 12',
+      '8 11 15 11 8 11 15 20 - - 15 11 8 7 8 11', '7 10 14 10 6 10 14 18 19 - - - 14 - - -']),
+    shredH2: MPL(['19 17 15 17 19 20 19 17 15 14 12 14 15 17 19 -', '24 - 22 20 19 - 17 15 14 12 14 15 17 19 20 22',
+      '20 19 20 23 20 19 20 23 27 - 23 20 15 - 20 -', '19 18 19 22 19 18 19 22 26 - - - 22 19 18 -']),
+    shredG2: MPL(['24 19 15 12 15 19 24 27 24 19 15 12 7 - 12 -', '25 20 16 13 16 20 25 28 25 20 16 13 8 - 13 -',
+      '22 17 13 10 13 17 22 25 22 17 13 10 5 - 10 -', '19 14 10 7 10 14 19 22 26 - - - 19 - - -']),
+    // the bass and rhythm guitar run 16ths with the lead: the punch bass doubles the lead line folded into C2-B2
+    riff16: 1, bassLock: 1,
+    shredIn: MP('-12 -10 -9 -7 -5 -4 -2 0 2 3 5 7 8 10 11 12'), shredOut: MP('19 17 15 14 12 10 8 7 5 3 2 0 - - - -'),
+    shredRoot: 64, shredVol: 1.8, ghost: '.......x..x....x',
+    roots: [0, 0, -4, -5],                                                      // riff / bass root per bar: E E C B
+    chords: [[52, 55, 59], [52, 55, 59], [48, 51, 55], [47, 50, 54]],           // low pad: Em Em Cm Bm
+    kickA: 'x.x...x.x.x...x.', kickD: 'x.x.x.x.x.x.x.x.', kickF: 'xxxxxxxxxxxxxxxx',
+    brkKick: ['x.xx..x...xx..x.', 'x..x..x.x.x..xx.', 'x.xx..x...xx..x.', 'x..x.xx.x.xxxxxx'],
+    brkSnare: ['....x.......x...', '....x..x....x...', '....x.......x..x', '....x.......x...'],
+    // riff: one bar per chord, semitones over the bar root (E2 / C2 / B1); m = palm-muted 16th, o = open power chord
+    riff: [MR('m0 m0 m0 m0 o0 . m0 m0 m0 m0 o3 . m0 m0 o1 .'), MR('m0 m0 m0 m0 o0 . m0 m0 m0 m0 o5 . o3 . o1 .'),
+      MR('m0 m0 m0 m0 o0 . m0 m0 m0 m0 o3 . m0 m0 o2 .'), MR('m0 m0 m0 m0 o0 . m0 m0 m0 m0 o1 . o3 . o5 .')],
+    riffRoot: 40, bassRoot: 40, riffVol: 2, bassVol: 0.85, bassSub: 0.7, padGain: 0.9, padSub: 0, pump: 0.25, kickVol: 0.3, hatGain: 2.6, hatLen: 0.03, ohatLen: 0.12,
+    // the crystal hook: semitones over E5, '.' = rest (the pluck rings into it)
+    hook: MPL(['7 . 7 8 7 . 3 . 7 . 10 . 8 . 7 .', '3 . 3 5 3 . 2 . 0 . 2 . 3 . -2 .', '8 . 8 11 8 . 3 . 8 . 11 . 15 . 11 .', '7 . 7 10 7 . 2 . 6 . 7 . 10 . 14 .']),
+    hookH: MPL(['7 . 7 8 7 3 7 . 10 8 7 . 12 . 10 8', '7 . 3 5 3 2 0 . 2 3 5 . 3 . 2 -2', '8 . 8 11 8 3 8 . 11 15 20 . 15 . 11 8', '7 . 7 10 7 2 7 . 10 14 19 . 14 . 10 6']),
+    hookA: MPL(['7 . 7 8 7 . . . . . . . . . . .', '. . . . . . . . 0 . 2 . 3 . -2 .', '8 . 8 11 8 . . . . . . . . . . .', '. . . . . . . . 6 . 7 . 10 . 14 .']),
+    hookX: MPL(['7 . . . . . . . . . . . 3 . . .', '. . . . . . . . 0 . . . -2 . . .', '8 . . . . . . . . . . . 3 . . .', '. . . . . . . . 6 . . . 7 . . .']),
+    leadRoot: 76, leadGain: 5, leadDel: 0.35, revAmt: 0.18, revHP: 350, delFb: 0.25, roomAmt: 0.45,
+    layers: [1, 1, 1]
+  },
+  // rotblade: boss-fight music (was the combat track). Original aggressive cyber-metal /
+  // industrial hybrid at 200 BPM in E minor (grim: Em / Em / Cm / Bm under the riff, a phrygian F in the stabs, no
+  // major chords). Relentless double-kick 16ths in the drops, a snare backbeat on 2 and 4 almost everywhere, a
+  // double-tracked palm-muted synth guitar chugging 16ths with open power-chord stabs, a short punchy bass on the 8ths,
+  // a low dark pad and a high, fast crystal pluck hook (E5-B6). One 48-bar (57.6 s) arc (`fightMetal`, one letter per
+  // bar, see Music.schedFight): A intro groove / U swell / F drop / D dip / X drum breakdown / V bigger build /
+  // H final drop / S settle back into A.
+  rotblade: {
+    bpm: 200, root: 40, scale: 'minor', vol: 0.62, prog: [0], swing: 0, block: 4, form: 'B', loop: 0,
+    fightMetal: 'AAAAUUUUFFFFFFFFDDDDXXXXVVVVHHHHHHHHHHHHHHHHSSSS',
+    roots: [0, 0, -4, -5],                                                      // riff / bass root per bar: E E C B
+    chords: [[52, 55, 59], [52, 55, 59], [48, 51, 55], [47, 50, 54]],           // low pad: Em Em Cm Bm
+    kickA: 'x.x...x.x.x...x.', kickD: 'x.x.x.x.x.x.x.x.', kickF: 'xxxxxxxxxxxxxxxx',
+    brkKick: ['x.xx..x...xx..x.', 'x..x..x.x.x..xx.', 'x.xx..x...xx..x.', 'x..x.xx.x.xxxxxx'],
+    brkSnare: ['....x.......x...', '....x..x....x...', '....x.......x..x', '....x.......x...'],
+    // riff: one bar per chord, semitones over the bar root (E2 / C2 / B1); m = palm-muted 16th, o = open power chord
+    riff: [MR('m0 m0 m0 m0 o0 . m0 m0 m0 m0 o3 . m0 m0 o1 .'), MR('m0 m0 m0 m0 o0 . m0 m0 m0 m0 o5 . o3 . o1 .'),
+      MR('m0 m0 m0 m0 o0 . m0 m0 m0 m0 o3 . m0 m0 o2 .'), MR('m0 m0 m0 m0 o0 . m0 m0 m0 m0 o1 . o3 . o5 .')],
+    riffRoot: 40, bassRoot: 40, riffVol: 2, bassVol: 0.85, bassSub: 0.7, padGain: 0.9, padSub: 0, pump: 0.25, kickVol: 0.3, hatGain: 2.6, hatLen: 0.03, ohatLen: 0.12,
+    // the crystal hook: semitones over E5, '.' = rest (the pluck rings into it)
+    hook: MPL(['7 . 7 8 7 . 3 . 7 . 10 . 8 . 7 .', '3 . 3 5 3 . 2 . 0 . 2 . 3 . -2 .', '8 . 8 11 8 . 3 . 8 . 11 . 15 . 11 .', '7 . 7 10 7 . 2 . 6 . 7 . 10 . 14 .']),
+    hookH: MPL(['7 . 7 8 7 3 7 . 10 8 7 . 12 . 10 8', '7 . 3 5 3 2 0 . 2 3 5 . 3 . 2 -2', '8 . 8 11 8 3 8 . 11 15 20 . 15 . 11 8', '7 . 7 10 7 2 7 . 10 14 19 . 14 . 10 6']),
+    hookA: MPL(['7 . 7 8 7 . . . . . . . . . . .', '. . . . . . . . 0 . 2 . 3 . -2 .', '8 . 8 11 8 . . . . . . . . . . .', '. . . . . . . . 6 . 7 . 10 . 14 .']),
+    hookX: MPL(['7 . . . . . . . . . . . 3 . . .', '. . . . . . . . 0 . . . -2 . . .', '8 . . . . . . . . . . . 3 . . .', '. . . . . . . . 6 . . . 7 . . .']),
+    leadRoot: 76, leadGain: 5, leadDel: 0.35, revAmt: 0.18, revHP: 350, delFb: 0.25, roomAmt: 0.45,
+    layers: [1, 1, 1]
+  },
+  // rave: environment / radio track (was a combat draft). Original hard dark rave at 168 BPM in
+  // E minor, built for adrenaline rather than hypnosis: a short distorted kick on every beat, a full snare + clap
+  // backbeat on 2 and 4 with ghost notes, galloping 16th hats and rim clicks, a tight off-beat stabbing bass (8th
+  // off-beat, doubled to a "da-dum" gallop in the drops), a low dark pad on i - i - iv - v (Em Em Am Bm, the 8th bar
+  // of a drop falls to a grim F5 power chord, phrygian bII, no major chords) and an urgent crystal-pluck hook up
+  // high: a pedal-point figure that hammers the root between climbing top notes. One 60 s (42-bar) loop
+  // (`fightRave`, one letter per bar, see Music.schedFight): A intro groove / U build / F drop / D dip / X drum
+  // breakdown / V bigger build / H final drop / S settle back into A.
+  rave: {
+    bpm: 168, root: 40, scale: 'minor', vol: 0.95, prog: [0], swing: 0, block: 4, form: 'B', loop: 0,
+    fightRave: 'AAAAUUUUFFFFFFFFDDDDXXXXVVVVVVHHHHHHHHSSSS',
+    // chord per bar of the 8-bar cycle: bass root (semitones over E2) and pad voicing (midi, E3 register)
+    roots: [0, 0, 5, 7, 0, 0, 5, 1],
+    chords: [[52, 55, 59], [52, 55, 59], [52, 57, 60], [54, 59, 62], [52, 55, 59], [52, 55, 59], [52, 57, 60], [53, 60, 65]],
+    // off-beat bass (semitones over the bar root): lite = 8th off-beats, drive = the galloping pair after each kick
+    bassLite: MP('. . 0 . . . 0 . . . 0 . . . 0 .'), bassDrive: MP('. . 0 0 . . 0 0 . . 0 12 . . 0 0'), bassPeak: MP('. . 0 0 . . 0 12 . . 0 0 . . 12 0'),
+    brkKick: ['x.....x...x.....', 'x..x......x..x..', 'x.....x...x...x.', 'x..x..x...x..x..'],
+    brkSnare: ['....x.......x..x', '....x..x....x...', '....x.......x.x.', '....x.......xxxx'],
+    rim: '...x..x....x..x.', rimH: '...x..x..x.x..xx', ghost: '.......x......x.',
+    hatGain: 3.6, hatLen: 0.024, ohatLen: 0.09, pump: 0.35, kickVol: 0.88, bassVol: 0.8, padGain: 0.95, padSub: 0,
+    // the hook: semitones over E5 (leadRoot), 16ths, '.' = rest; one line per bar of the 8-bar chord cycle
+    hook: MPL(['12 . 0 12 . 0 11 . 0 . 7 . 8 . 7 .', '12 . 0 12 . 0 15 . 0 . 14 . 12 . 10 .', '12 . 5 12 . 5 10 . 5 . 8 . 7 . 8 .', '14 . 7 14 . 7 15 . 7 . 14 . 10 . 7 .',
+      '12 . 0 12 . 0 11 . 0 . 7 . 8 . 7 .', '12 . 0 12 . 0 15 . 0 . 17 . 15 . 14 .', '12 . 5 12 . 5 15 . 5 . 17 . 15 . 12 .', '13 . 1 13 . 1 12 . 1 . 8 . 7 . 3 .']),
+    // final-drop variation: the same figure, gaps filled with a running 16th answer
+    hookH: MPL(['12 . 0 12 . 0 11 0 12 . 15 . 14 12 11 12', '12 . 0 12 . 0 15 0 14 . 17 . 15 14 12 10', '12 . 5 12 . 5 15 5 17 . 15 . 12 10 8 7', '14 . 7 14 . 7 15 7 17 . 15 . 14 10 7 10',
+      '12 . 0 12 . 0 11 0 12 . 15 . 14 12 11 12', '12 . 0 12 . 0 15 0 17 . 19 . 17 15 14 12', '12 . 5 12 . 5 15 5 17 . 20 . 19 17 15 12', '13 . 1 13 . 1 12 1 13 . 12 . 8 7 3 1']),
+    // intro / breakdown teasers: just the pedal stabs
+    hookA: MPL(['12 . 0 12 . 0 11 . . . . . . . . .', '12 . 0 12 . 0 15 . . . . . . . . .', '12 . 5 12 . 5 10 . . . . . . . . .', '14 . 7 14 . 7 15 . . . . . 10 . 7 .']),
+    leadRoot: 76, leadGain: 4.2, leadDel: 0.32, revAmt: 0.2, delFb: 0.3, roomAmt: 0.4,
+    layers: [1, 1, 1]
+  },
+  // ---- area tracks (former combat drafts, now level music) ----
+  // grind: area music for the Neon Market. Original grim industrial techno at 192 BPM
+  // (tempo set by the user), C phrygian with a flat fifth: the pitch set is C Db Eb F Gb G Ab Bb (no major third, no
+  // bright major chords). A techno kick on every beat, a distorted 16th rolling reese grinding in the low mids between
+  // the kicks, a half-time snare in a big dark room, industrial metal clangs, a low dark pad cycling Cm / Cm / Db / Cdim,
+  // a syncopated low riff on C - Db - G - Gb and a fast, cold detuned-square top line built from minor-second trills and
+  // tritone leaps. One 60 s (48-bar) arc (`arc`, one letter per bar, see Music.schedArc):
+  // A groove / U swell / F drop / D dip / X drum breakdown / V big swell / H final drop / S settle back into A.
+  grind: {
+    bpm: 192, root: 48, scale: 'phryg', vol: 0.95, prog: [0], swing: 0, block: 4, form: 'B', loop: 0,
+    arc: 'AAAAAAAAUUUUFFFFFFFFDDDDXXXXVVVVHHHHHHHHHHHHSSSS',
+    kick: 'x...x...x...x...', kickH: 'x...x...x...x.xx',
+    brkKick: ['x.........x.....', 'x.....x...x.....', 'x.........x..x..', 'x.....x...x...x.'],
+    brkSnare: ['........x.......', '........x.....x.', '........x.......', '........x..x.xxx'],
+    brkHat: 'x.xxx.xxx.xxx.xx', brkMetal: ['......x.......x.', '...x..........x.', '......x.......x.', '...x...x........'],
+    metal: '..............x.', metalH: '......x.......x.',
+    hatGain: 3, hatLen: 0.026, ohatLen: 0.1, pump: 0.3, kickVol: 0.27, kickDecay: 0.17,
+    // bar roots (semitones over C), one per bar of the 4-bar cycle: calm parts sit on C with a b2 rub, the drops walk
+    // C - Db - G - Gb (the tritone bar is the last of each cycle)
+    roots: [0, 0, 1, 0], rootsHot: [0, 1, 7, 6],
+    chords: [[48, 51, 55], [48, 51, 55], [49, 53, 56], [48, 51, 54]], padGain: 1.35, padSub: 0,
+    bass: MP('. 0 0 0 . 0 0 0 . 0 0 0 . 0 0 0'), bassRoot: 36, bassVol: 1,
+    riff: MP('0 . . 0 . . 1 . . 0 . . 7 . 6 .'), riffRoot: 48, riffVol: 1,
+    // top line: semitones over C5 (leadRoot), '.' = hold (legato), so the line is a fast but bound, sinister crawl
+    lead: MPL(['0 1 0 1 0 . 6 . 7 . 6 . 3 . 1 .', '0 1 0 1 0 . 6 . 7 . 8 . 7 . 6 .', '1 3 1 3 1 . 7 . 8 . 7 . 6 . 3 .', '1 . 0 . -2 . 0 . -5 . -6 . -5 . . .',
+      '0 1 0 1 0 . 6 . 7 . 6 . 3 . 1 .', '0 1 0 1 0 . 6 . 7 . 8 . 10 . 8 .', '8 10 8 10 8 . 7 . 6 . 3 . 1 . 3 .', '1 . 0 . 1 . -5 . -6 . . . -5 . . .']),
+    leadH: MPL(['7 8 7 8 7 . 1 . 0 . 1 . 6 . 7 .', '8 7 8 7 6 . 0 . -6 . 0 . 1 . 3 .', '1 3 1 3 1 . 7 . 8 . 10 . 8 . 7 .', '6 7 6 7 6 . 0 . 1 . 0 . -5 . -6 .',
+      '7 8 7 8 12 . 6 . 7 . 8 . 7 . 6 .', '7 6 7 6 3 . 1 . 0 . 1 . 3 . 6 .', '7 8 10 8 7 . 6 . 1 . 0 . 1 . 0 .', '0 . -2 . -5 . -6 . -5 . . . . . . .']),
+    leadG: MPL(['0 1 0 1 0 . . . . . . . . . . .', '. . . . . . . . 7 . 6 . 1 . . .', '1 3 1 3 1 . . . . . . . . . . .', '. . . . . . . . -5 . -6 . . . . .']),
+    leadX: MPL(['0 . . . . . . . 6 . . . . . . .', '. . . . . . . . 1 . 0 . . . . .', '1 . . . . . . . 7 . . . . . . .', '. . . . . . . . -6 . . . -5 . . .']),
+    leadRoot: 72, leadGain: 3.2, leadDel: 0.3, revAmt: 0.15, delFb: 0.2, roomAmt: 0.55,
+    layers: [1, 1, 1]
+  },
+  // industrial: area music for the Tower (was a combat draft). Original dark industrial techno, 160 BPM in C
+  // phrygian with a tritone: a distorted four-on-the-floor kick with a short tail, a rolling off-beat distorted rumble
+  // bass, noise hats, metallic FM clanks, a low dark pad droning Cm5 / Cm5 / Db5 / Cdim (no uplifting progression) and
+  // a cold detuned-square + FM motif on top that grinds on minor seconds and tritones (C4-C5, stabs up to F#5).
+  // One 40-bar (60 s) arc (`ind` field, Music.schedInd): grind / build / peak / drum breakdown / bigger peak / taper /
+  // settle that hands straight back to the grind.
+  industrial: {
+    bpm: 160, root: 48, scale: 'phryg', vol: 0.95, prog: [0, 1, 0, 0], swing: 0, block: 4, form: 'B', loop: 0,
+    // one letter per bar (see schedInd): A grind / U build / F peak / X drum breakdown / H second peak / T taper / S settle
+    ind: 'AAAAAAAAUUUUFFFFFFFFXXXXHHHHHHHHTTTTSSSS',
+    roots: [0, 0, 1, 0],                                    // bass root per bar (semitones over C): C C Db C
+    chords: [[48, 55, 60], [48, 55, 60], [49, 56, 61], [48, 54, 63]],   // pad voicings: C5 C5 Db5 Cdim (midi)
+    kick: 'x...x...x...x...', kickH: 'x...x...x...x.x.',
+    brkKick: ['x.....x...x.....', 'x..x......x..x..', 'x.....x...x...x.', 'x..x..x...x.....'],
+    brkSnare: ['....x.......x...', '....x.....x.x...', '....x.......x..x', '....x...........'],
+    brkHat: 'x.xxx.xxx.xxx.xx', clap: '....x.......x...',
+    clankA: '......x.......x.', clank: '..x...x..x....x.', clankX: '..x.x..x..x.x..x', clankF: [720, 1130, 860, 1340, 640, 980],
+    hatGain: 1.6, hatLen: 0.022, ohatLen: 0.07, pump: 0.4, kickVol: 0.21, kickDecay: 0.18,
+    bassRoot: 36, rumble: MP('. 0 0 0 . 0 0 0 . 0 0 0 . 0 0 0'), rumbleLite: MP('. . 0 . . . 0 . . . 0 . . . 0 .'),
+    rumbleH: MP('. 0 0 0 . 0 0 0 . 0 0 0 . 0 6 0'), bassVol: 1,
+    padGain: 1.8, padSub: 0,
+    // the motif: semitones over C4, one line per bar following the chords; '.' extends the previous note
+    motif: MPL(['7 8 7 . 6 7 . 3 . . 1 . 0 . . .', '7 8 7 . 6 7 . 10 . . 8 . 7 . 6 .', '8 10 8 . 7 8 . 3 . . 1 . 1 . . .', '6 7 6 . 3 6 . 12 . . 13 . 12 . 6 .']),
+    motifH: MPL(['12 . 13 12 . 7 8 7 12 . 13 12 . 15 13 12', '12 . 13 12 . 7 8 7 6 . 7 . 3 . 1 .', '13 . 15 13 . 8 10 8 13 . 15 13 . 18 . 13', '12 . 13 12 . 6 7 6 . . 3 . 1 . 0 .']),
+    motifX: MPL([null, null, '7 . . . . . . . 8 . . . . . . .', '6 . . . . . . . 1 . . . . . . .']),
+    leadRoot: 60, leadGain: 2, leadDel: 0.3, revAmt: 0.22, delFb: 0.28,
+    layers: [1, 1, 1]
+  },
+  // void: area music for the Drain (was a combat draft). "Void": original dark peak-time rave techno, written
+  // to the brief "grim dark and heavy with some techno inspiration" (160 BPM, one 60 s / 40-bar loop). No chord changes:
+  // everything pedals on F, and the grimness comes from the F phrygian/locrian pitch set (b2 Gb, b5 B, b6 Db against the
+  // root, no major third). A short punchy kick on every beat, a rolling detuned-saw bass on the off-16ths that mutates
+  // through filter sweeps (b2 and b5 passing notes), a low ominous drone whose top voice creeps C-Db-C-B, a dark choir,
+  // and a fast cold FM-bell sequence (F4-F5) as the top line. Sections swell and dip (see schedVoid).
+  void: {
+    bpm: 160, root: 41, scale: 'phryg', vol: 0.95, prog: [0], swing: 0, block: 8, form: 'B', loop: 0,
+    // one letter per bar (see schedVoid): G groove / U build / F drop / X drum breakdown / V long build / H final drop / S settle
+    voidArc: 'GGGGGGGGUUFFFFFFFFXXXXVVVVHHHHHHHHHHSSSS',
+    brkKick: ['x.....x...x.....', '..x...x...x...x.', 'x.....x...x.....', 'x.x...x.......x.'], brkSnare: ['....x.......x...', '....x.......x..x', '....x.......x...', '....x..x....x.x.'],
+    brkHat: '..x...x...x...x.',
+    hatGain: 3.2, hatLen: 0.022, ohatLen: 0.1, pump: 0.5, kickVol: 0.16, kickDecay: 0.2, kickTune: [210, 58, 43.65, 0.045], clapVol: 1.7,
+    // rolling bass, semitones over F2 on the three off-16ths of each beat: pedal with b2 (1) and b5 (6) passing notes
+    vbass: MPL(['. 0 0 0 . 0 0 1 . 0 0 0 . 0 1 0', '. 0 0 0 . 0 0 1 . 0 0 0 . 6 0 1', '. 0 0 0 . 0 0 1 . 0 0 0 . 0 1 0', '. 0 0 0 . 0 1 0 . 0 0 0 . 6 1 0']),
+    bassVol: 0.7, bassQ: 7, bassHP: 80,
+    // drone top voice per 4-bar block (semitones over F3): C, Db, C, B; choir chords per block (semitones over F3)
+    drone: [7, 8, 7, 6], choir: [[3, 7, 12], [5, 8, 13], [3, 7, 12], [3, 6, 12]], droneGain: 1.4, choirGain: 2.2,
+    // the cold FM-bell top line, 16ths, semitones over F4: phrygian minor-second rolls and the B-F tritone
+    seq: MPL(['7 8 7 3 7 8 7 3 7 8 10 8 7 6 3 1', '3 1 0 1 3 1 0 . 3 6 7 6 3 1 0 .', '7 8 7 3 7 8 7 3 12 10 8 10 8 7 6 7', '3 1 0 1 3 6 3 1 0 . 1 . 0 . . .']),
+    seqGain: 3.6, seqDel: 0.35, revAmt: 0.3, revHP: 300, delFb: 0.3,
+    layers: [1, 1, 1]
+  },
   // boss: 150 BPM frantic D phrygian-dominant, double kicks, acid bass, gated snare rolls, stabs on every bar
   boss: {
     bpm: 150, root: 50, scale: 'phrygd', vol: 0.85, prog: [0, 0, 1, 0, 0, 0, 6, 1], swing: 0, block: 4, form: 'ABBB', loop: 0,
@@ -809,16 +1048,22 @@ const Music = {
     // out -> tape-style saturation (soft tanh) -> trim -> music bus
     this.out = c.createGain(); this.out.gain.value = 0.6;
     this.sat = c.createWaveShaper(); const n = 2048, cv = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(1.8 * x) / Math.tanh(1.8); }
-    this.sat.curve = cv;
+    // the curve covers inputs of -2..2 (a 0.5 pre-gain feeds it), so hot peaks saturate softly instead of hitting the
+    // shaper's hard edge at +-1 (that edge was clipping the bass in loud drops)
+    for (let i = 0; i < n; i++) { const x = (i * 2 / n - 1) * 2; cv[i] = Math.tanh(1.8 * x) / Math.tanh(1.8); }
+    this.sat.curve = cv; this.satIn = c.createGain(); this.satIn.gain.value = 0.5; this.satIn.connect(this.sat);
     this.warm = c.createBiquadFilter(); this.warm.type = 'lowpass'; this.warm.frequency.value = 9000; this.warm.Q.value = 0.5; // tape top-end roll-off
     this.trim = c.createGain(); this.trim.gain.value = 0.6;
-    this.out.connect(this.sat); this.sat.connect(this.warm); this.warm.connect(this.trim); this.trim.connect(A.musicBus);
+    this.out.connect(this.satIn); this.sat.connect(this.warm); this.warm.connect(this.trim); this.trim.connect(A.musicBus);
     this.delay = c.createDelay(1.5); this.fb = c.createGain(); this.fb.gain.value = 0.38;
     this.dl = c.createBiquadFilter(); this.dl.type = 'lowpass'; this.dl.frequency.value = 2400;
     this.delay.connect(this.dl); this.dl.connect(this.fb); this.fb.connect(this.delay);
     this.delIn = c.createGain(); this.delIn.gain.value = 0.35; this.delIn.connect(this.delay);
-    this.rev = c.createGain(); this.rev.gain.value = 0.35; this.rev.connect(A.revSend);
+    this.rev = c.createGain(); this.rev.gain.value = 0.35;
+    // void songs swap the full-range reverb send for a high-passed one (keeps the kick and bass lows out of the reverb)
+    this.revFull = c.createGain(); this.revFull.gain.value = 1; this.rev.connect(this.revFull); this.revFull.connect(A.revSend);
+    this.revHi = c.createGain(); this.revHi.gain.value = 0; this.revHP = c.createBiquadFilter(); this.revHP.type = 'highpass'; this.revHP.frequency.value = 300;
+    this.rev.connect(this.revHP); this.revHP.connect(this.revHi); this.revHi.connect(A.revSend);
     this.snRev = c.createGain(); this.snRev.gain.value = 0.5; this.snRev.connect(A.revSend);
     // drum crush: a hard clipper feeding each layer (drums bypass the pump)
     const dc = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i * 2 / 1024 - 1; dc[i] = Math.max(-0.8, Math.min(0.8, x * 1.7)) / 0.8 * 0.85; }
@@ -830,15 +1075,26 @@ const Music = {
     this.dl.connect(this.P[0]); // delay returns pump with the pads
     this.timer = setInterval(() => this.tick(), 25);
   },
-  play(name) {
+  // fights switch to the combat track and back: in fast, out only after `calm` seconds without a fight
+  combat(on, dt) {
+    if (!SONGS.combat || !this.name || ['boss', 'rotblade', 'ending', 'title'].includes(this.name)) { this.calmT = 0; return; }
+    if (on) { this.calmT = 0; if (this.name !== 'combat') { this.home = this.name; this.outReq = false; this.outB = 0; this.play('combat', 0.35); } else if (!this.outB) this.outReq = false; }
+    else if (this.name === 'combat' && (this.calmT = (this.calmT || 0) + dt) > 6) {
+      const home = this.home || (Game.level && Game.level.def.music) || 'rustline';
+      // songs with a lead-out bar finish on it (the sequencer switches back after it); others crossfade straight away
+      if (this.song.leadOut) { if (!this.outReq) { this.outReq = true; this.outHome = home; } } else this.play(home, 2.5);
+    }
+  },
+  play(name, fade = 1.5) {
     if (!Audio2.ready) { Game.pendingMusic = name; return; }
     if (this.name === name) return;
+    if (name !== 'combat') this.home = null;
     if (!SONGS[name]) return; // unknown ids are ignored (keep whatever is playing)
-    this.name = name; this.song = SONGS[name]; this.step = 0; this.bar = 0; this.fill = 0; this.lastLeadF = 0;
+    this.name = name; this.song = SONGS[name]; this.step = 0; this.outReq = false; this.outB = 0; this.bar = 0; this.fill = 0; this.lastLeadF = 0;
     this.nextT = Audio2.ctx.currentTime + 0.1;
     this.delay.delayTime.value = 60 / this.song.bpm * 0.75;
     const t = Audio2.ctx.currentTime;
-    this.out.gain.cancelScheduledValues(t); this.out.gain.setValueAtTime(0.0001, t); this.out.gain.linearRampToValueAtTime(0.6 * (this.song.vol || 1), t + 1.5);
+    this.out.gain.cancelScheduledValues(t); this.out.gain.setValueAtTime(0.0001, t); this.out.gain.linearRampToValueAtTime(0.6 * (this.song.vol || 1), t + fade);
     if (this.song.layers) this.targetIntensity = 1;
   },
   stop() { this.song = null; this.name = null; },
@@ -891,6 +1147,13 @@ const Music = {
   },
   sched(step, t) {
     const S = this.song, N = S.steps || 16, s = step % N, bar = Math.floor(step / N);
+    if (S.fightDnb) return this.schedDnb(step, t);
+    if (S.fightMetal) return this.schedFight(step, t);
+    if (S.fightRave) return this.schedRave(step, t);
+    if (S.ind) return this.schedInd(step, t);
+    if (S.voidArc) return this.schedVoid(step, t);
+    if (S.arc) return this.schedArc(step, t);
+    if (this.arcFx) { this.arcFx = false; this.rev.gain.setTargetAtTime(0.35, t, 0.05); this.fb.gain.setTargetAtTime(0.38, t, 0.05); this.revHi.gain.setValueAtTime(0, t); this.revFull.gain.setValueAtTime(1, t); } // undo an arc song's drier mix
     const L0 = this.layerG[0], L1 = this.layerG[1], L2 = this.layerG[2], P = this.P, D = this.D;
     const hot = S.layers || this.intensity > 0.55;
     const sec = this.section(bar); let k = sec.k;
@@ -915,36 +1178,53 @@ const Music = {
     if (build && s === N / 2) this.riser(t, sd * N / 2);
     if (this.fill === 2 && s === 0) { this.fill = 0; this.crash(t, L2); this.kick(t, D[0]); }
     // crash + drop when a breakdown/intro hands over to the groove
-    if (s === 0 && sec.pos === 0 && bar > 0) { const pk = this.section(bar - 1).k; if ((pk === 'D' || pk === 'I') && k !== pk) this.crash(t, L2); }
+    if (s === 0 && sec.pos === 0 && bar > 0) { const pk = this.section(bar - 1).k; if ((pk === 'D' || pk === 'I' || pk === 'X' || k === 'X') && k !== pk) this.crash(t, L2); }
     const at = (p, i) => p && p[i % p.length] === 'x';
     const cr = this.chordRoot(bar);
     const drums = k !== 'D' && !(k === 'I' && sec.pos < 0.5);
-    const kickP = hot && S.kickHot ? S.kickHot : S.kick;
+    // 'X' = drum breakdown: a broken beat (brkKick / brkSnare / brkHat, one pattern per bar), the band drops out and
+    // the bass creeps back for the second half; the last bar rolls the snare up with toms and a riser into the drop
+    const brk = k === 'X', bri = bar % ((S.brkKick && S.brkKick.length) || 1);
+    const kickP = brk && S.brkKick ? S.brkKick[bri] : hot && S.kickHot ? S.kickHot : S.kick;
+    if (brk && sec.last) {
+      if (s === 0) this.riser(t, sd * N);
+      if (s >= N / 2) { const kk = (s - N / 2) / (N / 2); this.snare(t, D[2], 0.4 + 0.6 * kk, false); if (s % 2 === 1) this.tom(t, 220 - 110 * kk, D[1]); }
+    }
     if (drums && k !== 'I') {
-      if (at(kickP, s)) { this.kick(t, D[0]); if (S.pump) this.pumpAt(t, S.pump, beat); }
-      if (at(hot && S.snareHot ? S.snareHot : S.snare, s)) this.snare(t, D[2], 0.8, true);
-      if (at(S.clap, s)) this.clap(t, D[1]);
-      if (at(S.ohat, s)) this.hat(t, true, L2);
+      if (at(kickP, s)) { if (S.kickType === 'hard') this.hardKick(t, D[0]); else this.kick(t, D[0]); if (S.pump) this.pumpAt(t, S.pump, beat); }
+      if (!(brk && sec.last && s >= N / 2) && at(brk && S.brkSnare ? S.brkSnare[bri % S.brkSnare.length] : hot && S.snareHot ? S.snareHot : S.snare, s)) this.snare(t, D[2], S.snareDry ? 1 : 0.8, !S.snareDry);
+      if (S.crashEvery && s === 0 && bar % S.crashEvery === 0) this.crash(t, L2);
+      if (!brk && at(S.clap, s)) this.clap(t, D[1]);
+      if (at(brk ? S.brkOhat : S.ohat, s)) this.hat(t, true, L2);
       if (S.metal && at(S.metal, s)) this.metal(t, L0);
     } else if (S.pump && s % (N === 12 ? 12 : 4) === 0) this.pumpAt(t, S.pump * 0.6, beat); // ghost pump keeps breathing without a kick
-    if (drums && at(hot && S.hatHot ? S.hatHot : S.hat, s)) this.hat(t, false, s % 4 === 2 ? L0 : L1, s % 4 === 0 ? 1 : 0.65);
+    if (drums && at(brk && S.brkHat ? S.brkHat : hot && S.hatHot ? S.hatHot : S.hat, s)) this.hat(t, false, s % 4 === 2 ? L0 : L1, s % 4 === 0 ? 1 : 0.65);
     if (S.drone && s === 0) this.bass(t, NOTE(this.degToMidi(cr, -2)), sd * N * 0.95, 'sub', P[0], 0.5);
     if (S.drone && bar % 4 === 3 && s === N / 2) this.bass(t, NOTE(this.degToMidi(0, -2) + 6), sd * N / 2, 'sub', P[0], 0.5);
     // bass
-    if (k !== 'I' && (k !== 'D' || S.bassType === 'sub')) {
+    if (S.bass && k !== 'I' && !(brk && sec.pos < 0.5) && (k !== 'D' || S.bassType === 'sub')) {
       const bp = hot && S.bassHot ? S.bassHot : S.bass, b = bp[s % bp.length];
       if (b && b !== '-') {
         let len = 1; while (len < 8 && bp[(s + len) % bp.length] === '-' && s + len < N) len++;
         const m = this.degToMidi(cr, S.bassOct + 1) + b.n - 12;
         const type = hot && S.bassHot ? 'pulse' : S.bassType;
         if (type === 'pluck') this.harp(t, NOTE(m + 12), P[1], 0.09);
-        else this.bass(t, NOTE(m), sd * len * (type === 'pulse' || type === 'acid' ? 0.85 : 0.98), type, P[1]);
+        else this.bass(t, NOTE(m), sd * len * (type === 'pulse' || type === 'acid' ? 0.85 : 0.98), type, P[1], S.bassVol || 1);
+      }
+    }
+    // distorted guitar riff: a single step = palm-muted chug, a held note = open power chord; the kick doubles it
+    if (S.gtr && !brk) {
+      const mel = S.gtr[bar % S.gtr.length], n = mel && mel[s];
+      if (n && n !== '-') {
+        let len = 1; while (s + len < N && mel[s + len] === '-') len++;
+        this.chug(t, NOTE((S.gtrChord ? this.degToMidi(cr, -1) : S.root) + n.n), sd * len * (len > 1 ? 0.98 : 0.8), P[1], len === 1, S.gtrVol || 1);
+        if (S.kickGtr && !at(kickP, s)) this.hardKick(t, D[0], 0.8);
       }
     }
     // bowed string section: one sustained chord per bar
     if (S.strings && s === 0) this.strings(t, [0, 2, 4].map(d => NOTE(this.degToMidi(cr + d, 0))), sd * N, P[0]);
     // pad on bar start
-    if (S.pad && s === 0) this.pad(t, (S.padExt || [0, 2, 4]).map(d => NOTE(this.degToMidi(cr + d, 0))), sd * N, P[0], S.pad);
+    if (S.pad && s === 0) this.pad(t, (S.padExt || [0, 2, 4]).map(d => NOTE(this.degToMidi(cr + d, S.padOct || 0))), sd * N, P[0], S.pad);
     // brass stabs in the full sections
     if (S.stab && k === 'B' && at(S.stab, s)) this.stab(t, [0, 2, 4].map(d => NOTE(this.degToMidi(cr + d, 0))), sd * 2.2, P[2]);
     // arp
@@ -963,23 +1243,1022 @@ const Music = {
     }
     // lead (with portamento from the previous note)
     const leadOn = S.lead && (k === 'B' || (k === 'A' && hot) || (k === 'D' && (S.leadInD || S.leadInst === 'string')) || (S.leadInst === 'string'));
-    if (leadOn) {
+    if (leadOn && S.leadRate) {   // melody on its own slower clock (leadRate x the sequencer's step speed)
+      const G = bar * N + s, r = S.leadRate, sdl = sd / r;
+      for (let m = Math.ceil(G * r); m < (G + 1) * r; m++) {
+        const ms = m % N, mel = S.lead[Math.floor(m / N) % S.lead.length], n = mel && mel[ms];
+        if (!n || n === '-') continue;
+        let len = 1; while (ms + len < N && mel[ms + len] === '-' && len < 12) len++;
+        const tt = t + (m / r - G) * sd, f = NOTE(this.degToMidi(n.n, S.leadOct) + n.a);
+        if (S.leadInst === 'crystal') this.crystal(tt, f, sdl * len, L2, S.leadGain || 1); else this.lead(tt, f, sdl * len * 0.95, L2, S.glide || 0);
+      }
+    } else if (leadOn) {
       const mel = S.lead[bar % S.lead.length], n = mel && mel[s];
       if (n && n !== '-') {
         let len = 1; while (s + len < N && mel[s + len] === '-' && len < 12) len++;
         const f = NOTE(this.degToMidi(n.n, S.leadOct) + n.a);
         if (S.leadInst === 'string') this.violin(t, f, sd * len * 0.98, L2);
+        else if (S.leadInst === 'crystal') this.crystal(t, f, sd * len, L2, S.leadGain || 1);
         else this.lead(t, f, sd * len * 0.95, L2, S.glide || 0);
       }
     }
   },
+  // 'void' songs (combat, `voidArc`: one letter per bar, 16 steps): dark hypnotic rave techno on one pedal root.
+  // G groove (kick, rolling bass under a closed filter, drone, off-beat hats, the sequence filtered) / U build (snare
+  // roll + noise riser, filters open, half-bar gap) / F drop (16th hats, claps, choir, open bass and sequence) / X drum
+  // breakdown (broken kick/snare/toms over drone + choir, bass back halfway, sequence echoes) / V long build (4-bar
+  // roll from quarters to 32nds, riser, bass filter sweeping up) / H final drop (more resonance, an octave-down bell
+  // double) / S settle (filters close, thins back to the groove). The bass mutates through filter sweeps, not chords.
+  schedVoid(step, t) {
+    const S = this.song, N = 16, s = step % N, bar = Math.floor(step / N), A = S.voidArc, AL = A.length;
+    const bi = ((bar % AL) + AL) % AL, k = A[bi];
+    let r0 = bi; while (r0 > 0 && A[r0 - 1] === k) r0--;
+    let r1 = bi; while (r1 < AL - 1 && A[r1 + 1] === k) r1++;
+    const r = bi - r0, n = r1 - r0 + 1, p = (r + s / N) / n;
+    const L1 = this.layerG[1], L2 = this.layerG[2], P = this.P, D = this.D, sd = 60 / S.bpm / 4, beat = sd * 4;
+    const at = (pt, i) => pt && pt[i % pt.length] === 'x';
+    const build = k === 'U' || k === 'V', drop = k === 'F' || k === 'H', brk = k === 'X';
+    const gap = build && r === n - 1 && s >= N / 2;   // the half-bar before a drop: roll and riser only
+    if (s === 0) { this.arcFx = true; this.rev.gain.setTargetAtTime(S.revAmt, t, 0.05); this.fb.gain.setTargetAtTime(S.delFb, t, 0.05); this.revHP.frequency.setValueAtTime(S.revHP || 300, t); this.revHi.gain.setValueAtTime(1, t); this.revFull.gain.setValueAtTime(0, t); }
+    // filter openness of bass and sequence, plus a slow 4-bar sweep so the pedal keeps mutating
+    const open = k === 'G' ? 0.3 + 0.1 * p : k === 'U' ? 0.4 + 0.5 * p : brk ? 0.2 + 0.3 * p : k === 'V' ? 0.25 + 0.7 * p : k === 'F' ? 0.75 : k === 'H' ? 0.92 : 0.9 - 0.6 * p;
+    const sweep = 0.5 - 0.5 * Math.cos(2 * Math.PI * ((bi * N + s) / (N * 4)));
+    const lvl = k === 'G' ? 0.65 : k === 'U' ? 0.65 + 0.35 * p : brk ? 0.9 : k === 'V' ? 0.75 + 0.25 * p : k === 'H' ? 1.1 : k === 'S' ? 1 - 0.35 * p : 1;
+    // game-triggered fill (setIntensity): roll out the rest of the bar, crash on the next downbeat
+    if (this.fill === 1 && s >= N / 2) { this.fill = 2; for (let i = s; i < N; i++) this.snare(t + (i - s) * sd, D[2], 0.3 + 0.5 * (i - N / 2) / (N / 2), false); }
+    if (this.fill === 2 && s === 0) { this.fill = 0; this.crash(t, L2); }
+    if (s === 0 && ((drop && r % 8 === 0) || (k === 'H' && r === 4) || (brk && r === 0))) this.crash(t, L2);
+    // kick on every beat (broken in the breakdown), each one pumps the synths
+    const kickOn = brk ? at(S.brkKick[r % S.brkKick.length], s) : !gap && s % 4 === 0;
+    if (kickOn) { this.kick(t, D[0], k === 'G' ? 0.8 : brk ? 0.8 : k === 'S' ? 1 - 0.2 * p : 1); if (S.pump) this.pumpAt(t, S.pump * (brk ? 0.6 : 1), beat); }
+    // snare / clap: backbeat claps, the broken beat with toms, or the build roll
+    if (k === 'U' || k === 'V') {
+      const rb = n, rr = r;   // the roll runs across the whole build: quarters -> 8ths -> 16ths -> 32nds
+      const div = k === 'U' ? (rr === 0 ? 2 : 1) : rr === 0 ? 4 : rr === 1 ? 2 : 1;
+      const v = 0.25 + 0.7 * (rr + s / N) / rb;
+      if (s % div === 0) this.snare(t, D[2], v, false);
+      if (rr === rb - 1 && s >= N / 2) { this.snare(t + sd / 2, D[2], v * 0.8, false); if (s % 2 === 1) this.tom(t, 180 - 90 * (s - N / 2) / (N / 2), D[1]); }
+      if (r === 0 && s === 0) this.voidRiser(t, sd * N * n, L2);
+    } else if (brk) {
+      if (at(S.brkSnare[r % S.brkSnare.length], s)) this.snare(t, D[2], 0.9, false);
+      if (r % 2 === 1 && s >= 12 && s % 2 === 0) this.tom(t, s === 12 ? 150 : 110, D[1]);
+    } else if (s === 4 || s === 12) this.clap(t, D[1], (S.clapVol || 1) * (k === 'G' ? 0.55 : k === 'S' ? 1 - 0.4 * p : 1));
+    // hats: off-beat open hats everywhere but the breakdown, 16th closed hats in the drops
+    if (brk) { if (at(S.brkHat, s)) this.hat(t, true, L2, 0.6); if (s % 2 === 1 && r >= 2) this.hat(t, false, L1, 0.35); }
+    else if (!gap) {
+      if (s % 4 === 2) this.hat(t, true, L2, k === 'G' ? 0.65 : 0.85);
+      const full = drop || (k === 'U' && r === 1) || (k === 'V' && r >= 2) || (k === 'S' && r < 2);
+      if (full) this.hat(t, false, L1, s % 4 === 2 ? 0 : s % 2 === 1 ? 0.75 : 0.45);
+      else if (s % 4 === 3 || s % 4 === 1) this.hat(t, false, L1, 0.4);
+    }
+    // rolling bass on the off-16ths (out for the gap and the first half of the breakdown)
+    if (!gap && !(brk && r < 2)) {
+      const bp = S.vbass[bi % S.vbass.length], b = bp[s];
+      if (b && b !== '-') {
+        const acc = s % 4 === 3 ? 1 : s % 4 === 1 ? 0.55 : 0.75, q = S.bassQ * (k === 'H' ? 1.5 : brk ? 0.7 : 1);
+        this.voidBass(t, NOTE(S.root + b.n), sd * 0.92, Math.min(1, open * (0.75 + 0.35 * sweep)), q, acc, P[1], (S.bassVol || 1) * Math.min(1, lvl));
+      }
+    }
+    // drone (every bar, cross-faded) and choir (from the first build on)
+    const blk = Math.floor(bi / 4) % 4;
+    if (s === 0) {
+      const ph = (bi % 8) / 8;
+      this.voidDrone(t, [S.root + 12, S.root + 12 + S.drone[blk], S.root + 24], sd * N, P[0], lvl * (S.droneGain || 1), 0.55 + 0.45 * Math.sin(Math.PI * ph) * (brk ? 1.3 : 1));
+      if (k !== 'G') this.voidChoir(t, S.choir[blk].map(x => S.root + 12 + x), sd * N, P[0], (S.choirGain || 1) * (k === 'U' ? 0.4 + 0.4 * p : k === 'V' ? 0.5 + 0.5 * p : k === 'S' ? 0.8 - 0.6 * p : brk ? 1.1 : 1));
+    }
+    // the cold bell top line
+    const mel = S.seq[bi % S.seq.length], nt = mel && mel[s];
+    if (nt && nt !== '-' && !gap && !(brk && s % 4 !== 0)) {
+      const br = k === 'G' ? 0.25 : k === 'U' ? 0.3 + 0.5 * p : brk ? 0.45 : k === 'V' ? 0.3 + 0.65 * p : k === 'F' ? 0.75 : k === 'H' ? 1 : 0.85 - 0.55 * p;
+      const vg = (S.seqGain || 1) * (k === 'G' ? 0.7 : brk ? 0.9 : 1) * (s % 4 === 0 ? 1 : 0.8);
+      const f = NOTE(S.root + 24 + nt.n);
+      this.voidBell(t, f, L2, vg, br, brk ? 0.5 : 0.2);
+      if (k === 'H') this.voidBell(t, f / 2, L2, vg * 0.45, 0.6, 0.18);
+    }
+  },
+  // `fightMetal` songs (combat "Rotblade", one letter per bar, 16 steps). A intro groove (d-beat kick, snare on 2 and
+  // 4, 16th hats, palm-muted riff half open, bass, pad, hook fragments) / U swell (riff and hook open, kick goes 8ths
+  // then 16ths, snare roll + riser, never a gap) / F drop (double-kick 16ths, ride 8ths, crash every 4 bars, full riff
+  // and hook) / D dip (8th kick, all palm-muted, darker hook) / X drum breakdown (broken tom-heavy beat, ringing
+  // power-chord stabs, pad up, hook echoes) / V bigger build (roll from quarters to 16ths over 4 bars, toms, riser) /
+  // H final drop (busier hook doubled an octave down, crash + impact every 2 bars, china off-beats, claps) /
+  // S settle (double kick out, filters close, runs back into A)
+  schedFight(step, t) {
+    const S = this.song, N = 16, s = step % N, A = S.fightMetal, AL = A.length, LI = S.leadIn || 0, LO = S.leadOut || 0;
+    // lead-out: once requested (fight over), the next bar plays the O bar, then the area music comes back
+    if (this.outB === 2) return;   // lead-out finished: silence until the area music takes over
+    if (s === 0 && this.outReq && LO && !this.outB) { this.outB = 1; this.outBar = Math.floor(step / N); }
+    const bar = Math.floor(step / N), BL = AL - LI - LO;
+    const bi = this.outB === 1 ? AL - 1 : bar < LI ? bar : LI + (((bar - LI) % BL) + BL) % BL, k = A[bi];
+    if (this.outB === 1 && s === N - 1) { const home = this.outHome, dl = Math.max(0, (t + 60 / S.bpm / 4 - Audio2.ctx.currentTime) * 1000); this.outReq = false; this.outB = 2; setTimeout(() => { this.outB = 0; if (this.name === 'combat') this.play(home, 1.2); }, dl); }
+    let r0 = bi; while (r0 > 0 && A[r0 - 1] === k) r0--;
+    let r1 = bi; while (r1 < AL - 1 && A[r1 + 1] === k) r1++;
+    const r = bi - r0, n = r1 - r0 + 1, p = (r + s / N) / n;
+    const L1 = this.layerG[1], L2 = this.layerG[2], P = this.P, D = this.D, sd = 60 / S.bpm / 4, beat = sd * 4;
+    const at = (pt, i) => pt && pt[i % pt.length] === 'x';
+    const lin = k === 'I', lout = k === 'O', gs = k === 'G', drop = k === 'F' || k === 'H' || gs, brk = k === 'X', dip = k === 'D', cyc = lin || lout ? 0 : (bi - LI) % 4, root = (gs ? S.rootsG : S.roots)[cyc];
+    const open = k === 'A' ? 0.35 : k === 'U' ? 0.4 + 0.6 * p : k === 'V' ? 0.35 + 0.65 * p : brk ? 0.55 : dip ? 0.5 - 0.1 * p : k === 'S' ? 0.85 - 0.5 * p : 1;
+    const lvl = k === 'A' ? 0.78 : k === 'U' ? 0.8 + 0.2 * p : k === 'V' ? 0.78 + 0.22 * p : brk ? 0.85 : dip ? 0.75 : k === 'S' ? 0.95 - 0.17 * p : 1;
+    if (s === 0) { this.arcFx = true; this.rev.gain.setTargetAtTime(S.revAmt, t, 0.05); this.fb.gain.setTargetAtTime(S.delFb, t, 0.05); this.revHP.frequency.setValueAtTime(S.revHP || 300, t); this.revHi.gain.setValueAtTime(1, t); this.revFull.gain.setValueAtTime(0, t); }
+    // game-triggered fill (setIntensity): roll out the rest of the bar, crash on the next downbeat
+    if (this.fill === 1 && s >= N / 2) { this.fill = 2; for (let i = s; i < N; i++) this.fmSnare(t + (i - s) * sd, D[2], 0.4 + 0.5 * (i - N / 2) / (N / 2), 0.2); }
+    if (this.fill === 2 && s === 0) { this.fill = 0; this.fmCrash(t, L2, 0.8); }
+    if (lin || lout) return this.fightLead(lin, s, t, S, sd, L1, L2, D, P);
+    // crashes mark the sections; the drops land with a low impact under them
+    if (s === 0 && (((k === 'F' || gs) && r % 4 === 0) || (k === 'H' && r % 2 === 0) || ((brk || dip || k === 'A' || k === 'V') && r === 0) || (k === 'U' && r === 2)))
+      this.fmCrash(t, L2, drop ? 1 : 0.7, drop && r % 4 === 0 ? (k === 'H' ? 1.2 : 1) : brk ? 0.6 : 0);
+    // kick: d-beat groove, 8ths in the dip, double-kick 16ths in the drops (and ramping into them)
+    const kp = drop ? S.kickF : brk ? S.brkKick[r % 4] : dip ? S.kickD : k === 'U' ? [S.kickA, S.kickA, S.kickD, S.kickF][r] : k === 'V' ? [S.kickD, S.kickD, S.kickF, S.kickF][r] : k === 'S' ? (r < 1 ? S.kickF : r < 2 ? S.kickD : S.kickA) : S.kickA;
+    if (at(kp, s)) this.fmKick(t, D[0], (s % 4 === 0 ? 1 : s % 2 === 0 ? 0.78 : 0.62) * (k === 'A' || dip ? 0.85 : 1), kp === S.kickF);
+    if (s % 4 === 0 && S.pump && !brk) this.pumpAt(t, S.pump, beat);
+    // snare: backbeat on 2 and 4; rolls at the end of the swells; a broken beat with toms in the breakdown
+    const roll = (k === 'U' && r === 3) || k === 'V';
+    if (roll) {
+      const div = k === 'U' ? (s < 8 ? 2 : 1) : [4, 2, 1, 1][r], v = k === 'U' ? 0.4 + 0.4 * s / N : 0.3 + 0.5 * p;
+      if (s % div === 0 || s === 4 || s === 12) this.fmSnare(t, D[2], s === 4 || s === 12 ? Math.max(v, 0.85) : v, 0.25);
+      if (k === 'V' && r === 3 && s >= 8) { this.fmSnare(t + sd / 2, D[2], v * 0.5, 0.1); if (s % 2 === 0) this.fmTom(t, 210 - 100 * (s - 8) / 8, D[1], 0.75); }
+    } else if (brk) {
+      if (at(S.brkSnare[r % 4], s)) this.fmSnare(t, D[2], s === 4 || s === 12 ? 0.85 : 0.5, 0.55);
+      const tm = r % 2 === 1 ? '..........x.x.xx' : '......x.......x.';
+      if (at(tm, s)) this.fmTom(t, [190, 160, 130, 105][(s >> 1) % 4], D[1], 0.7);
+    } else if (s === 4 || s === 12) { this.fmSnare(t, D[2], k === 'A' ? 0.78 : dip ? 0.8 : 1, drop ? 0.35 : 0.3); if (drop) this.clap(t, D[1], k === 'H' ? 0.7 : 0.5); }
+    else if (drop && at(S.ghost, s)) this.fmSnare(t, D[2], 0.28, 0.05);   // ghost notes between the backbeats
+    // turnaround fills: toms into the dip, snare/tom pickups at the end of the final-drop phrases
+    // short tom pickups at the end of every other bar in the drops (the bigger fills below take the 4th bar)
+    if (drop && r % 2 === 1 && r % 4 !== 3 && s >= 14) this.fmTom(t, s === 14 ? 170 : 130, D[1], 0.7);
+    if (S.leadIn && drop && r % 4 === 3 && s >= 8 && s < 13 && s % 2 === 0) this.fmTom(t, [230, 0, 205, 0, 185][s - 8], D[1], 0.8);
+    if ((k === 'F' && r === n - 1) || ((k === 'H' || gs) && r % 4 === 3)) { if (s >= 13) { this.fmTom(t, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 180, 140, 110][s], D[1], 0.9); this.fmSnare(t + sd / 2, D[2], 0.5, 0.15); } }
+    // risers: two bars into the first drop, four bars into the final one
+    if (s === 0 && ((k === 'U' && r === 2) || (k === 'V' && r === 0))) this.fmRiser(t, sd * N * (k === 'U' ? 2 : 4), L2);
+    // cymbals: 16th hats in the grooves, ride 8ths (bell on the beat) in the drops, china on the off-beats of the final drop
+    if (drop) {
+      if (s % 2 === 0) this.ride(t, L2, s % 4 === 0 ? 1 : 0.7);
+      else this.hat(t, false, L1, 0.35);
+      if ((k === 'H' || S.leadIn) && (s === 6 || s === 14)) this.china(t, L2, k === 'H' ? 0.6 : 0.45);
+      if (S.leadIn && s % 2 === 0) this.hat(t, false, L1, 0.22);
+    } else if (brk) { if (s % 4 === 2) this.hat(t, true, L2, 0.75); else if (s % 2 === 0) this.hat(t, false, L1, 0.45); }
+    else this.hat(t, false, L1, (s % 4 === 2 ? 0.95 : s % 2 === 0 ? 0.65 : 0.4) * (k === 'A' ? 0.75 : 1));
+    // the riff: palm-muted 16ths and open power chords, double-tracked; the breakdown keeps only ringing stabs
+    const rp = (gs ? S.riffG : S.riff)[cyc], q = rp[s] || (S.riff16 && drop ? { n: 0, o: false } : null);
+    const gl = drop ? (k === 'H' ? 1.2 : 1) : k === 'U' ? 0.7 + 0.3 * p : k === 'V' ? 0.55 + 0.4 * p : dip ? 0.62 : k === 'S' ? 0.85 - 0.3 * p : k === 'A' ? 0.55 : 0.75;
+    if (q && !(brk && !q.o && s !== 0)) {
+      const op = q.o || brk; let len = 1; if (op && !(S.riff16 && drop)) while (s + len < N && !rp[s + len] && len < (brk ? 6 : 4)) len++;
+      this.fmGtr(t, NOTE(S.riffRoot + root + q.n), sd * len * (op ? 0.95 : 0.85), L1, op && !dip, (S.riffVol || 1) * gl * (op ? 1 : s % 4 === 0 ? 1 : 0.85), open);
+    }
+    // bass: short punchy plucks on the 8ths and the stabs (thins out at the start of the breakdown)
+    if (q && (s % 2 === 0 || q.o || drop) && !(brk && r < 1 && s !== 0)) this.fmBass(t, NOTE(S.bassRoot + root + q.n), q.o ? sd * 1.7 : sd * (drop ? 0.9 : 1.1), L1, (S.bassVol || 1) * lvl * (s % 4 === 0 ? 1 : s % 2 === 0 ? 0.85 : 0.7), open, (S.bassSub || 0) * (dip || k === 'A' ? 0.6 : 1));
+    // low dark pad, one chord per bar
+    if (s === 0) this.darkPad(t, (gs ? S.chordsG : S.chords)[cyc].map(NOTE), sd * N, P[0], lvl * (brk ? 1.35 : dip ? 1.15 : 1), 0.8 + 0.6 * open);
+    // second, punchier bass locked to the kick accents
+    if (S.punch && drop) {
+      let bn = S.bassRoot + root;
+      if (S.bassLock) { bn = S.shredRoot + this.shredAt(this.shredLine(S, k, r, cyc), s); while (bn >= 48) bn -= 12; while (bn < 36) bn += 12; }
+      if (S.bassLock || at(k === 'F' ? S.punch : S.punchH, s)) this.punchBass(t, NOTE(bn), sd * 0.85, L1, (S.punchVol || 1) * (s % 4 === 0 ? 1 : s % 2 === 0 ? 0.82 : 0.7));
+    }
+    // the crystal hook
+    let mel = null, br = 1, lg = 1, dbl = 0;
+    if (k === 'A') { mel = S.hookA[r % 4]; br = 0.45; lg = 0.75; }
+    else if (k === 'U') { mel = r < 2 ? S.hookA[r % 4] : S.hook[r % 4]; br = 0.5 + 0.5 * p; lg = 0.8 + 0.2 * p; }
+    else if (k === 'F') mel = S.hook[r % 4];
+    else if (dip) { mel = S.hook[r % 4]; br = 0.6; lg = 0.85; }
+    else if (brk) { mel = S.hookX[r % 4]; br = 0.75; lg = 0.95; }
+    else if (k === 'V') { mel = S.hook[r % 4]; br = 0.5 + 0.5 * p; lg = 0.85 + 0.15 * p; }
+    else if (k === 'H') { mel = S.hookH[r % 4]; dbl = 0.6; lg = 1.2; }
+    else if (gs) mel = null;
+    else if (k === 'S') { mel = r < 2 ? S.hook[r % 4] : S.hookA[r % 4]; br = 0.9 - 0.45 * p; lg = 0.95 - 0.2 * p; }
+    const nt = mel && mel[s];
+    if (nt && nt !== '-') {
+      let len = 1; while (s + len < N && !mel[s + len] && len < 4) len++;
+      const f = NOTE(S.leadRoot + nt.n), g = (S.leadGain || 1) * lg;
+      this.crystal(t, f, sd * len, L2, g * (S.shredF ? 0.32 : 1), br * (S.shredF ? 0.6 : 1));
+      if (dbl) this.crystal(t, f / 2, sd * len, L2, g * dbl * (S.shredF ? 0.32 : 1), br * 0.7);
+    }
+    // shredding lead guitar: every 16th, all the way through
+    if (S.shredF) { const sp = this.shredLine(S, k, r, cyc); this.shredNote(sp, s, t, S, sd, L2, k === 'H' || gs ? 1.1 : 1); }
+  },
+  // which shred line plays this bar: the section's line, alternating with its second version every 4-bar phrase
+  shredLine(S, k, r, cyc) {
+    const alt = Math.floor(r / 4) % 2 === 1, sec = k === 'H' ? 'H' : k === 'G' ? 'G' : 'F';
+    return ((alt && S['shred' + sec + '2']) || S['shred' + sec])[cyc];
+  },
+  // the lead note sounding at step s of a line (held '-' steps and rests return the last note played)
+  shredAt(sp, s) { for (let i = s; i >= 0; i--) if (sp[i] && sp[i] !== '-') return sp[i].n; return 0; },
+  // one 16th of a shred line: '-' extends the previous note (the held note gets vibrato)
+  shredNote(sp, s, t, S, sd, out, vol = 1) {
+    const q = sp[s]; if (!q || q === '-') return;
+    let len = 1; while (s + len < 16 && sp[s + len] === '-') len++;
+    this.shred(t, NOTE(S.shredRoot + q.n), sd * len * 0.96, out, (S.shredVol || 1) * vol * (s % 4 === 0 ? 1 : 0.85), len > 1);
+  },
+  // lead-in (a rising shred run over a tom and snare build into the first drop) and lead-out (a final hit, a falling
+  // shred run and a ringing power chord that dies out before the area music returns)
+  fightLead(lin, s, t, S, sd, L1, L2, D, P) {
+    if (lin) {
+      if (s === 0) { this.fmRiser(t, sd * 16, L2); this.darkPad(t, S.chords[0].map(NOTE), sd * 16, P[0], 0.9, 1); }
+      if (s % 4 === 0) this.fmKick(t, D[0], 1);
+      if (s < 8 ? s % 2 === 0 : true) this.fmSnare(t, D[2], 0.35 + 0.6 * s / 15, 0.2);
+      if (s >= 8 && s % 2 === 0) this.fmTom(t, 240 - 15 * (s - 8), D[1], 0.85);
+      if (s % 2 === 0) this.fmGtr(t, NOTE(S.riffRoot), sd * 0.85, L1, false, (S.riffVol || 1) * (0.6 + 0.4 * s / 15), 0.4 + 0.6 * s / 15);
+      this.shredNote(S.shredIn, s, t, S, sd, L2, 0.8 + 0.3 * s / 15);
+    } else {
+      if (s === 0) { this.fmCrash(t, L2, 1.1, 1.2); this.fmKick(t, D[0], 1); this.fmSnare(t, D[2], 1, 0.6); this.clap(t, D[1], 0.8);
+        this.fmGtr(t, NOTE(S.riffRoot), sd * 15, L1, true, (S.riffVol || 1) * 0.9, 0.8); this.fmBass(t, NOTE(S.bassRoot), sd * 6, L1, S.bassVol || 1, 0.8, S.bassSub || 0);
+        this.darkPad(t, S.chords[0].map(NOTE), sd * 16, P[0], 1, 0.8); }
+      if (s === 8) this.fmTom(t, 120, D[1], 0.6);
+      this.shredNote(S.shredOut, s, t, S, sd, L2, 1 - 0.4 * s / 15);
+    }
+  },
+  // punchy picked bass: saw + square with a filter that snaps shut in ~40 ms, a short sine body an octave up for the
+  // 100-200 Hz punch and a pick click; high-passed at 55 Hz so it hits rather than booms
+  punchBass(t, f, dur, out, vol = 1) {
+    const A = Audio2, c = A.ctx, lp = c.createBiquadFilter(), hp = c.createBiquadFilter(), g = c.createGain(), end = t + dur;
+    lp.type = 'lowpass'; lp.Q.value = 4; lp.frequency.setValueAtTime(3200, t); lp.frequency.exponentialRampToValueAtTime(260, t + 0.04);
+    hp.type = 'highpass'; hp.frequency.value = 55; hp.Q.value = 0.7;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.34 * vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.12 * vol, t + 0.05); g.gain.exponentialRampToValueAtTime(0.001, end);
+    lp.connect(hp); hp.connect(g); g.connect(out);
+    for (const [ty, det, v] of [['sawtooth', -8, 0.55], ['square', 8, 0.45]]) { const o = c.createOscillator(), og = c.createGain(); o.type = ty; o.frequency.value = f; o.detune.value = det; og.gain.value = v; o.connect(og); og.connect(lp); o.start(t); o.stop(end + 0.02); }
+    A.osc('sine', f * 2, t, 0.06, out, 0.22 * vol, f * 1.6);
+    A.osc('triangle', f * 8, t, 0.012, out, 0.12 * vol, f * 5);
+  },
+  // shred lead guitar: single-coil-ish saw + square into a hot fuzz, cab-filtered, with a slide up into each note
+  // (scoop), a short pick click, and vibrato on held notes; panned a little right of centre with some room
+  shred(t, f, dur, out, vol = 1, vib = false) {
+    const A = Audio2, c = A.ctx, end = t + dur + 0.04;
+    if (!this.shredCurve) { const n = 2048, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(7 * x) / Math.tanh(7); } this.shredCurve = cv; }
+    const pre = c.createBiquadFilter(), drive = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), mid = c.createBiquadFilter(), lp = c.createBiquadFilter(), g = c.createGain();
+    pre.type = 'highpass'; pre.frequency.value = 260; drive.gain.value = 2.6; ws.curve = this.shredCurve; ws.oversample = '4x';
+    hp.type = 'highpass'; hp.frequency.value = 200; mid.type = 'peaking'; mid.frequency.value = 1100; mid.Q.value = 0.8; mid.gain.value = 4;
+    lp.type = 'lowpass'; lp.frequency.value = 3400; lp.Q.value = 0.6;   // rounder, less fizzy top (was 5.2 kHz with a 1.7 kHz +7 dB honk)
+    const v = 0.09 * vol; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.004); g.gain.setValueAtTime(v * 0.85, Math.max(t + 0.005, end - 0.03)); g.gain.linearRampToValueAtTime(0.0001, end);
+    pre.connect(drive); drive.connect(ws); ws.connect(hp); hp.connect(mid); mid.connect(lp); lp.connect(g);
+    if (c.createStereoPanner) { const pn = c.createStereoPanner(); pn.pan.value = 0.18; g.connect(pn); pn.connect(out); } else g.connect(out);
+    const rs = c.createGain(); rs.gain.value = 0.22; g.connect(rs); rs.connect(this.room());
+    let lfo = null, lg = null; if (vib && dur > 0.15) { lfo = c.createOscillator(); lg = c.createGain(); lfo.frequency.value = 6.5; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.025, t + Math.min(dur, 0.25)); lfo.connect(lg); lfo.start(t); lfo.stop(end); }
+    for (const [ty, det, ov] of [['sawtooth', -4, 0.6], ['square', 5, 0.4]]) {
+      const o = c.createOscillator(), og = c.createGain(); o.type = ty; o.detune.value = det; og.gain.value = ov;
+      o.frequency.setValueAtTime(f * 0.97, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.018);
+      if (lg) lg.connect(o.frequency);
+      o.connect(og); og.connect(pre); o.start(t); o.stop(end + 0.02);
+    }
+    A.noiseHit(t, 0.008, g, 0.12 * vol, 'bandpass', 2500);
+  },
+  // ---- "Rotblade" (combat) voices ----
+  // metal kick: fast pitch dive, short tight body (tighter still for double-kick 16ths) and a beater click on top
+  fmKick(t, out, vol = 1, tight = false) {
+    const A = Audio2, c = A.ctx, o = c.createOscillator(), g = c.createGain(), kd = tight ? 0.065 : 0.12, kv = vol * ((this.song && this.song.kickVol) || 1), bv = tight ? 0.75 : 1;
+    o.frequency.setValueAtTime(240, t); o.frequency.exponentialRampToValueAtTime(74, t + 0.022); o.frequency.exponentialRampToValueAtTime(52, t + kd);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.75 * kv * bv, t + 0.002); g.gain.setValueAtTime(0.7 * kv * bv, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + kd);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + kd + 0.02);
+    A.osc('triangle', 2400, t, 0.014, out, 0.3 * kv, 800); A.noiseHit(t, 0.012, out, 0.32 * kv, 'highpass', 3200);
+  },
+  // punchy snare: tuned body + bright noise crack, a little of the room (room = send amount)
+  fmSnare(t, out, vol = 1, room = 0.3) {
+    const A = Audio2, c = A.ctx, sn = c.createGain(); sn.gain.value = 1; sn.connect(out);
+    if (room > 0) { const rs = c.createGain(); rs.gain.value = room; sn.connect(rs); rs.connect(this.room()); }
+    A.osc('triangle', 245, t, 0.1, sn, 0.6 * vol, 175); A.osc('sine', 340, t, 0.05, sn, 0.2 * vol, 300);
+    A.noiseHit(t, 0.17, sn, 0.85 * vol, 'bandpass', 2100, 1400, 0.8);
+    A.noiseHit(t, 0.07, sn, 0.45 * vol, 'highpass', 5000);
+  },
+  fmTom(t, f, out, vol = 1) { Audio2.osc('triangle', f, t, 0.24, out, 0.42 * vol, f * 0.62); Audio2.noiseHit(t, 0.04, out, 0.12 * vol, 'lowpass', 1600); },
+  // ride: inharmonic square partials high up plus a short noise wash
+  ride(t, out, acc = 1) {
+    const A = Audio2, c = A.ctx, hp = c.createBiquadFilter(), g = c.createGain(); hp.type = 'highpass'; hp.frequency.value = 3000; g.gain.value = acc; hp.connect(g); g.connect(out);
+    [1, 1.47, 2.09].forEach((m, i) => A.osc('square', 1560 * m, t, 0.2 - i * 0.04, hp, 0.024 - i * 0.006));
+    A.noiseHit(t, 0.14, g, 0.12, 'bandpass', 7500, 5500, 1.2);
+  },
+  china(t, out, vol = 1) { Audio2.noiseHit(t, 0.45, out, 0.15 * vol, 'bandpass', 4200, 2600, 1.1); Audio2.noiseHit(t, 0.25, out, 0.1 * vol, 'highpass', 7000); },
+  // big crash (into the room); imp > 0 adds a low impact boom + noise slam under it
+  fmCrash(t, out, vol = 1, imp = 0) {
+    const A = Audio2, c = A.ctx, g = c.createGain(); g.gain.value = vol; g.connect(out); const rs = c.createGain(); rs.gain.value = 0.35; g.connect(rs); rs.connect(this.room());
+    A.noiseHit(t, 2.2, g, 0.24, 'highpass', 6500, 3200, 0.5); A.noiseHit(t, 0.6, g, 0.16, 'bandpass', 3300, 2000, 0.7);
+    if (imp) { A.osc('sine', 110, t, 0.5, this.D[0], 0.32 * imp, 40); A.noiseHit(t, 0.35, out, 0.2 * imp, 'lowpass', 1800, 300, 0.7); }
+  },
+  // pre-drop riser: band-passed noise sweep and two detuned saws climbing from E2 to E5, into the room
+  fmRiser(t, d, out) {
+    const A = Audio2, c = A.ctx, sn = c.createGain(); sn.gain.value = 1; sn.connect(out); const rs = c.createGain(); rs.gain.value = 0.4; sn.connect(rs); rs.connect(this.room());
+    A.noiseHit(t, d, sn, 0.1, 'bandpass', 300, 6000, 1.4);
+    A.osc('sawtooth', 82.4, t, d, sn, 0.025, 659, d * 0.85); A.osc('sawtooth', 83.2, t, d, sn, 0.022, 665, d * 0.85);
+  },
+  // synth metal guitar, double-tracked (two takes panned hard-ish left / right, slightly different detune and a few ms
+  // apart): root + fifth + octave saws driven into a clipper, then a cab band (high-pass 100 Hz, mid scoop, presence,
+  // low-pass that `open` moves). openCh = ringing power chord, otherwise a tight palm mute.
+  fmGtr(t, f, dur, out, openCh, gv = 1, open = 1) {
+    const A = Audio2, c = A.ctx, end = t + dur;
+    if (!this.gtrCurve) { const n = 2048, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(9 * x) * 0.9 + 0.1 * Math.tanh(30 * x); } this.gtrCurve = cv; }
+    for (const side of [-1, 1]) {
+      const t0 = t + (side > 0 ? 0.004 : 0), pre = c.createBiquadFilter(), drive = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), scoop = c.createBiquadFilter(), pres = c.createBiquadFilter(), lp = c.createBiquadFilter(), g = c.createGain();
+      pre.type = 'lowpass'; pre.Q.value = 0.8;
+      if (openCh) pre.frequency.setValueAtTime(4200, t0); else { pre.frequency.setValueAtTime(1900, t0); pre.frequency.exponentialRampToValueAtTime(480, t0 + 0.07); }
+      drive.gain.value = 3.2; ws.curve = this.gtrCurve; ws.oversample = '2x';
+      hp.type = 'highpass'; hp.frequency.value = 135; scoop.type = 'peaking'; scoop.frequency.value = 400; scoop.Q.value = 1; scoop.gain.value = -6;
+      pres.type = 'peaking'; pres.frequency.value = 2200; pres.Q.value = 0.8; pres.gain.value = 4 + 5 * open;
+      lp.type = 'lowpass'; lp.Q.value = 0.8; lp.frequency.value = 1500 + 3300 * open;
+      const v = (openCh ? 0.16 : 0.2) * gv;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(v, t0 + 0.003);
+      if (openCh) { g.gain.setValueAtTime(v * 0.8, end - 0.03); g.gain.linearRampToValueAtTime(0.0001, end); } else g.gain.exponentialRampToValueAtTime(0.001, end);
+      pre.connect(drive); drive.connect(ws); ws.connect(hp); hp.connect(scoop); scoop.connect(pres); pres.connect(lp); lp.connect(g);
+      if (c.createStereoPanner) { const pn = c.createStereoPanner(); pn.pan.value = side * 0.7; g.connect(pn); pn.connect(out); } else g.connect(out);
+      for (const [mul, det] of [[1, side * 7], [1.4983, -side * 5], [2, side * 3]]) {
+        const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f * mul; o.detune.value = det + (Math.random() - 0.5) * 4;
+        o.connect(pre); o.start(t0); o.stop(end + 0.02);
+      }
+    }
+  },
+  // tight bass: saw + square through a fast-closing resonant low-pass and a 40 Hz high-pass (punch, no boom)
+  fmBass(t, f, dur, out, vol = 1, open = 1, sub = 0) {
+    const c = Audio2.ctx, fl = c.createBiquadFilter(), hp = c.createBiquadFilter(), g = c.createGain(), end = t + dur;
+    fl.type = 'lowpass'; fl.Q.value = 3; fl.frequency.setValueAtTime(900 + 1400 * open, t); fl.frequency.exponentialRampToValueAtTime(220, t + Math.min(dur, 0.09));
+    hp.type = 'highpass'; hp.frequency.value = 40; hp.Q.value = 0.7;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.3 * vol, t + 0.003); g.gain.setValueAtTime(0.24 * vol, t + dur * 0.5); g.gain.exponentialRampToValueAtTime(0.001, end);
+    fl.connect(hp); hp.connect(g); g.connect(out);
+    for (const [ty, mul, det, v] of [['sawtooth', 1, -6, 0.5], ['square', 1, 6, 0.4], ['sine', 1, 0, 0.5]]) { const o = c.createOscillator(), og = c.createGain(); o.type = ty; o.frequency.value = f * mul; o.detune.value = det; og.gain.value = v; o.connect(og); og.connect(fl); o.start(t); o.stop(end + 0.02); }
+    // sub octave: a clean sine one octave down with a short punchy envelope, so the low end hits without booming
+    if (sub > 0) { const o = c.createOscillator(), sg = c.createGain(), se = t + Math.min(dur, 0.16); o.type = 'sine'; o.frequency.value = f / 2; sg.gain.setValueAtTime(0.0001, t); sg.gain.linearRampToValueAtTime(0.42 * vol * sub, t + 0.004); sg.gain.exponentialRampToValueAtTime(0.001, se); o.connect(sg); sg.connect(out); o.start(t); o.stop(se + 0.02); }
+  },
+  // arranged songs (`arc`: one letter per bar, 16 steps, used by combat "Grind"): a written dynamic arc instead of
+  // the intensity-driven sections. A groove (kick, filtered rolling bass, pad, 16th hats, half-time snare, trill
+  // fragments) / U swell (filter opens, riff fades in, snare roll + riser, the last half-bar drops kick and bass) /
+  // F drop (everything, snare on 2 and 4) / D dip (filters close, riff out, back to half-time) / X drum breakdown
+  // (broken beat, clangs, big room, filtered bass back after the first bar) / V big swell (longer roll with toms) / H final drop (half-time
+  // snare + clap in the big room, open hats, high variation of the line doubled an octave down) / S settle (thins
+  // back to the groove so the loop end runs into its start)
+  schedArc(step, t) {
+    const S = this.song, N = 16, s = step % N, bar = Math.floor(step / N), A = S.arc, AL = A.length;
+    const bi = ((bar % AL) + AL) % AL, k = A[bi];
+    let r0 = bi; while (r0 > 0 && A[r0 - 1] === k) r0--;
+    let r1 = bi; while (r1 < AL - 1 && A[r1 + 1] === k) r1++;
+    const r = bi - r0, n = r1 - r0 + 1, p = (r + s / N) / n;
+    const L1 = this.layerG[1], L2 = this.layerG[2], P = this.P, D = this.D, sd = 60 / S.bpm / 4, beat = sd * 4;
+    const at = (pt, i) => pt && pt[i % pt.length] === 'x';
+    const build = k === 'U' || k === 'V', drop = k === 'F' || k === 'H', brk = k === 'X', dip = k === 'D';
+    const rb = k === 'V' ? 3 : 2, rr = build ? r - (n - rb) : -1;   // rr >= 0: the roll bars at the end of a swell
+    const gap = build && r === n - 1 && s >= N / 2;   // the half-bar before a drop: only the roll and the riser
+    const cyc = bi % 4, root = (drop || rr >= 0 ? S.rootsHot : S.roots)[cyc];
+    // openness (filters) and level per section: lean groove, swelling builds, full drops, dips never silent
+    const open = k === 'A' ? 0.4 : k === 'U' ? 0.4 + 0.6 * p : k === 'V' ? 0.45 + 0.55 * p : brk ? 0.3 : dip ? 0.7 - 0.35 * p : k === 'S' ? 0.85 - 0.45 * p : 1;
+    const lvl = k === 'A' ? 0.8 : k === 'U' ? 0.8 + 0.2 * p : k === 'V' ? 0.8 + 0.2 * p : brk ? 0.85 : dip ? 0.85 - 0.1 * p : k === 'S' ? 0.95 - 0.2 * p : 1;
+    if (s === 0) { this.arcFx = true; this.rev.gain.setTargetAtTime(S.revAmt != null ? S.revAmt : 0.35, t, 0.05); this.fb.gain.setTargetAtTime(S.delFb != null ? S.delFb : 0.38, t, 0.05); }
+    // game-triggered fill (setIntensity): roll out the rest of the bar, crash on the next downbeat
+    if (this.fill === 1 && s >= N / 2) { this.fill = 2; for (let i = s; i < N; i++) this.grindSnare(t + (i - s) * sd, D[2], 0.35 + 0.5 * (i - N / 2) / (N / 2), 0.2); }
+    if (this.fill === 2 && s === 0) { this.fill = 0; this.crash(t, L2); }
+    // crashes mark the section starts
+    if (s === 0 && ((k === 'F' && r === 0) || (k === 'H' && r % 4 === 0) || (brk && r === 0))) this.crash(t, L2);
+    // kick (+ a light pump on the pad / riff)
+    const kp = brk ? S.brkKick[r % S.brkKick.length] : k === 'H' && r % 4 === 3 ? S.kickH : S.kick;
+    if (!gap && at(kp, s)) { this.grindKick(t, D[0], k === 'A' || dip ? 0.88 : k === 'S' ? 0.95 - 0.1 * p : 1); if (S.pump) this.pumpAt(t, S.pump * (drop ? 1 : 0.7), beat); }
+    // snare: build roll (quarters -> 8ths -> 16ths), broken beat, 2 and 4 in the first drop, half-time (beat 3) elsewhere
+    if (rr >= 0) {
+      const div = rr === rb - 1 ? (s >= N / 2 || k === 'V' ? 1 : 2) : rr === rb - 2 ? 2 : 4;
+      if (s % div === 0) this.grindSnare(t, D[2], 0.3 + 0.6 * (rr + s / N) / rb, 0.15 + 0.3 * (rr + s / N) / rb);
+      if (k === 'V' && rr === rb - 1 && s >= N / 2 && s % 2 === 1) this.tom(t, 180 - 90 * (s - N / 2) / (N / 2), D[1]);
+    } else if (brk) { if (at(S.brkSnare[r % S.brkSnare.length], s)) this.grindSnare(t, D[2], s === 8 ? 1 : 0.55, s === 8 ? 1 : 0.4); }
+    else if (k === 'F') { if (s === 4 || s === 12) { this.grindSnare(t, D[2], 0.95, 0.55); this.clap(t, D[1]); } }
+    else if (s === 8) { this.grindSnare(t, D[2], k === 'H' ? 1.1 : k === 'S' ? 0.9 - 0.25 * p : 0.85, k === 'H' ? 1.1 : 0.8); if (k === 'H') this.clap(t, D[1]); }
+    else if (k === 'H' && r % 4 === 3 && (s === 14 || s === 15)) this.grindSnare(t, D[2], 0.45 + 0.15 * (s - 14), 0.3);
+    if (build && r === n - rb && s === 0) this.grindRiser(t, sd * N * rb - sd * N / 2);
+    // industrial metal: sparse clangs, more of them in the drops and the breakdown
+    const mp = brk ? S.brkMetal[r % S.brkMetal.length] : k === 'H' ? S.metalH : (drop || (k === 'A' && r % 2 === 1) || (dip && r < 2)) ? S.metal : null;
+    if (!gap && at(mp, s)) this.clang(t, D[1], brk ? 0.9 : 0.7, (s === 14 ? 1 : 1.33) * (bi % 2 ? 196 : 185));
+    // hats: tight 16ths (accent on the off-beat 8th), open hats on the off-beats in the drops, 8ths in the dip
+    if (brk) { if (at(S.brkHat, s)) this.hat(t, false, L1, s % 4 === 2 ? 0.9 : 0.4); }
+    else if (gap) { }
+    else if (dip || (k === 'S' && r >= 2)) { if (s % 2 === 0) this.hat(t, false, L1, s % 4 === 2 ? 0.75 : 0.35); }
+    else if (drop && s % 4 === 2) this.hat(t, true, L2, k === 'H' ? 0.85 : 0.7);
+    else this.hat(t, false, L1, (s % 4 === 2 ? 0.85 : 0.32) * (k === 'A' ? 0.85 : 1));
+    // grinding reese bass: every 16th between the kicks, filter tracking the section
+    if (!gap && !(brk && r < 1)) {
+      const b = S.bass[s];
+      if (b && b !== '-') this.grindBass(t, NOTE(S.bassRoot + root + b.n), sd * 0.92, P[1], (S.bassVol || 1) * Math.min(1, lvl) * (s % 4 === 2 ? 1 : 0.8), brk ? 0.2 + 0.1 * r : open * (s % 4 === 2 ? 1 : 0.75));
+    }
+    // low riff (C - Db - G - Gb; stays on C over the G / Gb bass bars, moves up with the Db bars) in the swells and
+    // drops, fading at the dip and the settle
+    const rl = drop ? 1 : k === 'U' && r >= 1 ? 0.3 + 0.7 * p : k === 'V' ? 0.35 + 0.65 * p : dip && r < 2 ? 0.7 - 0.25 * r : k === 'S' && r < 2 ? 0.7 - 0.3 * r : 0;
+    if (rl && !gap) {
+      const q = S.riff[s];
+      if (q && q !== '-') { let len = 1; while (s + len < N && !S.riff[s + len]) len++; this.grindRiff(t, NOTE(S.riffRoot + (root === 1 ? 1 : 0) + q.n), sd * len * 0.88, P[2], (S.riffVol || 1) * rl, open); }
+    }
+    // low dark pad: one held chord per bar, Cm / Cm / Db / Cdim
+    if (s === 0) this.darkPad(t, S.chords[cyc].map(NOTE), sd * N, P[0], lvl, 0.8 + 0.5 * open);
+    // the grim top line
+    let mel = null, br = 1, lg = 1, dbl = 0;
+    if (k === 'A') { mel = S.leadG[r % 4]; br = 0.3; lg = 0.7; }
+    else if (k === 'U') { mel = r < 2 ? S.leadG[r % 4] : S.lead[r % 4]; br = 0.3 + 0.7 * p; lg = 0.75 + 0.25 * p; }
+    else if (k === 'F') mel = S.lead[r % 8];
+    else if (dip) { mel = S.lead[r % 4]; br = 0.6 - 0.35 * p; lg = 0.85; }
+    else if (brk) { mel = S.leadX[r % 4]; br = 0.35; lg = 0.8; }
+    else if (k === 'V') { mel = S.lead[4 + r % 4]; br = 0.45 + 0.55 * p; lg = 0.85 + 0.15 * p; }
+    else if (k === 'H') { mel = S.leadH[r % 8]; dbl = 0.45; lg = 1.05; }
+    else if (k === 'S') { mel = S.lead[r % 4]; br = 0.8 - 0.5 * p; lg = 0.9 - 0.2 * p; }
+    const nt = mel && mel[s];
+    if (nt && nt !== '-' && !(gap && s > N / 2)) {
+      let len = 1; while (s + len < N && !mel[s + len]) len++;
+      const f = NOTE(S.leadRoot + nt.n), g = (S.leadGain || 1) * lg;
+      this.grimLead(t, f, sd * len * 0.94, L2, g, br);
+      if (dbl) this.grimLead(t, f / 2, sd * len * 0.94, L2, g * dbl, br * 0.6, true);
+    }
+  },
+  // "Fight" arrangement (`fightDnb`: one letter per bar, 16 steps). G groove (full two-step break, filtered bass, pad,
+  // the hook half-lit) / U swell (bass and hook open, snare roll over the last 2 bars, riser, only the last beat drops
+  // the kick and bass) / F drop (impact, everything open, open hats, amen fills) / D dip (bass and hook close, hats thin,
+  // the backbeat keeps running) / X drum breakdown (pads, choir and a lone chopped break, the bass creeps back) /
+  // V bigger build (3-bar roll to 32nds) / H final drop (higher hook doubled an octave down, busier kicks, bass and
+  // shakers) / S settle (filters close, a fill hands straight back to G)
+  schedDnb(step, t) {
+    const S = this.song, N = 16, s = step % N, bar = Math.floor(step / N), A = S.fightDnb, AL = A.length;
+    const bi = ((bar % AL) + AL) % AL, k = A[bi];
+    let r0 = bi; while (r0 > 0 && A[r0 - 1] === k) r0--;
+    let r1 = bi; while (r1 < AL - 1 && A[r1 + 1] === k) r1++;
+    const r = bi - r0, n = r1 - r0 + 1, p = (r + s / N) / n;
+    const L1 = this.layerG[1], L2 = this.layerG[2], P = this.P, D = this.D, sd = 60 / S.bpm / 4, beat = sd * 4;
+    const at = (pt, i) => pt && pt[i % pt.length] === 'x';
+    const build = k === 'U' || k === 'V', drop = k === 'F' || k === 'H', brk = k === 'X', dip = k === 'D';
+    const rb = k === 'V' ? 3 : 2, rr = build ? r - (n - rb) : -1;   // rr >= 0: the roll bars at the end of a build
+    const gap = build && r === n - 1 && s >= 12;   // the last beat before a drop: roll and riser only
+    const cyc = bi % 4, root = S.roots[cyc], last = r === n - 1;
+    const open = k === 'G' ? 0.45 : k === 'U' ? 0.45 + 0.55 * p : drop ? 1 : dip ? 0.7 - 0.35 * p : brk ? 0.15 + 0.3 * p : k === 'V' ? 0.3 + 0.7 * p : 0.95 - 0.45 * p;
+    const lvl = k === 'G' ? 0.62 : build ? 0.68 + 0.32 * p : k === 'F' ? 1.22 : k === 'H' ? 1.32 : dip ? 0.65 : brk ? 0.7 : 1 - 0.3 * p;
+    this.fdDv = k === 'G' ? 0.8 : dip ? 0.78 : brk ? 0.9 : build ? 0.85 + 0.15 * p : k === 'S' ? 1 - 0.15 * p : k === 'H' ? 1.08 : 1;   // drum level per section
+    if (s === 0) { this.arcFx = true; this.rev.gain.setTargetAtTime(S.revAmt, t, 0.05); this.fb.gain.setTargetAtTime(S.delFb, t, 0.05); this.revHP.frequency.setValueAtTime(S.revHP || 300, t); this.revHi.gain.setValueAtTime(1, t); this.revFull.gain.setValueAtTime(0, t); }
+    // game-triggered fill (setIntensity): roll out the rest of the bar, crash on the next downbeat
+    if (this.fill === 1 && s >= N / 2) { this.fill = 2; for (let i = s; i < N; i++) this.fdSnare(t + (i - s) * sd, D[2], 0.35 + 0.55 * (i - N / 2) / (N / 2), 0.1); }
+    if (this.fill === 2 && s === 0) { this.fill = 0; this.crash(t, L2); }
+    // crashes + impacts mark the section starts
+    if (s === 0 && ((drop && r % 4 === 0) || (brk && r === 0) || (k === 'G' && r === 0) || (dip && r === 0))) this.crash(t, L2);
+    if (s === 0 && drop && r === 0) this.fdImpact(t, L1, k === 'H' ? 1.2 : 1);
+    // ---- drums ----
+    const hit = (ch, v) => { if (ch === 'k') this.fdKick(t, D[0], 0.95 * v); else if (ch === 's') this.fdSnare(t, D[2], 0.85 * v, 0.25); else if (ch === 'g') this.fdSnare(t, D[2], 0.28 * v, 0); };
+    if (brk) {   // the lone break: chopped amen-style kit, a touch quieter in its first bar
+      const ch = S.brk[r % S.brk.length][s]; if (ch !== '.') hit(ch, r === 0 ? 0.85 : 1);
+      if (ch === 'k' && S.pump) this.pumpAt(t, S.pump * 0.5, beat);
+      if (s % 2 === 0) this.hat(t, false, L1, s % 4 === 2 ? 0.8 : 0.35);
+      else if (r >= 2) this.fdShaker(t, L1, 0.5);
+    } else {
+      const kp = (k === 'H' ? S.kickH : S.kick)[cyc];
+      const end8 = last && !build && s >= 8 && (drop || k === 'S' || dip) ? S.fills8[bi % S.fills8.length][s - 8] : null;
+      const end4 = !end8 && !build && s >= 12 && cyc === 3 && (drop || k === 'G' || k === 'S') ? S.fills[(bi >> 2) % S.fills.length][s - 12] : null;
+      if (end8 || end4) { const ch = end8 || end4; if (ch !== '.') hit(ch, 0.75 + 0.25 * (s - 8) / 8); }
+      else if (!gap) {
+        if (at(kp, s)) { this.fdKick(t, D[0], k === 'G' || dip ? 0.92 : 1); if (S.pump) this.pumpAt(t, S.pump * (drop ? 1 : 0.7), beat); }
+        if (rr < 0 || (rr < rb - 1 && s % 8 === 4)) { if (s === 4 || s === 12) this.fdSnare(t, D[2], k === 'H' ? 1.05 : dip ? 0.85 : 0.95, k === 'H' ? 0.35 : 0.22); else if (at(S.ghost[cyc], s)) hit('g', 1); }
+      }
+      // build roll: quarters -> 8ths -> 16ths, 32nds over the last beat
+      if (rr >= 0) {
+        const div = rr === rb - 1 ? 1 : rr === rb - 2 ? 2 : 4, v = (0.2 + 0.32 * (rr + s / N) / rb) * (div === 1 ? 0.75 : 1);
+        if (s % div === 0 && !(rr < rb - 1 && (s === 4 || s === 12))) this.fdSnare(t, D[2], v, 0.1 + 0.25 * v);
+        if (gap) this.fdSnare(t + sd / 2, D[2], v * 0.8, 0.2);
+        if (k === 'V' && rr === rb - 1 && s >= 8 && s % 2 === 1 && !gap) this.tom(t, 190 - 80 * (s - 8) / 8, D[1]);
+      }
+      // hats: rolling 16ths (accent on the off-8th), open hats on the off-8ths in the drops, shakers in the final drop
+      if (!gap) {
+        if (dip) { if (s % 2 === 0) this.hat(t, false, L1, s % 4 === 2 ? 0.85 : 0.4); }
+        else {
+          const ha = s % 4 === 2 ? 0.95 : s % 2 === 1 ? 0.5 : 0.3;
+          if (drop && s % 4 === 2) this.hat(t, true, L2, k === 'H' ? 0.85 : 0.7); else this.hat(t, false, L1, ha * (k === 'G' ? 0.85 : 1));
+          if (k === 'H' || (k === 'F' && r >= 4) || (k === 'V' && rr >= 0)) this.fdShaker(t, L1, s % 2 ? 0.7 : 0.4);
+        }
+      }
+    }
+    if (build && r === n - rb && s === 0) { const rg = Audio2.ctx.createGain(); rg.gain.value = 0.3; rg.connect(L2); this.voidRiser(t, sd * (N * rb - 4), rg); }
+    // ---- neuro bass + short sub ----
+    const bassOn = !gap && !(brk && r < 2);
+    if (bassOn) {
+      const bp = (k === 'H' ? S.bassH : S.bass)[cyc], b = bp[s];
+      if (b && b !== '-') {
+        let len = 1; while (s + len < N && bp[s + len] === '-') len++;
+        const m = S.bassRoot + root + b.n, bv = (S.bassVol || 1) * lvl * (brk ? 0.6 : 1);
+        this.fdNeuro(t, NOTE(m), sd * len * 0.9, P[1], bv, open, (s * 3 + cyc + (k === 'H' ? 1 : 0)) % 4, k === 'H' ? 1.3 : 1);
+        if (!brk && b.n < 12) this.fdSub(t, NOTE(m - 12), Math.min(sd * len * 0.85, 0.3), P[1], (S.subVol || 1) * Math.min(1, lvl));
+      }
+    }
+    // ---- low dark pad (every bar) and a dark choir in the breakdown and the builds ----
+    if (s === 0) {
+      this.darkPad(t, S.chords[cyc].map(NOTE), sd * N, P[0], lvl * (brk ? 1.5 : dip ? 1.2 : 1), 0.8 + 0.6 * (brk ? 0.8 : open));
+      if (brk || (k === 'V' && r < 2) || dip) this.voidChoir(t, S.chords[cyc].map(x => x + 12), sd * N, P[0], brk ? 1.6 : 1);
+    }
+    // ---- the crystal hook ----
+    let mel = S.hook[cyc], br = 1, hg = 1, dbl = 0, only = null;
+    if (k === 'G') { br = 0.35 + 0.1 * r; hg = 0.75; if (r < 2) only = x => x < 9; }
+    else if (k === 'U') { br = 0.45 + 0.55 * p; hg = 0.8 + 0.2 * p; }
+    else if (dip) { br = 0.6 - 0.3 * p; hg = 0.8; only = x => x === 0 || x === 6 || x === 12; }
+    else if (brk) { br = 0.3 + 0.15 * r; hg = 0.8; only = x => x === 0 || (r >= 2 && x === 6); }
+    else if (k === 'V') { br = 0.3 + 0.7 * p; hg = 0.8 + 0.2 * p; if (r === 0) only = x => x < 9; }
+    else if (k === 'H') { mel = S.hookH[cyc]; dbl = 0.5; hg = 1.05; }
+    else if (k === 'S') { br = 0.9 - 0.4 * p; hg = 1 - 0.2 * p; }
+    const nt = mel && mel[s];
+    if (nt && nt !== '-' && !gap && (!only || only(s))) {
+      let len = 1; while (s + len < N && !mel[s + len]) len++;
+      const f = NOTE(S.hookRoot + nt.n), g = (S.hookGain || 1) * hg;
+      this.crystal(t, f, sd * len, L2, g, br);
+      if (dbl) this.crystal(t, f / 2, sd * len, L2, g * dbl, 0.7);
+    }
+  },
+  // ---- "Fight" (combat) voices ----
+  // d&b kick: fast pitch dive into a short body, lightly driven, plus a click; tight so the break stays clean at 174
+  fdKick(t, out, vol = 1) {
+    const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain(), ws = c.createWaveShaper(), post = c.createGain();
+    if (!this.gkCurve) { const n = 1024, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(2.6 * x) / Math.tanh(2.6); } this.gkCurve = cv; }
+    vol *= this.fdDv || 1; ws.curve = this.gkCurve; post.gain.value = 0.6 * vol * (this.song.kickVol || 1);
+    o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(64, t + 0.03); o.frequency.exponentialRampToValueAtTime(52, t + 0.13);
+    g.gain.setValueAtTime(1, t); g.gain.setValueAtTime(0.85, t + 0.025); g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    o.connect(ws); ws.connect(g); g.connect(post); post.connect(out); o.start(t); o.stop(t + 0.16);   // shaper before the envelope: no DC left behind
+    Audio2.noiseHit(t, 0.007, out, 0.3 * vol, 'highpass', 3200);
+    Audio2.osc('triangle', 140, t, 0.03, out, 0.12 * vol, 90);
+  },
+  // d&b snare: tuned body + bright cracking noise, a short tail; room = send into the big dark room (0 = ghost, dry)
+  fdSnare(t, out, vol = 1, room = 0.2) {
+    const A = Audio2, c = A.ctx, sn = c.createGain(); sn.gain.value = 1.3 * (this.fdDv || 1); sn.connect(out);
+    if (room > 0) { const rs = c.createGain(); rs.gain.value = room; sn.connect(rs); rs.connect(this.room()); }
+    A.osc('triangle', 245, t, 0.09, sn, 0.6 * vol, 175);
+    A.osc('sine', 330, t, 0.04, sn, 0.25 * vol, 260);
+    A.noiseHit(t, 0.16, sn, 0.95 * vol, 'bandpass', 2300, 1500, 0.8);
+    A.noiseHit(t, 0.06, sn, 0.7 * vol, 'highpass', 4500);
+  },
+  fdShaker(t, out, acc = 1) { Audio2.noiseHit(t, 0.028, out, 0.05 * acc, 'bandpass', 8500, 6500, 1.4); },
+  // drop impact: a short low thump dropping an octave plus a dark noise burst (kept short so the low end stays tight)
+  fdImpact(t, out, vol = 1) {
+    const A = Audio2;
+    A.osc('sine', 110, t, 0.45, out, 0.35 * vol, 38);
+    A.noiseHit(t, 0.7, out, 0.22 * vol, 'lowpass', 2400, 200, 0.7);
+    A.noiseHit(t, 1.2, this.room(), 0.25 * vol, 'bandpass', 900, 300, 0.8);
+  },
+  // neuro mid-bass: detuned saws + an FM growl, driven into a clipper, then a resonant formant pair whose motion
+  // changes with `shape` (0 rising "yoi", 1 falling, 2 8th wobble, 3 up-down), high-passed so the weight sits in the
+  // low mids; `open` scales the filter range, `bite` the resonance and drive
+  fdNeuro(t, f, dur, out, vol, open, shape, bite = 1) {
+    const c = Audio2.ctx, pre = c.createGain(), ws = c.createWaveShaper(), lp = c.createBiquadFilter(), pk = c.createBiquadFilter(), hp = c.createBiquadFilter(), g = c.createGain(), end = t + dur;
+    pre.gain.value = 1.4 * bite; ws.curve = this.grindCurve(); ws.oversample = '2x';
+    const lo = 220 + 200 * open, hi = 500 + 2600 * open * open, a = shape === 1 ? hi : lo, b = shape === 1 ? lo : hi;
+    lp.type = 'lowpass'; lp.Q.value = 5 * bite; pk.type = 'peaking'; pk.Q.value = 3; pk.gain.value = 9;
+    lp.frequency.setValueAtTime(a, t);
+    if (shape === 2) { lp.frequency.setValueAtTime((lo + hi) / 2, t); const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = this.song.bpm / 30; lg.gain.value = (hi - lo) * 0.45; lfo.connect(lg); lg.connect(lp.frequency); lfo.start(t); lfo.stop(end + 0.02); }
+    else if (shape === 3) { lp.frequency.exponentialRampToValueAtTime(hi, t + dur * 0.4); lp.frequency.exponentialRampToValueAtTime(lo, end); }
+    else lp.frequency.exponentialRampToValueAtTime(b, t + Math.max(0.04, dur * 0.85));
+    pk.frequency.setValueAtTime(shape === 1 ? 1400 : 600, t); pk.frequency.exponentialRampToValueAtTime(shape === 1 ? 600 : 1300, end);
+    hp.type = 'highpass'; hp.frequency.value = 110; hp.Q.value = 0.8;
+    const v = 0.22 * vol;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.003); g.gain.setValueAtTime(v * 0.85, end - 0.025); g.gain.linearRampToValueAtTime(0.0001, end);
+    pre.connect(ws); ws.connect(lp); lp.connect(pk); pk.connect(hp); hp.connect(g); g.connect(out);
+    for (const [det, pan] of [[-14, -0.35], [14, 0.35]]) {
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
+      if (c.createStereoPanner) { const pn = c.createStereoPanner(); pn.pan.value = pan; o.connect(pn); pn.connect(pre); } else o.connect(pre);
+      o.start(t); o.stop(end + 0.02);
+    }
+    const car = c.createOscillator(), mod = c.createOscillator(), mg = c.createGain(), cg = c.createGain();
+    car.type = 'sine'; car.frequency.value = f * 2; mod.type = 'sine'; mod.frequency.value = f * (shape === 2 ? 1.5 : 1);
+    mg.gain.setValueAtTime(f * (1 + 3 * open), t); mg.gain.exponentialRampToValueAtTime(f * 0.6, end);
+    mod.connect(mg); mg.connect(car.frequency); cg.gain.value = 0.5; car.connect(cg); cg.connect(pre);
+    for (const x of [car, mod]) { x.start(t); x.stop(end + 0.02); }
+  },
+  // short clean sub under the neuro bass (sine, fast decay, never longer than ~0.3 s so it never booms)
+  fdSub(t, f, dur, out, vol = 1) {
+    const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain(), v = 0.2 * vol;
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.006); g.gain.setValueAtTime(v * 0.9, t + dur * 0.5); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.02);
+  },
+  // "Rave" (environment / radio track, `fightRave`: one letter per bar, 16 steps): hard dark rave with a written arc. Every section
+  // keeps a kick on every beat and the 2-and-4 backbeat so the momentum never stops (only the drum breakdown breaks
+  // the beat up). A intro groove (kick, clap backbeat, 8th off-beat bass, hats, filtered pedal-stab teaser) / U build
+  // (filters open, hook comes in, roll quarters -> 8ths -> 16ths, riser, the last beat is roll only) / F drop (impact,
+  // galloping bass, open hats, rim gallop, ghost snares, full hook) / D dip (bass back to 8ths, hook filtered, 8th hats)
+  // / X drum breakdown (broken kick + snare, toms, pad, hook echoes, bass back for the last 2 bars) / V bigger build
+  // (6 bars: 3-bar roll up to 32nds with toms, longer riser, half-bar gap) / H final drop (impact, peak bass, the
+  // running hook variation doubled an octave down, 16th rims, kick pickups) / S settle (thins to the intro so it loops)
+  schedRave(step, t) {
+    const S = this.song, N = 16, s = step % N, bar = Math.floor(step / N), A = S.fightRave, AL = A.length;
+    const bi = ((bar % AL) + AL) % AL, k = A[bi];
+    let r0 = bi; while (r0 > 0 && A[r0 - 1] === k) r0--;
+    let r1 = bi; while (r1 < AL - 1 && A[r1 + 1] === k) r1++;
+    const r = bi - r0, n = r1 - r0 + 1, p = (r + s / N) / n;
+    const L1 = this.layerG[1], L2 = this.layerG[2], P = this.P, D = this.D, sd = 60 / S.bpm / 4, beat = sd * 4;
+    const at = (pt, i) => pt && pt[i % pt.length] === 'x';
+    const build = k === 'U' || k === 'V', drop = k === 'F' || k === 'H', brk = k === 'X', dip = k === 'D', calm = k === 'A' || k === 'S';
+    const rb = k === 'V' ? 3 : 2, rr = build ? r - (n - rb) : -1;   // rr >= 0: the roll bars at the end of a build
+    const gap = build && r === n - 1 && s >= (k === 'V' ? N / 2 : 12);   // before a drop: roll + riser only
+    const cyc = k === 'V' && r >= 4 ? r - 2 : r % 8, root = S.roots[cyc];
+    // filter openness and level per section
+    const open = k === 'A' ? 0.35 : k === 'U' ? 0.4 + 0.6 * p : drop ? 1 : dip ? 0.55 - 0.15 * p : brk ? 0.35 + 0.2 * p : k === 'V' ? 0.35 + 0.65 * p : 0.85 - 0.5 * p;
+    const lvl = k === 'A' ? 0.75 : build ? 0.78 + 0.22 * p : drop ? 1 : dip ? 0.78 : brk ? 0.85 : 0.97 - 0.2 * p;
+    if (s === 0) { this.arcFx = true; this.rev.gain.setTargetAtTime(S.revAmt, t, 0.05); this.fb.gain.setTargetAtTime(S.delFb, t, 0.05); this.revHi.gain.setValueAtTime(1, t); this.revFull.gain.setValueAtTime(0, t); }
+    // game-triggered fill (setIntensity): roll out the rest of the bar, crash on the next downbeat
+    if (this.fill === 1 && s >= N / 2) { this.fill = 2; for (let i = s; i < N; i++) this.raveSnare(t + (i - s) * sd, D[2], 0.35 + 0.5 * (i - N / 2) / (N / 2), 0.15); }
+    if (this.fill === 2 && s === 0) { this.fill = 0; this.crash(t, L2); }
+    // impacts and crashes on the section downbeats
+    if (s === 0 && r === 0 && drop) { this.raveImpact(t, D[0], k === 'H' ? 1.15 : 1); this.crash(t, L2); }
+    else if (s === 0 && ((drop && r % 4 === 0) || (brk && r === 0) || (dip && r === 0) || (k === 'A' && r === 0))) this.crash(t, L2);
+    // kick: every beat (broken in the breakdown), pickups at the end of 4-bar phrases in the final drop
+    const kp = brk ? S.brkKick[r % 4] : k === 'H' && r % 4 === 3 ? 'x...x...x...x.x.' : k === 'F' && r % 8 === 7 ? 'x...x...x...x.xx' : 'x...x...x...x...';
+    if (!gap && at(kp, s)) { this.raveKick(t, D[0], calm ? 0.92 : dip ? 0.82 : 1); this.pumpAt(t, S.pump * (drop ? 1 : 0.7), beat); }
+    // snare + clap: the backbeat, broken beat in the breakdown, the roll at the end of builds
+    if (rr >= 0) {
+      const div = k === 'V' ? (rr === 0 ? 4 : rr === 1 ? 2 : 1) : rr === 0 ? 2 : 1, v = 0.3 + 0.65 * (rr + s / N) / rb;
+      if (s % div === 0) this.raveSnare(t, D[2], v, 0.1 + 0.3 * v);
+      if (k === 'V' && rr === rb - 1 && s >= N / 2) { this.raveSnare(t + sd / 2, D[2], v * 0.75, 0.2); if (s % 2 === 1) this.tom(t, 200 - 100 * (s - N / 2) / (N / 2), D[1]); }
+      if (rr === 0 && s % 8 === 4 && div > 1) this.clap(t, D[1], 0.8);
+    } else if (brk) {
+      if (at(S.brkSnare[r % 4], s)) { this.raveSnare(t, D[2], s === 4 || s === 12 ? 1 : 0.6, 0.45); if (s === 4 || s === 12) this.clap(t, D[1], 0.9); }
+      if (r % 2 === 1 && s >= 8 && s % 2 === 0 && !at(S.brkSnare[r % 4], s)) this.tom(t, 230 - 12 * (s - 8), D[1]);
+    } else {
+      if (s === 4 || s === 12) { this.raveSnare(t, D[2], calm ? 0.85 : dip ? 0.8 : 1, drop ? 0.3 : 0.22); this.clap(t, D[1], calm ? 0.75 : dip ? 0.6 : 1); }
+      if ((drop || dip) && at(S.ghost, s)) this.raveSnare(t, D[2], 0.28, 0);
+      if (k === 'H' && r % 4 === 3 && s >= 13) this.raveSnare(t, D[2], 0.5 + 0.15 * (s - 13), 0.1);
+    }
+    if (build && r === n - rb && s === 0) this.voidRiser(t, sd * N * rb, L2);
+    if (k === 'V' && r === 0 && s === 0) this.voidRiser(t, sd * N * (n - rb), L2);
+    // hats: galloping 16ths (accent on the off-beat 8th), open hats on the off-beats in the drops; rim clicks gallop
+    if (!gap) {
+      if (brk) { if (s % 2 === 0 || r >= 2) this.hat(t, false, L1, s % 4 === 2 ? 0.8 : 0.35); }
+      else if (dip) { if (s % 2 === 0) this.hat(t, false, L1, s % 4 === 2 ? 0.8 : 0.4); if (s % 4 === 2) this.hat(t, true, L2, 0.45); }
+      else {
+        this.hat(t, false, L1, (s % 4 === 2 ? 0.85 : s % 4 === 0 ? 0.3 : 0.5) * (calm ? 0.8 : 1));
+        if (s % 4 === 2 && (drop || (build && p > 0.5))) this.hat(t, true, L2, k === 'H' ? 0.85 : 0.7);
+      }
+      if (drop && at(k === 'H' ? S.rimH : S.rim, s)) this.rim(t, D[1], 0.7);
+      else if ((build || calm) && at(S.rim, s) && s > 8) this.rim(t, D[1], 0.45);
+    }
+    // off-beat stabbing bass
+    if (!gap && !(brk && r < 2)) {
+      const bp = k === 'H' ? S.bassPeak : k === 'F' || (build && rr >= 0) ? S.bassDrive : S.bassLite, b = bp[s];
+      if (b && b !== '-') this.raveBass(t, NOTE(28 + 12 + root + b.n), sd * (s % 4 === 2 ? 0.95 : 0.8), P[1], (S.bassVol || 1) * Math.min(1, lvl) * (s % 4 === 3 ? 0.8 : 1), open);
+    }
+    // low dark pad, one chord per bar (louder in the dip and the breakdown, where it carries the harmony)
+    if (s === 0) this.darkPad(t, S.chords[cyc].map(NOTE), sd * N, P[0], dip || brk ? 1.25 : calm ? 0.85 : 1, 0.7 + 0.6 * open);
+    // the crystal hook
+    let mel = null, br = 1, lg = 1, dbl = 0;
+    if (calm) { mel = S.hookA[cyc % 4]; br = k === 'A' ? 0.35 : 0.7 - 0.35 * p; lg = 0.75; }
+    else if (k === 'U') { mel = r < 2 ? S.hookA[cyc % 4] : S.hook[cyc]; br = 0.4 + 0.6 * p; lg = 0.8 + 0.2 * p; }
+    else if (k === 'F') mel = S.hook[cyc];
+    else if (dip) { mel = S.hook[cyc]; br = 0.45; lg = 0.75; }
+    else if (brk) { mel = r >= 2 ? S.hookA[cyc % 4] : null; br = 0.35; lg = 0.7; }
+    else if (k === 'V') { mel = r < 2 ? S.hookA[cyc % 4] : S.hook[cyc]; br = 0.35 + 0.65 * p; lg = 0.8 + 0.2 * p; }
+    else if (k === 'H') { mel = S.hookH[cyc]; dbl = 0.5; lg = 1.05; }
+    const nt = mel && mel[s];
+    if (nt && nt !== '-' && !gap) {
+      const f = NOTE(S.leadRoot + nt.n), g = (S.leadGain || 1) * lg * (s % 4 === 0 ? 1 : 0.85);
+      this.crystal(t, f, sd * 1.6, L2, g, br);
+      if (dbl) this.crystal(t, f / 2, sd * 1.2, L2, g * dbl, 0.7);
+    }
+  },
+  // ---- "Rave" (combat) voices ----
+  // short distorted kick: fast pitch dive from 200 Hz, tail tuned near E1 and cut at ~0.15 s so it punches, not booms
+  raveKick(t, out, vol = 1) {
+    const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), post = c.createGain();
+    if (!this.rkCurve) { const nn = 1024, cv = new Float32Array(nn); for (let i = 0; i < nn; i++) { const x = i * 2 / nn - 1; cv[i] = Math.tanh(3.2 * x) / Math.tanh(3.2); } this.rkCurve = cv; }
+    ws.curve = this.rkCurve; hp.type = 'highpass'; hp.frequency.value = 32; post.gain.value = 0.15 * vol * (this.song.kickVol || 1);
+    o.frequency.setValueAtTime(210, t); o.frequency.exponentialRampToValueAtTime(62, t + 0.035); o.frequency.exponentialRampToValueAtTime(48, t + 0.15);
+    g.gain.setValueAtTime(1, t); g.gain.setValueAtTime(0.85, t + 0.05); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(g); g.connect(ws); ws.connect(hp); hp.connect(post); post.connect(out); o.start(t); o.stop(t + 0.18);
+    Audio2.noiseHit(t, 0.007, out, 0.25 * vol, 'highpass', 3000);
+    Audio2.osc('triangle', 1400, t, 0.012, out, 0.06 * vol, 400);
+  },
+  // tight snare: tuned body + bright crack, a dash of the room (room = send amount)
+  raveSnare(t, out, vol = 1, room = 0.25) {
+    const A = Audio2, c = A.ctx, sn = c.createGain(); sn.gain.value = 1; sn.connect(out);
+    if (room > 0) { const rs = c.createGain(); rs.gain.value = room; sn.connect(rs); rs.connect(this.room()); }
+    A.osc('triangle', 230, t, 0.09, sn, 0.42 * vol, 175);
+    A.noiseHit(t, 0.13, sn, 0.68 * vol, 'bandpass', 2200, 1400, 0.8);
+    A.noiseHit(t, 0.045, sn, 0.45 * vol, 'highpass', 4500);
+  },
+  // rim click: short resonant blip, the 16th gallop between hats and snare
+  rim(t, out, vol = 1) { Audio2.noiseHit(t, 0.03, out, 0.22 * vol, 'bandpass', 1900, null, 9); Audio2.osc('triangle', 820, t, 0.025, out, 0.08 * vol); },
+  // drop impact: a short low thud (pitch-dived, no long boom) and a dark noise burst into the room
+  raveImpact(t, out, vol = 1) {
+    const A = Audio2, c = A.ctx, rs = c.createGain(); rs.gain.value = 0.5; rs.connect(this.room());
+    A.osc('sine', 150, t, 0.4, out, 0.5 * vol, 38);
+    A.noiseHit(t, 0.5, out, 0.25 * vol, 'lowpass', 2500, 200, 0.7); A.noiseHit(t, 0.6, rs, 0.35 * vol, 'bandpass', 900, 300, 0.8);
+  },
+  // stabbing off-beat bass: detuned saws + a square through a snappy resonant low-pass, high-passed so the weight
+  // sits at 70-250 Hz; a faint sine gives the root without boom. Short and tight between the kicks.
+  raveBass(t, f, dur, out, vol, open) {
+    const c = Audio2.ctx, fl = c.createBiquadFilter(), hp = c.createBiquadFilter(), g = c.createGain(), end = t + dur;
+    hp.type = 'highpass'; hp.frequency.value = 95; hp.Q.value = 0.8; fl.type = 'lowpass'; fl.Q.value = 6;
+    const pk = c.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 200; pk.Q.value = 1; pk.gain.value = 5;
+    const lo = 180 + 260 * open, hi = 900 + 2600 * open;
+    fl.frequency.setValueAtTime(hi, t); fl.frequency.exponentialRampToValueAtTime(lo, t + Math.max(0.04, dur * 0.7));
+    const v = 0.22 * vol;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.003); g.gain.setValueAtTime(v * 0.85, t + dur * 0.5); g.gain.exponentialRampToValueAtTime(0.001, end);
+    for (const [ty, det, a] of [['sawtooth', -8, 0.5], ['sawtooth', 8, 0.5], ['square', 0, 0.3]]) {
+      const o = c.createOscillator(), og = c.createGain(); o.type = ty; o.frequency.value = f; o.detune.value = det; og.gain.value = a; o.connect(og); og.connect(fl); o.start(t); o.stop(end + 0.02);
+    }
+    fl.connect(hp); hp.connect(pk); pk.connect(g); g.connect(out);
+    const so = c.createOscillator(), sg = c.createGain(); so.type = 'sine'; so.frequency.value = f; sg.gain.setValueAtTime(0.0001, t); sg.gain.linearRampToValueAtTime(0.03 * vol, t + 0.004); sg.gain.exponentialRampToValueAtTime(0.001, end); so.connect(sg); sg.connect(out); so.start(t); so.stop(end + 0.02);
+  },
+  // ---- "Grind" (combat) voices ----
+  // a big dark room for the half-time snare and the clangs: its own convolver (darkened, high-passed so the low end
+  // stays dry), built once per audio context into the music out
+  room() {
+    const c = Audio2.ctx, S = this.song || {};
+    if (this._room && this._room.c === c && this._room.o === this.out) return this._room.i;
+    const sr = c.sampleRate, len = Math.floor(sr * 2.4), ir = c.createBuffer(2, len, sr), a = Math.exp(-2 * Math.PI * 2400 / sr);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < len; i++) { lp = lp * a + (Math.random() * 2 - 1) * Math.exp(-i / sr * 2.4) * (1 - a); d[i] = i < sr * 0.014 ? 0 : lp; } }
+    const i = c.createGain(), hp = c.createBiquadFilter(), cv = c.createConvolver(), ret = c.createGain();
+    hp.type = 'highpass'; hp.frequency.value = 260; cv.buffer = ir; ret.gain.value = S.roomAmt || 0.5;
+    i.connect(hp); hp.connect(cv); cv.connect(ret); ret.connect(this.out);
+    this._room = { c, o: this.out, i }; return i;
+  },
+  // techno kick: short pitch dive, tight tail (song.kickDecay), lightly driven so it knocks instead of booming
+  grindKick(t, out, vol = 1) {
+    const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain(), ws = c.createWaveShaper(), post = c.createGain(), kd = this.song.kickDecay || 0.17;
+    if (!this.gkCurve) { const n = 1024, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(2.6 * x) / Math.tanh(2.6); } this.gkCurve = cv; }
+    ws.curve = this.gkCurve; post.gain.value = 0.55 * vol * (this.song.kickVol || 1);
+    o.frequency.setValueAtTime(165, t); o.frequency.exponentialRampToValueAtTime(56, t + 0.045); o.frequency.exponentialRampToValueAtTime(49, t + kd);
+    g.gain.setValueAtTime(1, t); g.gain.setValueAtTime(0.9, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + kd);
+    o.connect(g); g.connect(ws); ws.connect(post); post.connect(out); o.start(t); o.stop(t + kd + 0.02);
+    Audio2.noiseHit(t, 0.008, out, 0.22 * vol, 'highpass', 2800);
+  },
+  // heavy snare: low tuned body + dark noise crack, with a send into the big room (room = send amount)
+  grindSnare(t, out, vol = 1, room = 0.6) {
+    const A = Audio2, c = A.ctx, sn = c.createGain(); sn.gain.value = 1; sn.connect(out);
+    if (room > 0) { const rs = c.createGain(); rs.gain.value = room; sn.connect(rs); rs.connect(this.room()); }
+    A.osc('triangle', 190, t, 0.13, sn, 0.4 * vol, 128);
+    A.noiseHit(t, 0.19, sn, 0.6 * vol, 'bandpass', 1700, 900, 0.7);
+    A.noiseHit(t, 0.05, sn, 0.4 * vol, 'highpass', 3200);
+  },
+  // industrial clang: inharmonic square partials through a band-pass, plus a short metallic noise ring
+  clang(t, out, vol, f) {
+    const A = Audio2, c = A.ctx, bp = c.createBiquadFilter(), g = c.createGain();
+    bp.type = 'bandpass'; bp.frequency.value = 1300; bp.Q.value = 1.6; g.gain.value = vol; bp.connect(g); g.connect(out);
+    const rs = c.createGain(); rs.gain.value = 0.7; g.connect(rs); rs.connect(this.room());
+    [1, 1.41, 2.13, 2.92, 3.71].forEach((m, i) => A.osc('square', f * m, t, 0.32 - i * 0.04, bp, 0.07 - i * 0.008, f * m * 0.985));
+    A.noiseHit(t, 0.05, g, 0.12, 'bandpass', 2600, null, 9);
+  },
+  grindCurve() { if (!this.gbCurve) { const n = 2048, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(4 * x) / Math.tanh(4); } this.gbCurve = cv; } return this.gbCurve; },
+  // grinding reese: detuned saws + a square driven into a clipper, then high-passed, low-mid boost and a low-pass that
+  // tracks `open`; only a faint unison sine under it so the weight sits at 100-400 Hz, not in the sub
+  grindBass(t, f, dur, out, vol, open) {
+    const c = Audio2.ctx, pre = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), pk = c.createBiquadFilter(), fl = c.createBiquadFilter(), g = c.createGain();
+    pre.gain.value = 1.6; ws.curve = this.grindCurve(); ws.oversample = '2x';
+    hp.type = 'highpass'; hp.frequency.value = 95; hp.Q.value = 0.7;
+    pk.type = 'peaking'; pk.frequency.value = 260; pk.Q.value = 0.9; pk.gain.value = 6;
+    const cut = 260 + 1100 * open, end = t + dur;
+    fl.type = 'lowpass'; fl.Q.value = 3.5; fl.frequency.setValueAtTime(cut * 2.4, t); fl.frequency.exponentialRampToValueAtTime(cut, t + dur * 0.6);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.2 * vol, t + 0.004); g.gain.setValueAtTime(0.17 * vol, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.001, end);
+    pre.connect(ws); ws.connect(hp); hp.connect(pk); pk.connect(fl); fl.connect(g); g.connect(out);
+    for (const [ty, det, v] of [['sawtooth', -16, 0.5], ['sawtooth', 15, 0.5], ['square', 0, 0.3]]) { const o = c.createOscillator(), og = c.createGain(); o.type = ty; o.frequency.value = f; o.detune.value = det; og.gain.value = v; o.connect(og); og.connect(pre); o.start(t); o.stop(end + 0.02); }
+    const so = c.createOscillator(), sg = c.createGain(); so.type = 'sine'; so.frequency.value = f; sg.gain.setValueAtTime(0.0001, t); sg.gain.linearRampToValueAtTime(0.035 * vol, t + 0.004); sg.gain.exponentialRampToValueAtTime(0.001, end); so.connect(sg); sg.connect(out); so.start(t); so.stop(end + 0.02);
+  },
+  // low riff voice: wide detuned saws, overdriven, resonant low-pass closing over the note (C3 register)
+  grindRiff(t, f, dur, out, vol, open) {
+    const c = Audio2.ctx, pre = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), fl = c.createBiquadFilter(), g = c.createGain(), end = t + dur;
+    pre.gain.value = 1.3; ws.curve = this.grindCurve(); hp.type = 'highpass'; hp.frequency.value = 100;
+    const cut = 420 + 1500 * open;
+    fl.type = 'lowpass'; fl.Q.value = 5; fl.frequency.setValueAtTime(cut * 2, t); fl.frequency.exponentialRampToValueAtTime(cut * 0.6, end);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.12 * vol, t + 0.006); g.gain.setValueAtTime(0.1 * vol, end - 0.03); g.gain.linearRampToValueAtTime(0.0001, end);
+    pre.connect(ws); ws.connect(hp); hp.connect(fl); fl.connect(g); g.connect(out);
+    let side = -1;
+    for (const det of [-12, 12]) {
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
+      if (c.createStereoPanner) { const pn = c.createStereoPanner(); pn.pan.value = side * 0.45; o.connect(pn); pn.connect(pre); } else o.connect(pre);
+      side = -side; o.start(t); o.stop(end + 0.02);
+    }
+  },
+  // cold top line: two detuned squares + a faint triangle an octave down, short glide, low-pass that `bright` opens;
+  // legato (each note holds to the next), into the delay. noGlide for the octave double.
+  grimLead(t, f, dur, out, vol = 1, bright = 1, noGlide = false) {
+    const c = Audio2.ctx, fl = c.createBiquadFilter(), g = c.createGain();
+    let from = f;
+    if (!noGlide) { if (this.lastLeadF && Math.abs(Math.log2(this.lastLeadF / f)) < 0.6) from = this.lastLeadF; this.lastLeadF = f; }
+    fl.type = 'lowpass'; fl.Q.value = 2.5; fl.frequency.setValueAtTime(900 + 2800 * bright, t); fl.frequency.setTargetAtTime(600 + 1500 * bright, t + 0.01, 0.07);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.055 * vol, t + 0.006); g.gain.setValueAtTime(0.047 * vol, t + dur * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.03);
+    let node = g; this.panFlip = -this.panFlip;
+    if (c.createStereoPanner) { const pn = c.createStereoPanner(); pn.pan.value = this.panFlip * 0.12; g.connect(pn); node = pn; }
+    node.connect(out);
+    const ld = this.song.leadDel; if (ld) { const dg = c.createGain(); dg.gain.value = ld; g.connect(dg); dg.connect(this.delIn); }
+    for (const [ty, mul, det, v] of [['square', 1, -9, 0.45], ['square', 1, 9, 0.45], ['triangle', 0.5, 0, 0.3]]) {
+      const o = c.createOscillator(), og = c.createGain(); o.type = ty; o.detune.value = det; og.gain.value = v;
+      o.frequency.setValueAtTime(from * mul, t); if (from !== f) o.frequency.exponentialRampToValueAtTime(f * mul, t + 0.02);
+      o.connect(og); og.connect(fl); o.start(t); o.stop(t + dur + 0.05);
+    }
+    fl.connect(g);
+  },
+  // swell riser: a band-passed noise sweep and a low detuned saw climbing two octaves, into the room
+  grindRiser(t, d) {
+    const A = Audio2, out = this.layerG[2], c = A.ctx, sn = c.createGain(); sn.gain.value = 1; sn.connect(out);
+    const rs = c.createGain(); rs.gain.value = 0.4; sn.connect(rs); rs.connect(this.room());
+    A.noiseHit(t, d, sn, 0.16, 'bandpass', 300, 4200, 1.4);
+    A.osc('sawtooth', 65.4, t, d, sn, 0.035, 261.6, d * 0.85); A.osc('sawtooth', 69.3, t, d, sn, 0.03, 277.2, d * 0.85);
+  },
+  // dark industrial arrangement (`ind`: one letter per bar, 16 steps; combat only). A grind (kick, light off-beat
+  // rumble, 16th noise hats, sparse clanks, a filtered motif) / U build (motif and hats open, full rumble, snare roll +
+  // noise riser, half-bar gap) / F peak (everything: rolling rumble, claps, open hats, clanks) / X drum breakdown
+  // (broken kick, toms and clanks, the bass and the motif creep back in) / H second peak (higher motif with stabs,
+  // tritone in the rumble, denser clanks) / T taper (filters close, layers thin) / S settle (lean, small fill into the loop)
+  schedInd(step, t) {
+    const S = this.song, N = 16, s = step % N, bar = Math.floor(step / N), A = S.ind, AL = A.length;
+    const bi = ((bar % AL) + AL) % AL, k = A[bi];
+    let r0 = bi; while (r0 > 0 && A[r0 - 1] === k) r0--;
+    let r1 = bi; while (r1 < AL - 1 && A[r1 + 1] === k) r1++;
+    const r = bi - r0, n = r1 - r0 + 1, p = (r + s / N) / n;
+    const L1 = this.layerG[1], L2 = this.layerG[2], P = this.P, D = this.D, sd = 60 / S.bpm / 4, beat = sd * 4;
+    const at = (pt, i) => pt && pt[i % pt.length] === 'x';
+    const peak = k === 'F' || k === 'H', brk = k === 'X', lastBar = r === n - 1;
+    const gap = (k === 'U' && lastBar && s >= N / 2) || (brk && lastBar && s >= N / 2);
+    // openness: closed in the grind/settle, opening through the build, wide in the peaks, closing in the taper
+    const op = k === 'A' ? 0.45 : k === 'U' ? 0.45 + 0.55 * p : k === 'F' ? 1 : brk ? 0.5 : k === 'H' ? 1.1 : k === 'T' ? 1 - 0.5 * p : 0.45;
+    this.cut = Math.min(1, op);
+    if (s === 0) { this.arcFx = true; this.rev.gain.setTargetAtTime(S.revAmt, t, 0.05); this.fb.gain.setTargetAtTime(S.delFb, t, 0.05); }
+    if (this.fill === 1 && s >= N / 2) { this.fill = 2; for (let i = s; i < N; i++) this.snare(t + (i - s) * sd, D[2], 0.35 + 0.5 * (i - N / 2) / (N / 2), false); }
+    if (this.fill === 2 && s === 0) { this.fill = 0; this.crash(t, L2); }
+    if (s === 0 && ((peak && (r === 0 || r === 4)) || (brk && r === 0))) { this.crash(t, L2); if (peak && r === 0) this.indSweep(t, sd * N, L1, false); }
+    // kick
+    const kp = brk ? S.brkKick[r % S.brkKick.length] : k === 'H' && r % 4 === 3 ? S.kickH : S.kick;
+    if (!gap && at(kp, s)) { this.indKick(t, D[0], k === 'A' || k === 'S' ? 0.75 : brk ? 0.85 : k === 'T' ? 1 - 0.2 * p : 1); this.pumpAt(t, S.pump, beat); }
+    else if (gap && s % 4 === 0) this.pumpAt(t, S.pump * 0.5, beat);
+    // snare / clap: soft clap in the grind, clap + snare in the peaks, rolls into the drops and the loop point
+    const roll = (k === 'U' && r >= n - 2) || (brk && lastBar && s >= N / 2) || (k === 'S' && lastBar && s >= 12);
+    if (roll) {
+      const q = k === 'U' ? (r - (n - 2) + s / N) / 2 : brk ? (s - N / 2) / (N / 2) : 0.6 + (s - 12) / 10;
+      const div = k === 'U' ? (q < 0.5 ? 2 : 1) : 1;
+      if (s % div === 0) this.snare(t, D[2], 0.25 + 0.6 * q, false);
+      if (brk && s % 2 === 1) this.tom(t, 180 - 80 * q, D[1]);
+    } else if (brk) { if (at(S.brkSnare[r % S.brkSnare.length], s)) this.snare(t, D[2], 0.8, false); }
+    else if (at(S.clap, s)) {
+      this.clap(t, D[1], peak ? 1 : k === 'T' ? 0.8 : 0.55);
+      if (peak || (k === 'T' && r < 2)) this.snare(t, D[2], 0.5, false);
+    }
+    if (k === 'U' && r === n - 2 && s === 0) this.indSweep(t, sd * N * 2, L2, true);
+    if (brk && lastBar && s === 0) this.indSweep(t, sd * N, L2, true);
+    // toms in the breakdown
+    if (brk && !lastBar && (s === 7 || s === 15) && r % 2 === 1) this.tom(t, s === 7 ? 150 : 110, D[1]);
+    // hats: 16th noise all the way (the drive), open hats on the off-beats from the second half of the build on
+    if (brk) { if (at(S.brkHat, s)) this.hat(t, false, L1, s % 4 === 2 ? 0.9 : 0.5); }
+    else {
+      const hv = k === 'A' || k === 'S' ? 0.75 : k === 'U' ? 0.75 + 0.25 * p : k === 'T' ? 1 - 0.25 * p : 1;
+      this.hat(t, false, L1, hv * (s % 4 === 2 ? 1 : s % 2 === 0 ? 0.55 : 0.4));
+      if (s % 4 === 2 && (peak || (k === 'U' && p >= 0.5) || (k === 'T' && r < 2))) this.hat(t, true, L2, 0.8);
+    }
+    // metallic clanks
+    const cp = brk ? S.clankX : peak ? S.clank : k === 'T' && r < 2 ? S.clank : S.clankA;
+    if (at(cp, s)) this.clank(t, L1, brk ? 1 : peak ? 0.85 : 0.6, S.clankF[(bar * 3 + s) % S.clankF.length]);
+    // rolling distorted rumble: off-beat 16ths in the peaks, off-beat 8ths in the lean parts
+    if (!gap && !(brk && r < 2)) {
+      const full = peak || (k === 'U' && r >= 2) || (k === 'T' && r < 2);
+      const bp = k === 'H' ? S.rumbleH : full ? S.rumble : S.rumbleLite, b = bp[s];
+      if (b && b !== '-') {
+        const m = S.bassRoot + S.roots[bi % S.roots.length] + b.n;
+        this.rumble(t, NOTE(m), sd * (full ? 0.9 : 1.6), P[1], S.bassVol * (s % 4 === 2 ? 1 : 0.8) * (full ? 1 : 0.7), op);
+      }
+    }
+    // dark pad bed: one held chord per bar
+    if (s === 0) this.darkPad(t, S.chords[bi % S.chords.length].map(NOTE), sd * N, P[0], k === 'A' || k === 'S' ? 0.7 : brk ? 0.8 : peak ? 1.1 : 0.95, 0.6 + 0.5 * Math.min(1, op));
+    // the motif
+    let mel = null, br = op, lg = 1;
+    if (k === 'A' || k === 'S') { mel = S.motif[bi % 4]; lg = 0.65; br = 0.4; }
+    else if (k === 'U' || k === 'F' || k === 'T') mel = S.motif[bi % 4];
+    else if (brk) { mel = S.motifX[r % 4]; br = 0.6; }
+    else if (k === 'H') mel = S.motifH[bi % 4];
+    const nt = mel && mel[s];
+    if (nt && nt !== '-' && !gap) {
+      let len = 1; while (len < 3 && s + len < N && mel[s + len] === null) len++;
+      this.iron(t, NOTE(S.leadRoot + nt.n), sd * len * 0.92, L2, (S.leadGain || 1) * lg, br);
+    }
+  },
+  indCurve() { if (!this.ikCurve) { const nn = 1024, cv = new Float32Array(nn); for (let i = 0; i < nn; i++) { const x = i * 2 / nn - 1; cv[i] = Math.tanh(4 * x) / Math.tanh(4); } this.ikCurve = cv; } return this.ikCurve; },
+  // distorted industrial kick: a fast pitch dive into a short saturated tail, high-passed so nothing sits under 40 Hz
+  indKick(t, out, vol = 1) {
+    const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), post = c.createGain();
+    const kd = this.song.kickDecay || 0.2;
+    ws.curve = this.indCurve(); hp.type = 'highpass'; hp.frequency.value = 50; hp.Q.value = 0.6; lp.type = 'lowpass'; lp.frequency.value = 5000;
+    post.gain.value = 0.42 * vol * (this.song.kickVol || 1);
+    o.frequency.setValueAtTime(240, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.04); o.frequency.exponentialRampToValueAtTime(50, t + kd);
+    g.gain.setValueAtTime(1.2, t); g.gain.setValueAtTime(1.0, t + 0.06); g.gain.exponentialRampToValueAtTime(0.001, t + kd);
+    o.connect(g); g.connect(ws); ws.connect(hp); hp.connect(lp); lp.connect(post); post.connect(out); o.start(t); o.stop(t + kd + 0.02);
+    Audio2.noiseHit(t, 0.008, out, 0.25 * vol, 'highpass', 2500);
+    Audio2.noiseHit(t, 0.05, out, 0.1 * vol, 'bandpass', 900, 300, 1.2);   // grit on the attack
+  },
+  // rolling rumble bass: sine + detuned saws through a closing low-pass into a tanh drive, high-passed at 45 Hz
+  rumble(t, f, dur, out, vol = 1, open = 1) {
+    const c = Audio2.ctx, fl = c.createBiquadFilter(), dr = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), g = c.createGain();
+    fl.type = 'lowpass'; fl.Q.value = 2; fl.frequency.setValueAtTime(260 + 420 * open, t); fl.frequency.exponentialRampToValueAtTime(160, t + dur);
+    dr.gain.value = 3; ws.curve = this.indCurve(); hp.type = 'highpass'; hp.frequency.value = 45; hp.Q.value = 0.7; lp.type = 'lowpass'; lp.frequency.value = 1400;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.17 * vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    fl.connect(dr); dr.connect(ws); ws.connect(hp); hp.connect(lp); lp.connect(g); g.connect(out);
+    for (const [ty, det, v] of [['sine', 0, 0.8], ['sawtooth', -12, 0.3], ['sawtooth', 12, 0.3]]) {
+      const o = c.createOscillator(), og = c.createGain(); o.type = ty; o.frequency.value = f; o.detune.value = det; og.gain.value = v; o.connect(og); og.connect(fl); o.start(t); o.stop(t + dur + 0.02);
+    }
+  },
+  // metallic clank: inharmonic FM (ratio 1.41) with a fast-decaying index plus a narrow noise ping, panned side to side
+  clank(t, out, vol = 1, f = 800) {
+    const c = Audio2.ctx, o = c.createOscillator(), m = c.createOscillator(), mg = c.createGain(), g = c.createGain(), hp = c.createBiquadFilter();
+    let node = g; this.panFlip = -this.panFlip;
+    if (c.createStereoPanner) { const pn = c.createStereoPanner(); pn.pan.value = this.panFlip * 0.4; g.connect(pn); node = pn; }
+    node.connect(out); g.connect(this.rev);
+    hp.type = 'highpass'; hp.frequency.value = 400;
+    o.type = 'sine'; o.frequency.value = f; m.type = 'sine'; m.frequency.value = f * 1.41;
+    mg.gain.setValueAtTime(f * 2.4, t); mg.gain.exponentialRampToValueAtTime(f * 0.15, t + 0.12); m.connect(mg); mg.connect(o.frequency);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16 * vol, t + 0.001); g.gain.exponentialRampToValueAtTime(0.0008, t + 0.16);
+    o.connect(hp); hp.connect(g); o.start(t); m.start(t); o.stop(t + 0.18); m.stop(t + 0.18);
+    Audio2.noiseHit(t, 0.03, node, 0.05 * vol, 'bandpass', f * 3.1, null, 6);
+  },
+  // noise sweep: up = riser into a drop (band-pass opening), down = a falling wash after the drop lands
+  indSweep(t, d, out, up) {
+    if (up) Audio2.noiseHit(t, d, out, 0.13, 'bandpass', 300, 4500, 1.6);
+    else Audio2.noiseHit(t, d, out, 0.12, 'lowpass', 4000, 250, 0.8);
+  },
+  // cold motif voice: two detuned squares plus a metallic FM partial, through a resonant low-pass; held, not plucked
+  iron(t, f, len, out, vol = 1, bright = 1) {
+    const c = Audio2.ctx, g = c.createGain(), fl = c.createBiquadFilter(), hp = c.createBiquadFilter(), end = t + Math.max(0.06, len);
+    let node = g; this.panFlip = -this.panFlip;
+    if (c.createStereoPanner) { const pn = c.createStereoPanner(); pn.pan.value = this.panFlip * 0.15; g.connect(pn); node = pn; }
+    node.connect(out);
+    const dg = c.createGain(); dg.gain.value = this.song.leadDel || 0.3; g.connect(dg); dg.connect(this.delIn);
+    fl.type = 'lowpass'; fl.Q.value = 3; fl.frequency.setValueAtTime(Math.min(6000, 4800 * bright), t); fl.frequency.exponentialRampToValueAtTime(Math.max(600, 2000 * bright), t + Math.min(0.3, len + 0.05));
+    hp.type = 'highpass'; hp.frequency.value = 160;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.055 * vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.03 * vol, end); g.gain.exponentialRampToValueAtTime(0.0005, end + 0.06);
+    for (const det of [-9, 9]) { const o = c.createOscillator(), og = c.createGain(); o.type = 'square'; o.frequency.value = f; o.detune.value = det; og.gain.value = 0.4; o.connect(og); og.connect(fl); o.start(t); o.stop(end + 0.08); }
+    const o = c.createOscillator(), m = c.createOscillator(), mg = c.createGain(), og = c.createGain();
+    o.type = 'sine'; o.frequency.value = f; m.type = 'sine'; m.frequency.value = f * 1.41;
+    mg.gain.setValueAtTime(f * 1.3, t); mg.gain.exponentialRampToValueAtTime(f * 0.2, end); m.connect(mg); mg.connect(o.frequency);
+    og.gain.value = 0.35; o.connect(og); og.connect(fl);
+    fl.connect(hp); hp.connect(g);
+    for (const x of [o, m]) { x.start(t); x.stop(end + 0.08); }
+  },
+  // ---------------- 'void' (combat) voices ----------------
+  // rolling bass: two detuned saws + a square through a resonant low-pass whose height follows `open` (the section
+  // macro) and whose envelope follows the accent; high-passed at 40 Hz so it stays tight above the kick
+  voidBass(t, f, dur, open, q, acc, out, vol = 1) {
+    const c = Audio2.ctx, fl = c.createBiquadFilter(), hp = c.createBiquadFilter(), g = c.createGain(), end = t + dur;
+    hp.type = 'highpass'; hp.frequency.value = (this.song && this.song.bassHP) || 50; hp.Q.value = 0.7; fl.type = 'lowpass'; fl.Q.value = q;
+    const lo = 120 + 300 * open, hi = lo + (300 + 2400 * open * open) * acc;
+    fl.frequency.setValueAtTime(lo, t); fl.frequency.linearRampToValueAtTime(hi, t + 0.006); fl.frequency.exponentialRampToValueAtTime(lo, t + Math.max(0.05, dur * 0.85));
+    const v = 0.3 * vol * (0.7 + 0.3 * acc);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.004); g.gain.setValueAtTime(v * 0.8, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.001, end);
+    for (const [ty, det, a] of [['sawtooth', -10, 0.5], ['sawtooth', 10, 0.5], ['square', 0, 0.25]]) {
+      const o = c.createOscillator(), og = c.createGain(); o.type = ty; o.frequency.value = f; o.detune.value = det; og.gain.value = a; o.connect(og); og.connect(fl); o.start(t); o.stop(end + 0.02);
+    }
+    fl.connect(hp); hp.connect(g); g.connect(out);
+  },
+  // ominous drone: detuned saws on the root, the moving top voice and the octave, high-passed clear of the bass and
+  // kick, through a slowly breathing low-pass; one per bar, cross-faded so it reads as one continuous bed
+  voidDrone(t, notes, dur, out, gm = 1, open = 1) {
+    const c = Audio2.ctx, fl = c.createBiquadFilter(), hp = c.createBiquadFilter(), g = c.createGain(), lvl = 0.045 * gm;
+    hp.type = 'highpass'; hp.frequency.value = 140; fl.type = 'lowpass'; fl.Q.value = 3;
+    fl.frequency.setValueAtTime(380 * open + 200, t); fl.frequency.linearRampToValueAtTime(900 * open + 250, t + dur * 0.6); fl.frequency.linearRampToValueAtTime(420 * open + 200, t + dur + 0.4);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(lvl, t + 0.25); g.gain.setValueAtTime(lvl, t + dur); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.45);
+    fl.connect(hp); hp.connect(g); g.connect(out); g.connect(this.rev);
+    let side = -1;
+    notes.forEach((m, i) => { for (const det of [-12, 0, 12]) {
+      const o = c.createOscillator(), og = c.createGain(); o.type = 'sawtooth'; o.frequency.value = NOTE(m); o.detune.value = det; og.gain.value = i === 2 ? 0.5 : 1;
+      if (c.createStereoPanner) { const pn = c.createStereoPanner(); pn.pan.value = side * 0.6 * (det ? 1 : 0); o.connect(og); og.connect(pn); pn.connect(fl); } else { o.connect(og); og.connect(fl); }
+      side = -side; o.start(t); o.stop(t + dur + 0.5);
+    } });
+  },
+  // dark choir: detuned saws through two vowel formants ("oo"/"oh"), slow attack, mostly into the reverb
+  voidChoir(t, notes, dur, out, gm = 1) {
+    const c = Audio2.ctx, f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), g = c.createGain(), lvl = 0.05 * gm;
+    f1.type = 'bandpass'; f1.frequency.setValueAtTime(420, t); f1.frequency.linearRampToValueAtTime(560, t + dur); f1.Q.value = 3;
+    f2.type = 'bandpass'; f2.frequency.value = 850; f2.Q.value = 4;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(lvl, t + 0.35); g.gain.setValueAtTime(lvl, t + dur); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.5);
+    f1.connect(g); f2.connect(g); g.connect(out); g.connect(this.rev);
+    let side = -1;
+    for (const m of notes) for (const det of [-9, 9]) {
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = NOTE(m); o.detune.value = det + (Math.random() - 0.5) * 6;
+      let node = o; if (c.createStereoPanner) { const pn = c.createStereoPanner(); pn.pan.value = side * 0.5; o.connect(pn); node = pn; }
+      node.connect(f1); node.connect(f2); side = -side; o.start(t); o.stop(t + dur + 0.55);
+    }
+  },
+  // cold FM bell: sine carrier with a 2:1 modulator (hollow, odd partials) whose index falls fast, plus a filtered
+  // square for body; bright < 1 closes the filter and lowers the FM index. Alternately panned, into the delay.
+  voidBell(t, f, out, vol = 1, bright = 1, dec = 0.2) {
+    const c = Audio2.ctx, g = c.createGain(), fl = c.createBiquadFilter(), d = dec + 0.08 * bright;
+    let node = g; this.panFlip = -this.panFlip;
+    if (c.createStereoPanner) { const pn = c.createStereoPanner(); pn.pan.value = this.panFlip * 0.25; g.connect(pn); node = pn; }
+    node.connect(out);
+    const dg = c.createGain(); dg.gain.value = (this.song && this.song.seqDel) || 0.3; g.connect(dg); dg.connect(this.delIn);
+    fl.type = 'lowpass'; fl.Q.value = 1.5; fl.frequency.setValueAtTime(900 + 5500 * bright, t); fl.frequency.exponentialRampToValueAtTime(500 + 1400 * bright, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.07 * vol, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0008, t + d);
+    const o = c.createOscillator(), m = c.createOscillator(), mg = c.createGain(), og = c.createGain();
+    o.type = 'sine'; o.frequency.value = f; m.type = 'sine'; m.frequency.value = f * 2;
+    mg.gain.setValueAtTime(f * (0.8 + 2.4 * bright), t); mg.gain.exponentialRampToValueAtTime(f * 0.05, t + d * 0.7); m.connect(mg); mg.connect(o.frequency);
+    og.gain.value = 0.8; o.connect(og); og.connect(fl);
+    const sq = c.createOscillator(), sg = c.createGain(); sq.type = 'square'; sq.frequency.value = f; sq.detune.value = 6; sg.gain.value = 0.3; sq.connect(sg); sg.connect(fl);
+    fl.connect(g);
+    for (const x of [o, m, sq]) { x.start(t); x.stop(t + d + 0.02); }
+  },
+  // noise riser: white noise through a band-pass sweeping up with a slow swell; no pitched siren
+  voidRiser(t, d, out) {
+    const A = Audio2;
+    A.noiseHit(t, d, out, 0.16, 'bandpass', 350, 7000, 1.6);
+    A.noiseHit(t + d * 0.5, d * 0.5, out, 0.1, 'highpass', 1500, 9000, 0.8);
+  },
   // ---------------- drums ----------------
-  kick(t, out) {
-    const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain();
-    o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.09); o.frequency.exponentialRampToValueAtTime(40, t + 0.35);
-    g.gain.setValueAtTime(1.0, t); g.gain.setValueAtTime(0.95, t + 0.05); g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
-    o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.38);
+  kick(t, out, vol = 1) {   // song.kickDecay shortens the tail (fast songs: stops the kicks smearing into one sub drone)
+    const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain(), kd = (this.song && this.song.kickDecay) || 0.36;
+    const kt = (this.song && this.song.kickTune) || [170, 48, 40];
+    o.frequency.setValueAtTime(kt[0], t); o.frequency.exponentialRampToValueAtTime(kt[1], t + (kt[3] || 0.09)); o.frequency.exponentialRampToValueAtTime(kt[2], t + 0.35);
+    const kv = vol * ((this.song && this.song.kickVol) || 1);
+    g.gain.setValueAtTime(kv, t); g.gain.setValueAtTime(0.95 * kv, t + 0.05); g.gain.exponentialRampToValueAtTime(0.001, t + kd);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + kd + 0.02);
     Audio2.noiseHit(t, 0.012, out, 0.3, 'highpass', 2500);
+  },
+  // hardtek kick: a fast pitch dive into a long saturated tail (overdriven through its own shaper), plus a click
+  hardKick(t, out, vol = 1) {
+    const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain(), ws = c.createWaveShaper(), post = c.createGain();
+    if (!this.hkCurve) { const n = 1024, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(5 * x) / Math.tanh(5); } this.hkCurve = cv; }
+    ws.curve = this.hkCurve; post.gain.value = 0.42 * vol * ((this.song && this.song.kickVol) || 1);
+    o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(62, t + 0.045); o.frequency.exponentialRampToValueAtTime(46, t + 0.26);
+    g.gain.setValueAtTime(1.0, t); g.gain.setValueAtTime(0.9, t + 0.14); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    o.connect(g); g.connect(ws); ws.connect(post); post.connect(out); o.start(t); o.stop(t + 0.3);
+    Audio2.noiseHit(t, 0.01, out, 0.38, 'highpass', 3000);
   },
   // 80s gated-reverb snare: tone + crack + a held noise body that is chopped off abruptly
   snare(t, out, vol = 0.8, gated = true) {
@@ -993,8 +2272,8 @@ const Music = {
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16 * vol, t + 0.01); g.gain.linearRampToValueAtTime(0.11 * vol, t + gl); g.gain.linearRampToValueAtTime(0.0001, t + gl + 0.015);
     s.connect(fl); fl.connect(g); g.connect(out); g.connect(this.snRev); s.start(t, Math.random()); s.stop(t + gl + 0.05);
   },
-  clap(t, out) { const A = Audio2; for (let i = 0; i < 3; i++) A.noiseHit(t + i * 0.011, 0.03 + (i === 2 ? 0.12 : 0), out, 0.26, 'bandpass', 1300, null, 1.4); },
-  hat(t, open, out, acc = 1) { Audio2.noiseHit(t, open ? 0.22 : 0.035, out, (open ? 0.11 : 0.12) * acc, 'highpass', open ? 6500 : 8000, null, 0.5); },
+  clap(t, out, vol = 1) { const A = Audio2; for (let i = 0; i < 3; i++) A.noiseHit(t + i * 0.011, 0.03 + (i === 2 ? 0.12 : 0), out, 0.26 * vol, 'bandpass', 1300, null, 1.4); },
+  hat(t, open, out, acc = 1) { const S = this.song || {}; acc *= S.hatGain || 1; Audio2.noiseHit(t, open ? S.ohatLen || 0.22 : S.hatLen || 0.035, out, (open ? 0.11 : 0.12) * acc, 'highpass', open ? 6500 : 8000, null, 0.5); },
   tom(t, f, out) { Audio2.osc('sine', f, t, 0.16, out, 0.4, f * 0.55); },
   metal(t, out) { const A = Audio2; A.osc('square', 523, t, 0.25, out, 0.04, 515); A.osc('square', 739, t, 0.25, out, 0.03, 730); A.noiseHit(t, 0.08, out, 0.12, 'bandpass', 3500, null, 8); },
   crash(t, out) { Audio2.noiseHit(t, 1.6, out, 0.2, 'highpass', 5000, 3000, 0.4); Audio2.noiseHit(t, 0.3, out, 0.15, 'bandpass', 3000, null, 0.8); },
@@ -1005,6 +2284,49 @@ const Music = {
     A.osc('sawtooth', 110, t, d, this.layerG[2], 0.045, 880, d * 0.8);
   },
   // ---------------- synths ----------------
+  // crystal lead: a bright square pluck doubled by a glassy FM bell an octave up, short and sparkling, into the delay
+  // bright < 1 closes its filter (arc builds open it); song.leadDel scales the delay send
+  crystal(t, f, len, out, vol = 1, bright = 1) {
+    const A = Audio2, c = A.ctx, g = c.createGain(), fl = c.createBiquadFilter(), d = Math.max(0.09, Math.min(0.32, len * 1.4));
+    let node = g; this.panFlip = -this.panFlip;
+    if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = this.panFlip * 0.2; g.connect(p); node = p; }
+    node.connect(out);
+    const ld = this.song && this.song.leadDel;
+    if (ld != null) { const dg = c.createGain(); dg.gain.value = ld; g.connect(dg); dg.connect(this.delIn); } else g.connect(this.delIn);
+    fl.type = 'lowpass'; fl.Q.value = 2; fl.frequency.setValueAtTime(9000 * bright, t); fl.frequency.exponentialRampToValueAtTime(Math.max(500, 2600 * bright), t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.075 * vol, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0008, t + d);
+    const sq = c.createOscillator(); sq.type = 'square'; sq.frequency.value = f; const sqg = c.createGain(); sqg.gain.value = 0.55; sq.connect(sqg); sqg.connect(fl);
+    const o = c.createOscillator(), m = c.createOscillator(), mg = c.createGain(), og = c.createGain();
+    o.type = 'sine'; o.frequency.value = f * 2; m.type = 'sine'; m.frequency.value = f * 7;
+    mg.gain.setValueAtTime(f * 2.2, t); mg.gain.exponentialRampToValueAtTime(f * 0.08, t + d); m.connect(mg); mg.connect(o.frequency);
+    og.gain.value = 0.7; o.connect(og); og.connect(fl); fl.connect(g);
+    for (const x of [sq, o, m]) { x.start(t); x.stop(t + d + 0.02); }
+  },
+  // metal guitar: root + fifth + octave from detuned saws, driven hard into a clipper, then a speaker-cab style
+  // band (high-pass 90 Hz, low-pass ~3.2 kHz with a mid scoop). muted = palm-muted: darker, short and tight.
+  chug(t, f, dur, out, muted, gv = 1) {
+    const A = Audio2, c = A.ctx;
+    if (!this.gtrCurve) { const n = 2048, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(9 * x) * 0.9 + 0.1 * Math.tanh(30 * x); } this.gtrCurve = cv; }
+    const pre = c.createBiquadFilter(), drive = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), scoop = c.createBiquadFilter(), g = c.createGain();
+    pre.type = 'lowpass'; pre.Q.value = 0.8;
+    if (muted) { pre.frequency.setValueAtTime(2200, t); pre.frequency.exponentialRampToValueAtTime(520, t + 0.09); } else pre.frequency.setValueAtTime(5000, t);
+    drive.gain.value = 3.2; ws.curve = this.gtrCurve; ws.oversample = '2x';
+    hp.type = 'highpass'; hp.frequency.value = 110; lp.type = 'lowpass'; lp.frequency.value = 4800; lp.Q.value = 0.9;
+    scoop.type = 'peaking'; scoop.frequency.value = 450; scoop.Q.value = 1.0; scoop.gain.value = -6;
+    const pres = c.createBiquadFilter(); pres.type = 'peaking'; pres.frequency.value = 2400; pres.Q.value = 0.8; pres.gain.value = 9;
+    const end = t + dur, vol = (muted ? 0.75 : 0.6) * gv;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.004);
+    if (muted) g.gain.exponentialRampToValueAtTime(0.001, end); else { g.gain.setValueAtTime(vol * 0.85, end - 0.03); g.gain.linearRampToValueAtTime(0.0001, end); }
+    pre.connect(drive); drive.connect(ws); ws.connect(hp); hp.connect(scoop); scoop.connect(pres); pres.connect(lp); lp.connect(g); g.connect(out);
+    for (const [mul, det] of [[1, -9], [1, 9], [1.4983, -6], [1.4983, 6], [2, 0]]) {
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f * mul; o.detune.value = det + (Math.random() - 0.5) * 4;
+      o.connect(pre); o.start(t); o.stop(end + 0.02);
+    }
+    // sub weight under the chug (bypasses the distortion)
+    const so = c.createOscillator(), sg = c.createGain(); so.type = 'sine'; so.frequency.value = f / 2;
+    sg.gain.setValueAtTime(0.0001, t); sg.gain.linearRampToValueAtTime(Math.max(0.0001, (this.song && this.song.gtrSub != null ? this.song.gtrSub : 0.1) * gv), t + 0.004); sg.gain.exponentialRampToValueAtTime(0.001, end + 0.04);
+    so.connect(sg); sg.connect(out); so.start(t); so.stop(end + 0.06);
+  },
   bass(t, f, dur, type, out, vol = 1) {
     const A = Audio2, c = A.ctx, g0 = c.createGain(), g = c.createGain(), fl = c.createBiquadFilter(); fl.type = 'lowpass';
     g0.gain.value = vol; g.connect(g0);
@@ -1017,6 +2339,11 @@ const Music = {
       os.push([c.createOscillator(), 'sawtooth', f, -14, 0.5], [c.createOscillator(), 'sawtooth', f, 14, 0.5], [c.createOscillator(), 'sine', f / 2, 0, 0.7]);
       fl.Q.value = 1.5; fl.frequency.setValueAtTime(this.cf(260), t); fl.frequency.linearRampToValueAtTime(this.cf(700), t + dur * 0.5); fl.frequency.linearRampToValueAtTime(this.cf(320), end);
       g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.3, t + 0.03); g.gain.setValueAtTime(0.27, t + dur * 0.8); g.gain.linearRampToValueAtTime(0.0001, end);
+    } else if (type === 'roll') { // hardtek rolling bass: saw + sine sub, short punchy pluck between kicks
+      const rs = (this.song && this.song.rollSub) || [0.5, 0.45];
+      os.push([c.createOscillator(), 'sawtooth', f, -6, 0.6], [c.createOscillator(), 'sawtooth', f, 6, 0.6], [c.createOscillator(), 'sine', f * rs[0], 0, rs[1]]);
+      fl.Q.value = 5; fl.frequency.setValueAtTime(this.cf(2600), t); fl.frequency.exponentialRampToValueAtTime(this.cf(320), t + Math.max(0.04, dur * 0.9));
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.25, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, end);
     } else { // pulse / acid: saw + square sub-octave, plucky filter envelope
       const acid = type === 'acid';
       os.push([c.createOscillator(), 'sawtooth', f, 0, 1], [c.createOscillator(), 'square', f / 2, 0, 0.45]);
@@ -1029,6 +2356,7 @@ const Music = {
   },
   pad(t, freqs, dur, out, kind = 'saw') {
     const A = Audio2, c = A.ctx, choir = kind === 'choir';
+    if (kind === 'dark') return this.darkPad(t, freqs, dur, out);
     const fl = c.createBiquadFilter(); fl.type = choir ? 'bandpass' : 'lowpass';
     if (choir) { fl.frequency.setValueAtTime(650, t); fl.frequency.linearRampToValueAtTime(1050, t + dur * 0.5); fl.frequency.linearRampToValueAtTime(700, t + dur); fl.Q.value = 2.2; }
     else { fl.Q.value = 1.2; fl.frequency.setValueAtTime(this.cf(600), t); fl.frequency.linearRampToValueAtTime(this.cf(2200), t + dur * 0.5); fl.frequency.linearRampToValueAtTime(this.cf(900), t + dur); }
@@ -1041,6 +2369,21 @@ const Music = {
       if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = side * 0.55; o.connect(p); p.connect(fl); } else o.connect(fl);
       side = -side; o.start(t); o.stop(t + dur + 0.7);
     }
+  },
+  // low dark pad: detuned saws plus a sub-octave square, through a low, slowly breathing resonant filter; it holds
+  // across the bar line (each chord overlaps the next) so it reads as one continuous dark bed under the track
+  darkPad(t, freqs, dur, out, gm = 1, open = 1) {
+    const c = Audio2.ctx, fl = c.createBiquadFilter(), g = c.createGain(), lvl = gm * (this.song.padGain || 1) * 0.05 * 3 / freqs.length;
+    fl.type = 'lowpass'; fl.Q.value = 4; fl.frequency.setValueAtTime(260 * open, t); fl.frequency.linearRampToValueAtTime(520 * open, t + dur * 0.6); fl.frequency.linearRampToValueAtTime(300 * open, t + dur + 0.3);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(lvl, t + 0.12); g.gain.setValueAtTime(lvl, t + dur); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.35);
+    fl.connect(g); g.connect(out); g.connect(this.rev);
+    let side = -1;
+    for (const f of freqs) for (const det of [-14, 0, 13]) {
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
+      if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = side * 0.6 * (det ? 1 : 0); o.connect(p); p.connect(fl); } else o.connect(fl);
+      side = -side; o.start(t); o.stop(t + dur + 0.4);
+    }
+    const sq = c.createOscillator(), sg = c.createGain(); sq.type = 'square'; sq.frequency.value = freqs[0] / 2; sg.gain.value = this.song.padSub != null ? this.song.padSub : 0.5; sq.connect(sg); sg.connect(fl); sq.start(t); sq.stop(t + dur + 0.4);
   },
   // brass stab: a saw chord slammed through a fast filter envelope (Carpenter-style)
   stab(t, freqs, dur, out) {
@@ -1067,7 +2410,7 @@ const Music = {
     const o = c.createOscillator(), fl = c.createBiquadFilter(); o.type = inst === 'saw' ? 'sawtooth' : 'square'; o.frequency.value = f;
     fl.type = 'lowpass'; fl.Q.value = 4; fl.frequency.setValueAtTime(this.cf(3600), t); fl.frequency.exponentialRampToValueAtTime(this.cf(500), t + Math.min(0.18, len));
     const d = Math.max(0.08, Math.min(0.22, len * 0.9));
-    g.gain.setValueAtTime(0.055, t); g.gain.exponentialRampToValueAtTime(0.0008, t + d);
+    g.gain.setValueAtTime(0.055 * ((this.song && this.song.arpGain) || 1), t); g.gain.exponentialRampToValueAtTime(0.0008, t + d);
     o.connect(fl); fl.connect(g); o.start(t); o.stop(t + d + 0.02);
   },
   harp(t, f, out, vol = 0.07) { // harpsichord-ish pluck: bright saw through a fast-closing filter
@@ -1100,7 +2443,7 @@ const Music = {
     const from = glide && this.lastLeadF ? this.lastLeadF : f; this.lastLeadF = f;
     const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = 3;
     fl.frequency.setValueAtTime(this.cf(1200), t); fl.frequency.linearRampToValueAtTime(this.cf(4200), t + 0.03); fl.frequency.setTargetAtTime(this.cf(2400), t + 0.05, 0.2);
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.07, t + 0.015); g.gain.setValueAtTime(0.06, t + dur * 0.85); g.gain.exponentialRampToValueAtTime(0.0008, t + dur + 0.1);
+    const lg = (this.song && this.song.leadGain) || 1, g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.07 * lg, t + 0.015); g.gain.setValueAtTime(0.06 * lg, t + dur * 0.85); g.gain.exponentialRampToValueAtTime(0.0008, t + dur + 0.1);
     const vib = c.createOscillator(); vib.frequency.value = 5.4; const vg = c.createGain(); vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(18, t + Math.min(0.5, dur)); vib.connect(vg);
     for (const [ty, mul, det, v] of [['sawtooth', 1, -11, 0.5], ['sawtooth', 1, 11, 0.5], ['square', 0.5, 0, 0.35]]) {
       const o = c.createOscillator(), og = c.createGain(); o.type = ty; o.detune.value = det; og.gain.value = v;

@@ -159,6 +159,17 @@ const TERMINALS = {
   safe_note: term('NOTE ON THE SAFE ROOM WALL', ['Pinned with a scalpel, in Marrow\'s neat hand:\n"Rook, if the courier wakes up, tell them before I do. You owe them that."']),
   pump_plaque: term('BRASS PLAQUE', ['LAZARUS PUMP 3.\nCOMMISSIONED YEAR -1.\nNOBODY DIES HERE.', 'Underneath, scratched with something sharp, in Bloomborn script that glows faintly:\nSHE WAS SEVENTEEN.']),
   pipe_scratch: term('SCRATCHED INTO A PIPE', ['"Hush now, the rain is only rain."\n\n(Somebody hummed while they carved this. The grooves are uneven, like a tune.)']),
+  // pirate radio sets: retune the area music to one of the spare tracks (combat still cuts in, then returns here)
+  radio: () => {
+    const ST = [['grind', 'KESSLER 88.1 // GRIND'], ['industrial', 'IRONWORKS 91.4 // INDUSTRIAL'], ['void', 'UNDERCROFT 94.0 // VOID'], ['dnb', 'GUTTER BASS 97.7 // FIGHT'], ['rave', 'STATIC RAVE 101.3 // RAVE']];
+    const local = Game.level.def.music, now = Music.name === 'combat' ? Music.home : Music.name, cur = ST.find(x => x[0] === now);
+    const tune = id => { Audio2.play('terminal'); Music.play(id, 1.2); };
+    return { name: 'PIRATE RADIO', voice: 'terminal', start: 'a', nodes: { a: {
+      text: () => 'A battered set wired to a car battery, dial lit amber. NOW PLAYING: ' + (cur ? cur[1] : 'LOCAL FEED') + '.',
+      opts: [{ t: 'Back to the local feed.', show: () => now !== local, act: () => tune(local) },
+        ...ST.filter(x => x[0] !== now).map(x => ({ t: 'Tune to ' + x[1] + '.', act: () => tune(x[0]) })),
+        D.bye('Leave it.')] } } };
+  },
   lantern_radio: () => ({ name: 'LANTERN RADIO // RELAY 3', voice: 'terminal', start: 'a', nodes: {
     a: { text: () => Game.flags.okoro_called ? 'RELAY 3: LINE OPEN. Okoro is on her way down. She asked for a lantern and her good shoes.' : 'A Lantern relay box, hung from a pipe with a chalked lantern on it. Old Wen\'s frequency, straight to the clinic.', opts: [
       { t: 'Call the clinic. Tell Okoro about Juno.', show: () => !!Game.flags.juno_known && !Game.flags.okoro_called && !Game.flags.mother_killed, go: 'b', act: () => Story.callOkoro() },

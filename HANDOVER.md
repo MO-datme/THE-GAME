@@ -86,9 +86,13 @@ node tools/build.js            -> embeds them as ART_DATA in dist/index.html
 
 ## Open items and ideas
 
-- **Two sprites.** Tally's rotation cell touches the top of its source by 2px, which is negligible. The Trooper's front attack frame has no muzzle flash, because the frame filter rejected the flashy ones.
-- **Walls under shake.** The camera-in-wall fix is checked by maths only. Play-test sprinting and dashing into corners, especially on ultrawide screens, where the near plane is wider.
-- **Gun size.** The 2D guns are sized from `max(1.25*halfH, 1.05*halfW)`. Very tall or narrow windows may want a different balance.
-- **HUD overlap.** The weapon HUD panel covers part of the gun's lower arm, which is fine but could be nudged.
+Done on branch `neon-rot-polish` (2026-12-18):
+- **Camera clipping.** Tested with `tools/rd/cliptest.js`. Walls were fine, but the ceiling clearance (0.07) was smaller than the near plane at wide FOV plus the dash kick (up to ~0.15), so looking up under low ceilings clipped. Clearance and wall radius now follow the live near-plane size in `updateCamera`.
+- **Gun size.** `pose2d` now sizes from screen height (the 16:9 look, 1.87 x halfH) with a gentle aspect ease, capped by width on tall windows. Ultrawide no longer covers the crosshair.
+- **HUD overlap.** The weapon panel background drops to 0.4 alpha while 2D guns are on, so the arm reads through.
+- **Trooper flash.** `Art.MUZZLE` draws the procedural flash on generated attack frames that lack one.
+
+Still open:
+- **Tally.** Its rotation cell touches the top of its source by 2px, which is negligible.
 - **Remaining budget.** About $5.60 could go to idle or death animations for bosses, or to more NPC headshot variety.
-- **Merging.** PR #2 merges into `neon-rot-v3` (PR #1). Merge PR #1 into the default branch after that, or retarget PR #2.
+- **Merging.** `neon-rot-polish` (PR #3) merges into PR #2's branch, which merges into `neon-rot-v3` (PR #1), which merges into `main`.

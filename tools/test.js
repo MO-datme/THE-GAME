@@ -1,4 +1,5 @@
 const puppeteer = require('/tmp/npm3/node_modules/puppeteer-core');
+require('fs').mkdirSync('/tmp/shots/vm', { recursive: true }); require('./testlib').watchdog(400);
 const path = require('path');
 (async () => {
   const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new',

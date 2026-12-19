@@ -1,20 +1,21 @@
 // UI test for w6: title, creation, comms, overlays, HUD juice, factions, journal, settings, shop, epilogue.
-const puppeteer = require('/tmp/npm3/node_modules/puppeteer-core');
+const { launch, fastMode, shooter, outDir, watchdog } = require('./testlib');
+watchdog(420);
 const path = require('path'), fs = require('fs');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const OUT = '/tmp/shots_w6';
+const OUT = outDir('ui');
 fs.mkdirSync(OUT, { recursive: true });
 (async () => {
-  const browser = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await launch();
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 720 });
   const logs = [];
   page.on('console', m => { if (!m.text().includes('GPU stall')) logs.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', e => logs.push('PAGEERROR: ' + e.message));
-  await page.goto('file://' + path.join(__dirname, '..', 'dist', 'index.html'));
+  await page.goto('file://' + path.join(__dirname, '..', 'dist', 'index.html')); await new Promise(r => setTimeout(r, 3000)); await fastMode(page);
   await sleep(3000);
   const ev = async (code) => { try { return await page.evaluate(code); } catch (e) { return 'EVAL ERR: ' + e.message; } };
-  const shot = async n => { await page.evaluate(`HUDFX.wipeT=1`); await sleep(350); return page.screenshot({ path: `${OUT}/${n}.png` }); };
+  const shot = shooter(page, OUT, `HUDFX.wipeT=1`);
   const key = async k => { await page.keyboard.press(k); await sleep(80); };
   await ev(`Input.requestLock=()=>{}; Game.noLockHint=true; Audio2.unlock();`);
   // stub (test only): mocks for w1/w2 APIs absent in this copy, and gameplay pause while Overlay.blocking

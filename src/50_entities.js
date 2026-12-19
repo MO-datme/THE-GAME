@@ -141,7 +141,7 @@ class Enemy extends Ent {
     if (this.ally && (src === 'player' || src === 'ally')) return 0; // no friendly fire on allies
     if (this.dormant) { if (this.friendly || Game.flags.mother_calm) return 0; Game.wakeBoss(); }
     let res = this.T.res[dtype] || 0;
-    let d = amt * (1 - res);
+    let d = amt * (1 - res) * (this.corrode > 0 ? 1.25 : 1);   // acid-corroded flesh takes +25%
     d = Math.max(1, Math.round(d));
     this.hp -= d; this.flash = 1; this.lastSrc = src;
     const kill = this.hp <= 0;
@@ -205,7 +205,7 @@ class Enemy extends Ent {
     if (byPlayer && P.has('bloodlust')) Game.heal(6, true);
     if (byPlayer && P.has('overcharge') && opts.dtype === 'energy') Game.explode(this.x, this.y, this.z + 0.4, 1.6, 30, 'player', false, 0x40e0ff);
     const c = this.T.creds; if (c[1] > 0) { const n = randi(c[0], c[1]); if (n > 0) Game.spawnPickup(this.x + rand(-0.2, 0.2), this.y + rand(-0.2, 0.2), { creds: n }); }
-    const AMT = { bullets: 12, shells: 4, cells: 25, grenades: 2, gel: 15 };
+    const AMT = { bullets: 12, shells: 4, cells: 25, grenades: 2, gel: 15, acid: 20, goo: 4, spores: 2 };
     for (const [what, ch] of this.T.drops) if (Math.random() < ch * (Game.difficulty === 0 ? 1.3 : 1) * (AMMO[what] ? PACE.ammoDropMul : 1)) {
       if (AMMO[what]) Game.spawnPickup(this.x + rand(-0.3, 0.3), this.y + rand(-0.3, 0.3), { ammo: what, n: AMT[what] });
       else Game.spawnPickup(this.x + rand(-0.3, 0.3), this.y + rand(-0.3, 0.3), { item: what });
@@ -272,6 +272,10 @@ class Enemy extends Ent {
     // threshold in the sprite shader) so friendlies never read as glowing silhouettes
     this.mesh.material.uniforms.uFlash.value = this.ally ? this.flash * 0.3 : Math.max(this.flash * 0.8, tele);
     if (this.dead) { this.z = L.floorAt(this.x, this.y); this.zOff = 0; this.setLight(); this.place(); return; }
+    if (this.corrode > 0 || this.slow > 0) {   // bio weapon status: acid fizz / goo drip
+      this.corrode = Math.max(0, (this.corrode || 0) - dt); this.slow = Math.max(0, (this.slow || 0) - dt);
+      if (Math.random() < dt * 9) Game.particle(this.x + rand(-this.r, this.r), this.y + rand(-this.r, this.r), this.z + rand(0.2, this.h), 0, 0, this.slow > 0 ? -0.6 : 0.5, this.slow > 0 ? [0.85, 0.3, 0.7] : [0.75, 1, 0.15], 0.05, MAT.FX, 0.5, this.slow > 0 ? 4 : -0.5);
+    }
     if (this.dot > 0) { this.dot -= dt; this.dotTick = (this.dotTick || 0) + dt; if (this.dotTick > 0.5) { this.dotTick = 0; this.damage(this.dotDps * 0.5, 'toxic', 'player'); if (this.dead) return; } }
     this.flinch = Math.max(0, this.flinch - dt); this.coverCd -= dt; this.leapCd -= dt; this.hunt = Math.max(0, this.hunt - dt);
     // knockback slide
@@ -480,6 +484,7 @@ class Enemy extends Ent {
   applyFrame(f) { this.frame = f; } // texture is chosen per view in updateView()
   moveDir(mx, my, sp, dt, push = false) {
     const L = Game.level;
+    if (this.slow > 0 && !push) sp *= 0.45;   // stuck in gut goo
     const nx = this.x + mx * sp * dt, ny = this.y + my * sp * dt;
     let moved = false;
     if (Game.canStand(nx, this.y, this.r, this.z, this)) { this.x = nx; moved = true; }
@@ -632,6 +637,8 @@ const WALKER_RUMORS = ['Shamblers in the depot again. They like the dark and the
 const SKINS = ['#5a3626', '#7a4a32', '#a06a48', '#c89070', '#e0b898', '#b89a80', '#8aa080', '#9a80a8'];
 const CLOTH = ['#2a3040', '#3a2a30', '#40506a', '#5a4030', '#2a4a3a', '#c04060', '#d07020', '#3090b0', '#6a3a8a', '#808890', '#a0a040', '#e0e0e0', '#202024'];
 const ACC = ['#40e0ff', '#ff4fb0', '#ffc040', '#a8ff3c', '#ff5040', '#c070ff', '#f0f0f0'];
+// names of the generated crowd archetypes crowd_0..7 (tools/rd/manifest.py CROWD, same order)
+const CROWD_NAMES = ['Dock Hand', 'Courier', 'Scrap Picker', 'Off-Shift Nurse', 'Night Vendor', 'Vat Worker', 'Street Kid', 'Bloom-Touched Local'];
 function makeWalkerDef(seed) {
   const r = mulberry(strHash(seed)), pk = a => a[Math.floor(r() * a.length)];
   const spr = { kind: 'humanoid', skin: pk(SKINS), cloth: pk(CLOTH), cloth2: pk(['#202024', '#2a2a30', '#303848', '#3a3028', '#1a2028']), bulk: 0.8 + r() * 0.45, hunch: r() < 0.25 ? r() * 0.2 : 0, headShape: pk(['box', 'wedge', 'skull', 'long', 'dome']), eyes: '#141414', head: 0.92 + r() * 0.2 };
@@ -647,7 +654,10 @@ function makeWalkerDef(seed) {
   if (r() < 0.1) { spr.spots = '#c0ff60'; spr.eyes = '#d0ff80'; }
   const vb = pk(VOICES_CROWD);
   const voiceProf = Object.assign({}, vb, { base: vb.base * (0.78 + r() * 0.5), formant: (vb.formant || 1) * (0.88 + r() * 0.3), speed: 12 + r() * 8, seed: seed, vib: r() * 0.03, breath: r() * 0.3, gruff: r() < 0.3 ? r() * 0.4 : 0 });
-  return { name: pk(WALKER_NAMES), voice: 'citizen1', voiceProf, dialog: 'walker', walk: true, scale: 0.92 + r() * 0.14, spr };
+  // with generated crowd art, the walker is one of those archetypes and takes its name; otherwise the procedural look above
+  const crowd = typeof Art !== 'undefined' ? CROWD_NAMES.map((_, i) => i).filter(i => Art.img['spr_crowd_' + i]) : [];
+  const ci = crowd.length ? crowd[Math.floor(r() * crowd.length)] : -1;
+  return { name: ci >= 0 ? CROWD_NAMES[ci] : pk(WALKER_NAMES), art: ci >= 0 ? 'crowd_' + ci : null, voice: 'citizen1', voiceProf, dialog: 'walker', walk: true, scale: ci >= 0 ? 0.95 + r() * 0.08 : 0.92 + r() * 0.14, spr };
 }
 
 class NPC extends Ent {
@@ -712,7 +722,10 @@ class NPC extends Ent {
       }
     }
     // where to look: the player when talking/close, the chat partner, else glance around now and then
-    if (talking || (!moving && pd2 < 2.5 * 2.5)) this.faceT = Math.atan2(p.y - this.y, p.x - this.x);
+    // track the player only while talking; a nearby player gets one glance, then the NPC holds that facing (before, NPCs
+    // kept turning to face the player as they circled them, so side and back views never showed)
+    if (pd2 > 4 * 4) this.greeted = false;
+    if (talking || (!moving && pd2 < 2.2 * 2.2 && !this.greeted)) { this.faceT = Math.atan2(p.y - this.y, p.x - this.x); if (!talking) { this.greeted = true; this.lookT = rand(4, 8); } }
     else if (this.chatT > 0 && this.chatW) this.faceT = Math.atan2(this.chatW.y - this.y, this.chatW.x - this.x);
     else if (!moving) { this.lookT -= dt; if (this.lookT <= 0) { this.lookT = rand(1.8, 5.5); this.faceT = Math.random() < 0.3 && this.homeA !== undefined ? this.homeA : this.faceA + rand(0.5, 1.6) * (Math.random() < 0.5 ? -1 : 1); } }
     if (this.homeA === undefined && !this.walk) this.homeA = this.faceA;
@@ -737,13 +750,14 @@ class Pickup extends Ent {
     super('pickup', x, y);
     this.data = data; this.r = 0.3; this.t = rand(0, TAU);
     let icon = 'crate', mat = MAT.PICKUP;
-    if (data.item) icon = { medkit: 'medkit', stim: 'stim', antitox: 'antitox', battery: 'battery', key_depot: 'key', key_drain: 'key', card_helix: 'key', crate_meds: 'medcrate', bip: 'drone', sample: 'sample', song: 'stone', ledger: 'book', dataspike: 'spike' }[data.item] || 'crate';
+    if (data.item) icon = { medkit: 'medkit', stim: 'stim', antitox: 'antitox', battery: 'battery', key_depot: 'key', key_drain: 'key', card_helix: 'key', crate_meds: 'medcrate', bip: 'drone', sample: 'sample', song: 'stone', ledger: 'book', dataspike: 'spike', casebook: 'book', culture: 'sample', evergreen: 'sample', exec_code: 'spike', badge: 'key' }[data.item] || (/^shard\d/.test(data.item) ? 'spike' : 'crate');
     else if (data.ammo) icon = data.ammo; else if (data.creds) icon = 'creds'; else if (data.weapon) icon = 'w_' + data.weapon;
     else if (data.armor) icon = ARMOR[data.armor].slot === 'head' ? 'helmet' : 'armor';
     const big = data.item === 'crate_meds';
     const wi = data.weapon && typeof Art !== 'undefined' && Art.icon(data.weapon);   // generated weapon art keeps its aspect
     const pw = wi ? 0.62 : big ? 0.5 : 0.34, ph = wi ? Math.min(0.4, 0.62 * wi.naturalHeight / wi.naturalWidth) : pw;
-    this.mesh = makeSprite(Sprites.icon(icon), pw, ph, mat);
+    const it = Sprites.icon(icon), ia = !wi && it.aspect;   // generated item art keeps its aspect too
+    this.mesh = makeSprite(it, ia ? pw * Math.min(1, ia) * 1.15 : pw, ia ? pw / Math.max(1, ia) * 1.15 : ph, mat);
     this.mesh.material.uniforms.uFull.value = 0.6;
   }
   update(dt) {
@@ -773,7 +787,8 @@ class Prop extends Ent {
     this.hp = data.explode ? 18 : 0;
     const icon = data.prop === 'barrel' && Game.level.def.id === 'rustline' ? 'barrelR' : data.prop;
     const mat = data.prop === 'fire' ? MAT.FX : data.prop === 'pod' ? MAT.BLOOM : data.prop === 'terminal' ? MAT.METAL : data.prop === 'body' ? MAT.GORE : MAT.WALL;
-    this.mesh = makeSprite(Sprites.icon(icon), w, h, mat);
+    const it = Sprites.icon(icon);   // generated prop art: keep the height, take the width from its aspect
+    this.mesh = makeSprite(it, it.aspect ? Math.min(w * 1.6, h * it.aspect) : w, h, mat);
     if (data.prop === 'fire' || data.prop === 'lamp') this.mesh.material.uniforms.uFull.value = 1;
     this.t = rand(0, 10);
     this.z = Game.level.floorAt(x, y);

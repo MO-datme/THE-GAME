@@ -391,9 +391,9 @@ const UIS = {
     for (let i = 0; i < Game.msgs.length; i++) {
       const m = Game.msgs[i], k = clamp(m.t > 5 ? 1 - (m.t - 5) : 1, 0, 1), fs = 13 * u;
       const tw = HD.measure(m.text, fs, 600);
-      g.fillStyle = HD.css(0, 0.42 * k); g.fillRect(L.m, my, tw + 20 * u, 20 * u);
-      HD.rect(L.m, my, 2 * u, 20 * u, m.col, Math.max(0.2, k));
-      HD.txt(m.text, L.m + 10 * u, my + 10.5 * u, fs, m.col, Math.max(0.2, k), 'left', 600, 0, 0, 0, false);
+      HD.plateP(L.m, my, tw + 22 * u, 20 * u, 10 * u, 8 * u, 'br'); g.fillStyle = HD.css(0x02060a, 0.55 * k); g.fill(); g.lineWidth = 1; g.strokeStyle = HD.css(m.col, 0.35 * k); g.stroke();
+      HD.circle(L.m + 6 * u, my + 10 * u, 2.2 * u, m.col, Math.max(0.2, k));
+      HD.txt(m.text, L.m + 13 * u, my + 10.5 * u, fs, m.col, Math.max(0.2, k), 'left', 600, 0, 0, 0, false);
       my += 23 * u;
     }
     // ---- boss bar ----
@@ -412,7 +412,7 @@ const UIS = {
     const G1 = 0x7affb0;
     // --- left: vitals ---
     const vx = L.vx, vy = L.vy, vw = L.vw, vh = L.vh;
-    HD.panel(vx, vy, vw, vh, 0x40ffa0, 0x020a07, 0.62, { r: 4 * u, edge: 0.18 });
+    HD.plate(vx, vy, vw, vh, 0x40ffa0, 0x020a07, 0.66, { at: 'tr', label: 'VITALS' });
     const mh = P.maxHp(), hf = clamp(p.hp / mh, 0, 1), hc = hf > 0.6 ? G1 : hf > 0.3 ? C.amber : C.red;
     const xn = P.xpNext(p.level), lvlUp = p.statPoints + p.perkPoints > 0;
     // row 1: level + xp
@@ -452,7 +452,7 @@ const UIS = {
     this.compass();
     // --- right: weapon + ammo, ability, creds, meds ---
     const wx = L.wx, wy = L.wy, ww = L.vw;
-    HD.panel(wx, wy, ww, vh, 0x40e0ff, 0x02070a, 0.62, { r: 4 * u, edge: 0.18 });
+    HD.plate(wx, wy, ww, vh, 0x40e0ff, 0x02070a, VM.use2d && VM.use2d() ? 0.46 : 0.66, { at: 'tl', label: 'ARMS', labelRight: true });   // lighter over the 2D gun's arm
     const w = Weap.cur(), R0 = wx + ww - 12 * u;
     if (w) {
       const Wd = WEAPONS[w.id];
@@ -484,7 +484,9 @@ const UIS = {
     const cw = L.cw, x0 = L.cx, y = L.cy, half = Math.PI * 0.55;
     const G1 = 0x7affb0, GD = 0x2a6a50;
     const bg = g.createLinearGradient(x0, 0, x0 + cw, 0); bg.addColorStop(0, HD.css(0x020806, 0)); bg.addColorStop(0.15, HD.css(0x020806, 0.6)); bg.addColorStop(0.85, HD.css(0x020806, 0.6)); bg.addColorStop(1, HD.css(0x020806, 0));
-    g.fillStyle = bg; g.fillRect(x0, y - 22 * u, cw, 40 * u);
+    g.fillStyle = bg; HD.rr(x0, y - 22 * u, cw, 40 * u, 20 * u); g.fill();
+    { const eg = g.createLinearGradient(x0, 0, x0 + cw, 0); eg.addColorStop(0, HD.css(G1, 0)); eg.addColorStop(0.3, HD.css(G1, 0.25)); eg.addColorStop(0.7, HD.css(G1, 0.25)); eg.addColorStop(1, HD.css(G1, 0));
+      g.strokeStyle = eg; g.lineWidth = 1; HD.rr(x0 + 0.5, y - 21.5 * u, cw - 1, 39 * u, 19.5 * u); g.stroke(); }
     const lg = g.createLinearGradient(x0, 0, x0 + cw, 0); lg.addColorStop(0, HD.css(G1, 0)); lg.addColorStop(0.5, HD.css(G1, 0.55)); lg.addColorStop(1, HD.css(G1, 0));
     g.fillStyle = lg; g.fillRect(x0, y, cw, 1);
     const toX = rel => x0 + (rel / half * 0.5 + 0.5) * cw;
@@ -510,38 +512,104 @@ const UIS = {
     const hdg = Math.round(((p.a + Math.PI / 2) * 180 / Math.PI % 360 + 360) % 360);
     HD.txt(String(hdg).padStart(3, '0'), x0 + cw / 2, y + 22 * u, 10 * u, 0xb8e8d0, 0.9, 'center', 600, 1);
   },
-  // area minimap (top right): north-up, rounded glass frame
+  // area minimap (top right): north-up radar disc. Floors shaded by height, wall faces traced as glowing edges,
+  // doors (locked red), hazards, exits, pickups, people and enemies with facing, a range ring, a sweep, a
+  // bearing bezel with cardinal letters, and an edge pointer toward the nearest exit when it is off the disc.
   minimap() {
-    const Lv = Game.level, p = Game.player, L = HUDL, g = HD.g, u = HD.u;
-    const R0 = 7, n = R0 * 2 + 1, S = L.mm, ts = S / n, bx = L.mx, by = L.my;
-    HD.panel(bx, by, S, S, 0x40ffa0, 0x020806, 0.8, { r: 6 * u, edge: 0.3 });
-    HD.txt(String(Lv.def.name).toUpperCase(), bx + S, by - 9 * u, 10.5 * u, 0x7affb0, 1, 'right', 700, 0, S, 2 * u);
-    g.save(); HD.rr(bx + 2, by + 2, S - 4, S - 4, 5 * u); g.clip();
+    const Lv = Game.level, p = Game.player, L = HUDL, g = HD.g, u = HD.u, t0 = Game.t || 0;
+    const R0 = 9, n = R0 * 2 + 1, S = L.mm, ts = S / n, bx = L.mx, by = L.my, cx = bx + S / 2, cy = by + S / 2, rad = S / 2 - 3 * u;
+    const G1 = 0x7affb0, EDGE = 0x6affc0;
+    // disc body
+    g.save();
+    g.shadowColor = HD.css(0, 0.6); g.shadowBlur = 12 * u;
+    HD.circle(cx, cy, S / 2 + 4 * u, 0x020806, 0.85); g.restore();
+    const bgG = g.createRadialGradient(cx, cy, 0, cx, cy, rad); bgG.addColorStop(0, HD.css(0x07160f, 0.95)); bgG.addColorStop(1, HD.css(0x010604, 0.95));
+    g.fillStyle = bgG; g.beginPath(); g.arc(cx, cy, rad, 0, TAU); g.fill();
+    g.save(); g.beginPath(); g.arc(cx, cy, rad, 0, TAU); g.clip();
     const px = Math.floor(p.x), py = Math.floor(p.y), ox = (p.x - px - 0.5) * ts, oy = (p.y - py - 0.5) * ts;
+    const known = (tx, ty) => tx >= 0 && ty >= 0 && tx < Lv.w && ty < Lv.h && (!Game.explored || Game.explored[ty * Lv.w + tx]);
+    const open = (tx, ty) => known(tx, ty) && !Lv.T(tx, ty).solid;
+    const walls = [];
     for (let j = -R0 - 1; j <= R0 + 1; j++) for (let i = -R0 - 1; i <= R0 + 1; i++) {
-      const tx = px + i, ty = py + j;
-      if (tx < 0 || ty < 0 || tx >= Lv.w || ty >= Lv.h) continue;
-      const known = Game.explored ? Game.explored[ty * Lv.w + tx] : 1;
-      if (!known) continue;
+      const tx = px + i, ty = py + j; if (!known(tx, ty)) continue;
       const t = Lv.T(tx, ty), X = bx + (i + R0) * ts - ox, Y = by + (j + R0) * ts - oy;
-      let col, a = 1;
-      if (t.solid) { const sg = t.wall && t.wall.startsWith('sign'); col = sg ? (SIGN_COLS[t.wall] || C.pink) : 0x3a8a6c; a = sg ? 0.85 : 0.8; }
-      else if (t.doorRef) col = t.doorRef.lock ? C.red : C.amber;
-      else if (t.exit) col = C.amber;
-      else if (t.liquid || t.hurt) { col = t.hurt ? 0x80c030 : 0x3070a0; a = 0.55; }
-      else { col = t.c === null || t.c === undefined ? 0x0a1814 : 0x0f221d; a = 0.85; }
+      if (t.solid) {
+        const sg = t.wall && t.wall.startsWith('sign');
+        g.fillStyle = HD.css(sg ? (SIGN_COLS[t.wall] || C.pink) : 0x153a2e, sg ? 0.8 : 0.9); g.fillRect(X, Y, ts + 0.4, ts + 0.4);
+        if (!sg) { g.fillStyle = HD.css(0x000000, 0.35); g.fillRect(X + ts * 0.25, Y + ts * 0.25, ts * 0.5, ts * 0.5); }   // hatch core
+        walls.push([X, Y, tx, ty]);
+        continue;
+      }
+      let col, a = 0.9;
+      if (t.liquid || t.hurt) { col = t.hurt ? 0x5a9a20 : 0x1e5a8a; a = 0.55 + 0.2 * Math.sin(t0 * 3 + tx * 0.9 + ty * 0.7); }
+      else { const hgt = clamp((t.f || 0) * 0.5, -0.3, 0.6); col = mulCol(t.c === null || t.c === undefined ? 0x0d2019 : 0x123026, 1 + hgt); }
       g.fillStyle = HD.css(col, a); g.fillRect(X, Y, ts + 0.4, ts + 0.4);
+      if ((tx + ty) % 2 === 0) { g.fillStyle = HD.css(0xffffff, 0.018); g.fillRect(X, Y, ts, ts); }   // checker grain
+      if (t.doorRef) { const dc = t.doorRef.lock ? C.red : C.amber, op = t.doorRef.open || 0, hz = open(tx - 1, ty) && open(tx + 1, ty);
+        g.fillStyle = HD.css(dc, 0.95 - op * 0.5); if (hz) g.fillRect(X + ts * 0.42, Y, ts * 0.16, ts); else g.fillRect(X, Y + ts * 0.42, ts, ts * 0.16); }
+      if (t.exit) { const pu = 0.5 + 0.5 * Math.sin(t0 * 4); g.strokeStyle = HD.css(C.amber, 0.5 + 0.4 * pu); g.lineWidth = 1.2 * u; g.strokeRect(X + 1.5, Y + 1.5, ts - 3, ts - 3); }
     }
-    const mark = (e, col, r) => { const X = bx + S / 2 + (e.x - p.x) * ts, Y = by + S / 2 + (e.y - p.y) * ts; HD.circle(X, Y, r, col, 1); };
-    for (const nn of Game.npcs) if (!nn.dead && !nn.remove) mark(nn, 0x40e8ff, 2.6 * u);
-    for (const e of Game.enemies) if (!e.dead && !e.dormant && !e.friendly && e.state !== 'idle') mark(e, C.red, 2.8 * u);
-    // view cone + player arrow
-    const cx = bx + S / 2, cy = by + S / 2, fov = 0.75;
-    const cg = g.createRadialGradient(cx, cy, 0, cx, cy, S * 0.45); cg.addColorStop(0, HD.css(0xffffff, 0.16)); cg.addColorStop(1, HD.css(0xffffff, 0));
-    g.fillStyle = cg; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, S * 0.45, p.a - fov, p.a + fov); g.closePath(); g.fill();
+    // faint grid
+    g.strokeStyle = HD.css(G1, 0.045); g.lineWidth = 1; g.beginPath();
+    for (let k = -R0 - 1; k <= R0 + 1; k++) { const X = bx + (k + R0) * ts - ox, Y = by + (k + R0) * ts - oy; g.moveTo(X, by); g.lineTo(X, by + S); g.moveTo(bx, Y); g.lineTo(bx + S, Y); }
+    g.stroke();
+    // wall faces: glowing edges wherever a wall meets explored floor
+    g.save(); g.shadowColor = HD.css(EDGE, 0.9); g.shadowBlur = 4 * u; g.strokeStyle = HD.css(EDGE, 0.85); g.lineWidth = Math.max(1, 1.2 * u); g.lineCap = 'round'; g.beginPath();
+    for (const [X, Y, tx, ty] of walls) {
+      if (open(tx, ty - 1)) { g.moveTo(X, Y); g.lineTo(X + ts, Y); }
+      if (open(tx, ty + 1)) { g.moveTo(X, Y + ts); g.lineTo(X + ts, Y + ts); }
+      if (open(tx - 1, ty)) { g.moveTo(X, Y); g.lineTo(X, Y + ts); }
+      if (open(tx + 1, ty)) { g.moveTo(X + ts, Y); g.lineTo(X + ts, Y + ts); }
+    }
+    g.stroke(); g.restore();
+    const at = (e) => [cx + (e.x - p.x) * ts, cy + (e.y - p.y) * ts];
+    // pickups: small yellow diamonds
+    for (const pk of Game.pickups || []) { if (pk.remove || pk.dead) continue; const [X, Y] = at(pk); if (Math.hypot(X - cx, Y - cy) > rad) continue; g.save(); g.translate(X, Y); g.rotate(Math.PI / 4); g.fillStyle = HD.css(0xffe070, 0.85); g.fillRect(-1.6 * u, -1.6 * u, 3.2 * u, 3.2 * u); g.restore(); }
+    // view cone
+    const fov = 0.75, cg = g.createRadialGradient(cx, cy, 0, cx, cy, rad * 0.95); cg.addColorStop(0, HD.css(0xffffff, 0.18)); cg.addColorStop(1, HD.css(0xffffff, 0));
+    g.fillStyle = cg; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, rad * 0.95, p.a - fov, p.a + fov); g.closePath(); g.fill();
+    // radar sweep
+    const sw = (t0 * 1.6) % TAU, sg2 = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    sg2.addColorStop(0, HD.css(G1, 0.12)); sg2.addColorStop(1, HD.css(G1, 0.02));
+    g.fillStyle = sg2; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, rad, sw - 0.5, sw); g.closePath(); g.fill();
+    HD.line(cx, cy, cx + Math.cos(sw) * rad, cy + Math.sin(sw) * rad, G1, 0.35, 1);
+    // range rings
+    g.setLineDash([2 * u, 3 * u]); HD.circle(cx, cy, rad * 0.5, G1, 0.18, 1); g.setLineDash([]);
+    // people (cyan, with a facing tick) and hostiles (red arrows; unalerted ones dim orange)
+    for (const nn of Game.npcs) if (!nn.dead && !nn.remove) {
+      const [X, Y] = at(nn); if (Math.hypot(X - cx, Y - cy) > rad) continue;
+      HD.circle(X, Y, 3.2 * u, 0x003040, 0.9); HD.circle(X, Y, 2.3 * u, 0x40e8ff, 1);
+      if (nn.faceA !== undefined) HD.line(X, Y, X + Math.cos(nn.faceA) * 4.5 * u, Y + Math.sin(nn.faceA) * 4.5 * u, 0x40e8ff, 0.8, 1);
+    }
+    for (const e of Game.enemies) if (!e.dead && !e.dormant && !e.friendly) {
+      const [X, Y] = at(e), d = Math.hypot(X - cx, Y - cy); if (d > rad) continue;
+      const idle = e.state === 'idle'; if (idle && d > rad * 0.7) continue;
+      const col = e.ally ? 0x60ff90 : idle ? 0xffa030 : C.red;
+      if (!idle && !e.ally) HD.circle(X, Y, (3.5 + 1.5 * Math.sin(t0 * 8)) * u, col, 0.25);
+      HD.tri(X, Y, (e.boss ? 6 : 3.6) * u, e.faceA || 0, col, 1);
+    }
     g.restore();
-    HD.tri(cx, cy, 6 * u, p.a, 0xffffff, 1);
-    HD.txt('N', bx + S / 2, by + 9 * u, 9 * u, C.amber, 0.9, 'center', 800);
+    // bezel: ring, bearing ticks, cardinal letters
+    HD.circle(cx, cy, rad + 0.5, 0x40ffa0, 0.55, Math.max(1.2, 1.4 * u));
+    HD.circle(cx, cy, rad + 4 * u, 0x40ffa0, 0.18, 1);
+    for (let k = 0; k < 48; k++) { const b = k / 48 * TAU, big = k % 12 === 0, mid = k % 4 === 0, r0 = rad + (big ? 1 : 2) * u, r1 = rad + (big ? 7 : mid ? 5 : 3.5) * u;
+      HD.line(cx + Math.cos(b) * r0, cy + Math.sin(b) * r0, cx + Math.cos(b) * r1, cy + Math.sin(b) * r1, big ? G1 : 0x3a8a6c, big ? 0.9 : 0.6, 1); }
+    for (const [lab, b] of [['N', -Math.PI / 2], ['E', 0], ['S', Math.PI / 2], ['W', Math.PI]]) {
+      const lx = cx + Math.cos(b) * (rad - 8 * u), ly = cy + Math.sin(b) * (rad - 8 * u);
+      HD.circle(lx, ly, 6 * u, 0x010604, 0.75); HD.txt(lab, lx, ly + 0.5 * u, 8.5 * u, lab === 'N' ? C.amber : G1, 0.95, 'center', 800, 0, 0, 0, false);
+    }
+    // nearest exit beyond the disc: amber pointer on the rim
+    if (Lv._exits && Lv._exits.length) {
+      let best = null, bd = 1e9; for (const ex of Lv._exits) { const d = (ex.x + 0.5 - p.x) ** 2 + (ex.y + 0.5 - p.y) ** 2; if (d < bd) { bd = d; best = ex; } }
+      if (best && Math.sqrt(bd) * ts > rad) { const b = Math.atan2(best.y + 0.5 - p.y, best.x + 0.5 - p.x); HD.tri(cx + Math.cos(b) * (rad + 5 * u), cy + Math.sin(b) * (rad + 5 * u), 5 * u, b, C.amber, 0.6 + 0.4 * Math.sin(t0 * 5)); }
+    }
+    // player arrow with a dark outline
+    HD.tri(cx, cy, 7.5 * u, p.a, 0x000000, 0.7); HD.tri(cx, cy, 6 * u, p.a, 0xffffff, 1);
+    // area name plate + grid readout
+    const name = String(Lv.def.name).toUpperCase(), fs = 10 * u, nw = HD.measure(name, fs, 700, 0, 2 * u) + 22 * u;
+    HD.plateP(cx - nw / 2, by - 15 * u, nw, 15 * u, 7.5 * u, 0, 'tr'); g.fillStyle = HD.css(0x020806, 0.88); g.fill(); g.lineWidth = 1; g.strokeStyle = HD.css(0x40ffa0, 0.6); g.stroke();
+    HD.txt(name, cx, by - 7 * u, fs, G1, 1, 'center', 700, 0, S, 2 * u, false);
+    HD.txt(`${String(px).padStart(3, '0')}·${String(py).padStart(3, '0')}`, cx, by + S + 9 * u, 8.5 * u, 0x5aa080, 0.9, 'center', 600, 1, 0, 1 * u, false);
   },
   // ---------------- pause & panels ----------------
   panel(title, w, h) {
@@ -976,7 +1044,8 @@ const UIS = {
 const SHOPS = {
   guns: { name: 'GRINDER\'S ARMS', voice: 'grinder', stock: [
     { w: 'pistol', q: 2 }, { w: 'revolver', q: 1 }, { w: 'smg', q: 1 }, { w: 'shotgun', q: 1 }, { w: 'autoshotgun', q: 1 }, { w: 'nail', q: 1 }, { w: 'launcher', q: 1 }, { w: 'katana', q: 1 }, { w: 'baton', q: 2 }, { w: 'plasma', q: 0 },
-    { ammo: 'bullets', n: 40, p: 24 }, { ammo: 'shells', n: 12, p: 30 }, { ammo: 'cells', n: 50, p: 40 }, { ammo: 'grenades', n: 4, p: 60 }, { ammo: 'gel', n: 30, p: 35 }] },
+    { w: 'spitgland', q: 1 }, { w: 'gutburst', q: 1 }, { w: 'hivelash', q: 1 }, { w: 'sporemortar', q: 1 }, { w: 'chitinclaw', q: 1 },
+    { ammo: 'bullets', n: 40, p: 24 }, { ammo: 'shells', n: 12, p: 30 }, { ammo: 'cells', n: 50, p: 40 }, { ammo: 'grenades', n: 4, p: 60 }, { ammo: 'gel', n: 30, p: 35 }, { ammo: 'acid', n: 40, p: 30 }, { ammo: 'goo', n: 10, p: 35 }, { ammo: 'spores', n: 4, p: 55 }] },
   armor: { name: 'PATCH\'S SECOND SKINS', voice: 'patch', stock: [
     { a: 'leathers' }, { a: 'kevlar' }, { a: 'riot' }, { a: 'insulated' }, { a: 'bioweave' }, { a: 'stealth' }, { a: 'exo' }, { a: 'riothelm' }, { a: 'gasmask' }, { a: 'visor' },
     { i: 'medkit' }, { i: 'stim' }, { i: 'antitox' }, { i: 'battery' }] },

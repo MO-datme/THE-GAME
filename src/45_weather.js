@@ -20,11 +20,26 @@ const Weather = {
       fragmentShader: `
 precision highp float;
 uniform vec3 uCol, fogColor; uniform float uMat, uEmis, uBlink, fogNear, fogFar, uExp, uFogMul; varying vec3 vN; varying vec3 vW;
+// surface grit for the flat-coloured props: pixel grain, grime blotches and rust/water streaks running down,
+// in world space on the face's own plane (so merged boxes need no UVs), snapped to 16 texels a unit like the art
+float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
+vec3 grit(vec3 c, vec3 n, vec3 w){
+  vec3 a=abs(n); vec2 uv = a.y>a.x&&a.y>a.z ? w.xz : (a.x>a.z ? w.zy : w.xy);
+  uv=floor(uv*16.)/16.;
+  float g=h2(floor(uv*16.))-.5;                                   // per-texel grain
+  float b=vn(uv*1.7)*.65+vn(uv*5.3)*.35;                          // grime blotches
+  float s=a.y<.5 ? vn(vec2(uv.x*9.,uv.y*.35))*smoothstep(.55,.9,vn(vec2(uv.x*2.3,7.))) : 0.;   // streaks on walls
+  c*=1.+g*.16;
+  c=mix(c,vec3(.13,.10,.07)*length(c),smoothstep(.45,.85,b)*.55);
+  c=mix(c,c*vec3(.75,.55,.4),s*.6);
+  return c;
+}
 void main(){
   float d=length(cameraPosition-vW);
   vec3 n=normalize(vN);
   float l=0.35+0.65*max(dot(n,normalize(vec3(0.3,-1.,0.2))*-1.),0.)+0.25*max(dot(n,vec3(0.,-1.,0.)),0.);
-  vec3 c=uCol*l*uExp*0.55;
+  vec3 c=(uEmis>0.5?uCol:grit(uCol,n,vW))*l*uExp*0.55;
   float m=uMat;
   if(uEmis>0.5){ c=uCol*1.3*uBlink; }
   c=mix(c,fogColor,smoothstep(fogNear*uFogMul,fogFar*uFogMul*1.3,d)*(uEmis>0.5?0.45:0.95));

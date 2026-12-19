@@ -82,7 +82,7 @@ const Game = {
     const p = {
       name: cfg.name || 'RUNNER', bg: bg.id, stats: Object.assign({}, cfg.stats), level: 1, xp: 0, statPoints: 0, perkPoints: 0, perks: [],
       hp: 100, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, a: 0, pitch: 0,
-      weapons: [], cur: 0, armor: { body: bg.armor, head: null }, armorOwned: [bg.armor], items: {}, ammo: { bullets: 48, shells: 12, cells: 0, grenades: 0, gel: 0 }, creds: 60,
+      weapons: [], cur: 0, armor: { body: bg.armor, head: null }, armorOwned: [bg.armor], items: {}, ammo: { bullets: 48, shells: 12, cells: 0, grenades: 0, gel: 0, acid: 0, goo: 0, spores: 0 }, creds: 60,
       ability: bg.ability, abilityCd: 0, mutated: false, antitox: 0, stimT: 0, berserk: 0, secondUsed: false, dead: false
     };
     for (const w of bg.start) p.weapons.push({ id: w, q: 1, mag: WEAPONS[w].mag || 0 });
@@ -101,7 +101,7 @@ const Game = {
   },
   save() { if (this.levelSnap) Store.set('save', this.levelSnap); },
   loadSave(s) {
-    this.player = JSON.parse(JSON.stringify(s.player)); this.flags = s.flags; this.rep = s.rep; this.quests = s.quests; this.stats = s.stats; this.difficulty = s.difficulty;
+    this.player = JSON.parse(JSON.stringify(s.player)); for (const k in AMMO) this.player.ammo[k] = this.player.ammo[k] || 0; this.flags = s.flags; this.rep = s.rep; this.quests = s.quests; this.stats = s.stats; this.difficulty = s.difficulty;
     this.player.dead = false; this.player.hp = Math.max(this.player.hp, P.maxHp() * 0.6); this.msgs = [];
     this.loadLevel(s.level, { fromSave: true });
   },
@@ -120,7 +120,7 @@ const Game = {
     R.exposure.value = def.exposure || 2.6; R.fog.color.value.setHex(def.fog.color); R.fog.near.value = def.fog.near * VIEW_K; R.fog.far.value = def.fog.far * VIEW_K;
     if (!R.particles) R.initParticles(1200);
     this.scene.add(R.particles);
-    this.enemies = []; this.npcs = []; this.pickups = []; this.props = []; this.projs = []; this.parts = []; this.floaters = []; this.lights = [];
+    this.enemies = []; this.npcs = []; this.pickups = []; this.props = []; this.projs = []; this.clouds = []; this.parts = []; this.floaters = []; this.lights = [];
     this.explored = new Uint8Array(this.level.w * this.level.h);
     this.flow = new Int16Array(this.level.w * this.level.h); this.flowFrom = -1;
     this.preview = !!opts.preview;
@@ -371,14 +371,7 @@ const Game = {
     p.eyeK = lerp(p.eyeK || 0, p.slideT > 0 ? 1 : 0, Math.min(1, dt * 14));
     const eye = 0.62 - p.eyeK * PACE.slideEye;
     let cx = p.x + rand(-1, 1) * A, cy = p.y + rand(-1, 1) * A;
-    // keep the shaken camera inside the body's radius, so its near plane never pokes into a wall
-    const L = this.level; if (L && !this.canStand(cx, cy, PACE.camR, p.z, p)) { cx = p.x; cy = p.y; }
-    let camZ = p.z + eye + Math.sin(p.bob || 0) * PACE.bob * bob - (p.landK || 0) * PACE.landDip + rand(-1, 1) * A * 0.6 + (p.dead ? -0.45 : 0);
-    // and under the ceiling: jumps, hops and bob squash the eye instead of poking through
-    if (L) camZ = Math.max(p.z + 0.12, Math.min(camZ, L.ceilNear(cx, cy, PACE.camR) - PACE.camClear));
-    R.camera.position.set(cx, camZ, cy);
-    R.camera.rotation.set(p.pitch + (p.dead ? 0.3 : 0) + rand(-1, 1) * Rr, -p.a - Math.PI / 2 + rand(-1, 1) * Rr * 0.6, p.dead ? 0.4 : (p.roll || 0) + rand(-1, 1) * Rr * 0.5);
-    // FOV kick (dash / slide / sprint), eased back
+    // FOV kick (dash / slide / sprint), eased back; set before the clamps below so they size the near plane this frame renders with
     const want = p.dead ? 0 : (p.dashT > 0 ? PACE.fovKickDash : p.slideT > 0 ? PACE.fovKickSlide : p.sprinting ? PACE.fovKickSprint : 0);
     const cur = this.fovKick || 0, nk = lerp(cur, want, Math.min(1, dt * (want > cur ? 16 : PACE.fovDecay)));
     if (Math.abs(nk - cur) > 0.002 || (nk === 0 && cur !== 0)) {
@@ -386,6 +379,19 @@ const Game = {
       if (this._fovBase === undefined || this._fovAspect !== R.camera.aspect || this._fovSet !== this.settings.fov) { R.applyFov(); this._fovBase = R.camera.fov; this._fovAspect = R.camera.aspect; this._fovSet = this.settings.fov; }
       R.camera.fov = this._fovBase + this.fovKick; R.camera.updateProjectionMatrix();
     }
+    // radius of the near plane's farthest corner from the eye; grows with FOV (incl. dash kick) and with wide aspect ratios
+    const C = R.camera, tv = Math.tan(C.fov * Math.PI / 360), nr = C.near * Math.sqrt(1 + tv * tv * (1 + C.aspect * C.aspect));
+    const camR = Math.min(0.21, Math.max(PACE.camR, nr + 0.015)), camClear = Math.max(PACE.camClear, nr + 0.015);
+    // keep the shaken camera inside the body's radius, so its near plane never pokes into a wall
+    // (canStand without `self`: passing the player made it collide with itself, which silently cancelled all sideways shake)
+    const L = this.level; if (L && !this.canStand(cx, cy, camR, p.z, null)) { cx = p.x; cy = p.y; }
+    let camZ = p.z + eye + Math.sin(p.bob || 0) * PACE.bob * bob - (p.landK || 0) * PACE.landDip + rand(-1, 1) * A * 0.6 + (p.dead ? -0.45 : 0);
+    // the body itself can sit closer than camR to a wall (dropping off a crate's edge beside it): push the eye clear
+    if (L) [cx, cy] = L.pushOut(cx, cy, camR, camZ - camR);
+    // and under the ceiling: jumps, hops and bob squash the eye instead of poking through; never closer to the floor than the near plane either
+    if (L) camZ = Math.max(p.z + 0.12, L.floorNear(cx, cy, camR) + camClear, Math.min(camZ, L.ceilNear(cx, cy, camR) - camClear));
+    R.camera.position.set(cx, camZ, cy);
+    R.camera.rotation.set(p.pitch + (p.dead ? 0.3 : 0) + rand(-1, 1) * Rr, -p.a - Math.PI / 2 + rand(-1, 1) * Rr * 0.6, p.dead ? 0.4 : (p.roll || 0) + rand(-1, 1) * Rr * 0.5);
     Audio2.listener = { x: p.x, y: p.y, a: p.a };
   },
 
@@ -406,6 +412,7 @@ const Game = {
   updatePlayer(dt) {
     const p = this.player, L = this.level;
     if (p.dead) return;
+    Input.edgeTurn(dt);
     const sens = 0.0022 * this.settings.sens;
     p.a += Input.mouseDX * sens;
     p.pitch = clamp(p.pitch - Input.mouseDY * sens * (this.settings.invert ? -1 : 1), -1.15, 1.15);
@@ -556,6 +563,7 @@ const Game = {
     let fighting = 0; for (const e of this.enemies) if (!e.dead && e.state !== 'idle' && e.hostile && dist2(e.x, e.y, p.x, p.y) < 14) fighting++;
     const boss = this.enemies.find(e => e.boss && !e.dead && !e.dormant);
     Music.setIntensity(boss ? 1 : clamp(fighting / 3, 0, 1));
+    Music.combat(fighting > 0 && !boss, dt);
   },
 
   updateWorld(dt) {
@@ -806,7 +814,7 @@ const Game = {
     const m = this.enemies.find(e => e.dormant); if (!m) return;
     m.dormant = false; m.friendly = false; m.state = 'chase'; m.cd = 1.5;
     Audio2.grunt(m.T.voice, 'alert', m); Audio2.play('scream', m, 1.5);
-    this.shake = 1; Music.play('boss');
+    this.shake = 1; Music.play('rotblade');
     this.msg(m.name.toUpperCase() + ' AWAKENS', 0xff60c0);
   },
   kadeFight() {
@@ -814,7 +822,7 @@ const Game = {
     this.npcs = this.npcs.filter(x => x !== n); n.destroy(); this.flags.kade_gone = true;
     const e = this.spawnEnemy('warden', n.x, n.y + 1.5, { hpMul: this.flags.kade_exposed ? 0.75 : 1 });
     e.state = 'chase'; e.cd = 2;
-    Audio2.play('stomp', e, 1.5); Music.play('boss'); this.shake = 1;
+    Audio2.play('stomp', e, 1.5); Music.play('rotblade'); this.shake = 1;
     this.msg('HELIX WARDEN ONLINE', 0xff6020);
   },
   mutate() {
@@ -824,11 +832,12 @@ const Game = {
     R.tint = [0.6, 1, 0.2]; R.tintAmt = 1; Audio2.play('spore'); this.glitch = 1;
     this.msg('MUTATION: Spore Burst (Q), +20 Max HP, toxin resistance, regeneration.', 0xb0ff40);
   },
-  randomLootWeapon() { const lv = this.level.def.id; const pool = { rustline: ['pistol', 'smg', 'shotgun', 'pipe'], market: ['smg', 'shotgun', 'revolver', 'baton', 'nail'], drain: ['shotgun', 'nail', 'revolver', 'autoshotgun', 'launcher'], tower: ['plasma', 'autoshotgun', 'katana', 'rail', 'arc'] }[lv] || ['pistol']; return pick(pool); },
+  randomLootWeapon() { const lv = this.level.def.id; const pool = { rustline: ['pistol', 'smg', 'shotgun', 'pipe'], market: ['smg', 'shotgun', 'revolver', 'baton', 'nail', 'spitgland', 'chitinclaw'], drain: ['shotgun', 'nail', 'revolver', 'autoshotgun', 'launcher', 'spitgland', 'gutburst', 'hivelash', 'sporemortar', 'chitinclaw'], tower: ['plasma', 'autoshotgun', 'katana', 'rail', 'arc', 'hivelash', 'sporemortar'] }[lv] || ['pistol']; return pick(pool); },
   randomQuality() { const r = Math.random(); return r < 0.3 ? 0 : r < 0.75 ? 1 : r < 0.93 ? 2 : r < 0.99 ? 3 : 4; },
 
   // ---------------- projectiles ----------------
   updateProjs(dt) {
+    this.updateClouds(dt);
     const L = this.level, p = this.player;
     for (const pr of this.projs) {
       if (pr.dead) continue;
@@ -881,8 +890,39 @@ const Game = {
     }
     this.projs = this.projs.filter(p => !p.dead);
   },
+  // ---------------- bio-mutant weapon effects ----------------
+  // acid: burn over time + corrode (+25% damage taken); goo: slowed to 45% speed; spore: a lingering toxic cloud
+  bioFx(e, fx, dot) {
+    if (!e || e === 'player' || e.dead || e.ally) return;
+    if (fx === 'acid') { e.dot = Math.max(e.dot, 4); e.dotDps = Math.max(e.dotDps || 0, dot || 8); e.corrode = 4; }
+    else if (fx === 'goo') e.slow = 3;
+  },
+  bioHit(pr, target) {
+    if (pr.owner !== 'player' && pr.owner !== 'ally') return;
+    const c = hexToArr(pr.col);
+    for (let i = 0; i < 7; i++) this.particle(pr.x, pr.y, pr.z, rand(-1.2, 1.2), rand(-1.2, 1.2), rand(0.4, 2), c, rand(0.03, 0.07), MAT.FX, rand(0.3, 0.6), 7);
+    if (pr.fx === 'spore') {
+      const L = this.level; this.clouds.push({ x: pr.x, y: pr.y, z: L.floorAt ? L.floorAt(pr.x, pr.y) : 0, r: 2.1, t: 6, dps: 12, tick: 0, col: c });
+      Audio2.play('bio_splat', pr, 0.9);
+    } else { this.bioFx(target, pr.fx, pr.dot); Audio2.play(pr.fx === 'goo' ? 'bio_splat' : 'bio_sizzle', pr, 0.45); }
+  },
+  updateClouds(dt) {
+    if (!this.clouds || !this.clouds.length) return;
+    for (const cl of this.clouds) {
+      cl.t -= dt; cl.tick += dt;
+      const fade = Math.min(1, cl.t / 1.5);
+      if (Math.random() < 0.9) { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * cl.r; this.particle(cl.x + Math.cos(a) * d, cl.y + Math.sin(a) * d, cl.z + rand(0.05, 0.9), rand(-0.15, 0.15), rand(-0.15, 0.15), rand(0.05, 0.3), cl.col.map(v => v * (0.5 + 0.4 * fade)), rand(0.1, 0.2), MAT.FX, rand(0.6, 1.2), -0.2); }
+      if (cl.tick >= 0.5) {
+        cl.tick = 0;
+        for (const e of this.enemies) if (!e.dead && !e.ally && (e.x - cl.x) ** 2 + (e.y - cl.y) ** 2 < (cl.r + e.r) ** 2) { e.damage(cl.dps * 0.5, 'toxic', 'player'); e.corrode = Math.max(e.corrode || 0, 1); }
+        if (Math.random() < 0.5) Audio2.play('bio_sizzle', cl, 0.25);
+      }
+    }
+    this.clouds = this.clouds.filter(c => c.t > 0);
+  },
   projHit(pr, target) {
     pr.dead = true;
+    if (pr.fx) this.bioHit(pr, target);
     if (pr.splash) {
       this.explode(pr.x, pr.y, pr.z, pr.splash, pr.dmg, pr.owner, pr.splash > 2, pr.col, pr.src, pr.dtype);
       if (target && target !== 'player') { target.damage(pr.dmg * 0.5, pr.dtype, pr.owner === 'player' || pr.owner === 'ally' ? pr.owner : 'enemy', { crit: pr.crit }); if (pr.dot) { target.dot = 4; target.dotDps = pr.dot; } }
@@ -992,14 +1032,14 @@ const Weap = {
     if (this.reload > 0) { this.reload -= dt; if (this.reload <= 0) this.finishReload(w); return; }
     if (Input.hit('KeyR')) this.startReload(w);
     const trigger = W.auto ? Input.mouseDown[0] : Input.clicked[0];
-    if (trigger && Input.locked && this.cd <= 0 && this.swap <= 0) this.fire(w);
+    if (trigger && (Input.locked || Input.free) && this.cd <= 0 && this.swap <= 0) this.fire(w);
     else if (trigger && !Input.locked && Input.clicked[0] && this.cd <= 0 && this.swap <= 0 && !UI.hover && Game.state === 'play') this.fire(w);
   },
   startReload(w) {
     const W = WEAPONS[w.id]; if (!W.mag || w.mag >= W.mag) return;
     const have = Game.player.ammo[W.ammo]; if (have <= 0) return;
     this.reload = this.reloadT = W.reload * PACE.reloadMul * (1 - (P.stat('REF') - 3) * 0.05) * (P.has('quick') ? 0.6 : 1);
-    Audio2.play('reload');
+    Audio2.play(W.rsnd || 'reload');
   },
   finishReload(w) { const W = WEAPONS[w.id], p = Game.player; const need = W.mag - w.mag; const take = Math.min(need, p.ammo[W.ammo]); w.mag += take; p.ammo[W.ammo] -= take; },
   fire(w) {
@@ -1025,10 +1065,12 @@ const Weap = {
     const spread = (W.spread || 0) * P.spreadMul(w);
     if (W.arc) return this.arcFire(W, dmgMul, eye);
     if (W.proj) {
-      const a = p.a + rand(-spread, spread), pt = p.pitch + rand(-spread, spread);
-      const cp = Math.cos(pt);
-      const crit = Math.random() < P.crit();
-      Game.spawnProj({ x: eye.x + Math.cos(a) * 0.3, y: eye.y + Math.sin(a) * 0.3, z: eye.z - 0.08, vx: Math.cos(a) * cp * W.proj.speed, vy: Math.sin(a) * cp * W.proj.speed, vz: Math.sin(pt) * W.proj.speed + (W.proj.grav ? 1.5 : 0), owner: 'player', dmg: W.dmg * dmgMul * (crit ? P.critMul() : 1), crit, dtype: W.dtype, ...W.proj, size: W.proj.size, col: W.proj.col, life: 4 });
+      for (let i = 0; i < (W.pellets || 1); i++) {   // bio shotguns throw several globs per shot
+        const a = p.a + rand(-spread, spread), pt = p.pitch + rand(-spread, spread) * (W.pellets ? 0.7 : 1);
+        const cp = Math.cos(pt), sp = W.proj.speed * (W.pellets ? rand(0.85, 1.1) : 1);
+        const crit = Math.random() < P.crit();
+        Game.spawnProj({ x: eye.x + Math.cos(a) * 0.3, y: eye.y + Math.sin(a) * 0.3, z: eye.z - 0.08, vx: Math.cos(a) * cp * sp, vy: Math.sin(a) * cp * sp, vz: Math.sin(pt) * sp + (W.proj.grav ? 1.5 : 0), owner: 'player', dmg: W.dmg * dmgMul * (crit ? P.critMul() : 1), crit, dtype: W.dtype, ...W.proj, size: W.proj.size, col: W.proj.col, life: W.proj.life || 4 });
+      }
       return;
     }
     const n = W.pellets || 1;
@@ -1088,7 +1130,8 @@ const Weap = {
       const dmg = W.dmg * dmgMul * (crit ? P.critMul() : 1);
       const dealt = tgt.damage(dmg, W.dtype, 'player', { crit, stun: W.stun && Math.random() < W.stun ? 1.2 : 0, stagger: true, dir: Math.atan2(tgt.y - p.y, tgt.x - p.x), kb: 2.2 });
       if (Game.player.berserk > 0) Game.heal(dealt * 0.25, true);
-      Audio2.play(W.dtype === 'energy' ? 'zap' : W.art === 'blade' ? 'bladeHit' : 'meleeHit', tgt, 0.9);
+      if (W.fx && !tgt.dead) Game.bioFx(tgt, W.fx, W.dot);
+      Audio2.play(W.fx ? 'bio_sizzle' : W.dtype === 'energy' ? 'zap' : W.art === 'blade' ? 'bladeHit' : 'meleeHit', tgt, 0.9);
       Game.blood(tgt.x, tgt.y, tgt.z + tgt.h * 0.6, 8, tgt.T.robot ? [0.7, 0.7, 0.7] : tgt.faction === 'mutant' ? [0.45, 0.6, 0.1] : [0.6, 0.05, 0.05]);
       if ((P.has('heavy') || P.has('bone')) && !tgt.boss && !tgt.dead) { const a = Math.atan2(tgt.y - p.y, tgt.x - p.x); tgt.moveDir(Math.cos(a), Math.sin(a), 6, 0.06); }
       Game.shake = Math.min(1, Game.shake + 0.3); FX.hitstop = Math.max(FX.hitstop || 0, 0.035);
