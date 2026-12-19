@@ -108,6 +108,7 @@ const Game = {
 
   // ---------------- level loading ----------------
   loadLevel(id, opts = {}) {
+    if (typeof Panic !== 'undefined') Panic.murders.length = 0;
     if (this.scene) { this.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) o.material.dispose(); }); }
     const def = LEVELS[id];
     this.scene = new THREE.Scene(); R.scene = this.scene;
@@ -190,6 +191,12 @@ const Game = {
       this.npcs.push(new NPC(key, x, y, makeWalkerDef(key)));
       made++;
     }
+  },
+  // everything the player's attacks can hit: enemies plus the NPCs that can be hurt (66_wanted.js)
+  targets() {
+    if (typeof Crime === 'undefined') return this.enemies;
+    const n = this.npcs.filter(o => !o.remove && Crime.killable(o));
+    return n.length ? this.enemies.concat(n) : this.enemies;
   },
   spawnEnemy(type, x, y, opts = {}) { const e = new Enemy(type, x, y, opts); this.enemies.push(e); if (e.ally) this.allyCount = (this.allyCount || 0) + 1; return e; },
   // allies: Game.spawnAlly(type, x, y, { name }) == Game.spawnEnemy(type, x, y, { ally: true, name })
@@ -408,6 +415,7 @@ const Game = {
     if (Input.hit('KeyG')) { const S = this.settings, m = S.pixel ? 2 : S.solid ? 1 : 0, n = (m + 1) % 3; S.solid = n === 1; S.pixel = n === 2; this.applySettings(); this.msg('Render mode: ' + ['Glyphs', 'Solid Glyphs', 'Pixels'][n], 0x80e0ff); }
     this.updatePlayer(dt);
     this.updateWorld(dt);
+    if (typeof Wanted !== 'undefined') Wanted.update(dt);
   },
 
   updatePlayer(dt) {
@@ -766,19 +774,19 @@ const Game = {
     Audio2.play('ability');
     if (ab === 'flashbang') {
       Audio2.play('flash'); R.tint = [1, 1, 1]; R.tintAmt = 0.8;
-      for (const e of this.enemies) if (!e.dead && !e.ally && dist2(e.x, e.y, p.x, p.y) < 9 && Math.abs(angDiff(p.a, Math.atan2(e.y - p.y, e.x - p.x))) < 1.1 && this.level.los(p.x, p.y, p.z + 0.6, e.x, e.y, e.z + e.h * 0.6)) { e.stun = e.boss ? 0.8 : 3; e.alert(); }
+      for (const e of this.targets()) if (!e.dead && !e.ally && dist2(e.x, e.y, p.x, p.y) < 9 && Math.abs(angDiff(p.a, Math.atan2(e.y - p.y, e.x - p.x))) < 1.1 && this.level.los(p.x, p.y, p.z + 0.6, e.x, e.y, e.z + e.h * 0.6)) { e.stun = e.boss ? 0.8 : 3; e.alert(); }
       this.addLight(p.x + Math.cos(p.a) * 2, p.y + Math.sin(p.a) * 2, p.z + 0.6, 0xffffff, 8, 0.4);
     } else if (ab === 'stim') { p.stimT = 4; Audio2.play('stim'); R.tint = [0.3, 1, 0.6]; R.tintAmt = 0.4; }
     else if (ab === 'overload') {
       Audio2.play('zap'); Audio2.play('arc');
       this.ring(p.x, p.y, p.z + 0.5, [0.4, 0.9, 1], 4);
       this.addLight(p.x, p.y, p.z + 0.6, 0x40c0ff, 7, 0.5);
-      for (const e of this.enemies) if (!e.dead && !e.ally && dist2(e.x, e.y, p.x, p.y) < 4.5) { e.damage((35 + P.stat('TEC') * 6) * (e.T.robot ? 2.5 : 1), 'energy', 'player', { stun: 1.5 }); this.lightning(p.x, p.y, p.z + 0.5, e.x, e.y, e.z + e.h * 0.5); }
+      for (const e of this.targets()) if (!e.dead && !e.ally && dist2(e.x, e.y, p.x, p.y) < 4.5) { e.damage((35 + P.stat('TEC') * 6) * (e.T.robot ? 2.5 : 1), 'energy', 'player', { stun: 1.5 }); this.lightning(p.x, p.y, p.z + 0.5, e.x, e.y, e.z + e.h * 0.5); }
     } else if (ab === 'berserk') { p.berserk = 6; Audio2.play('berserk'); R.tint = [1, 0.1, 0.1]; R.tintAmt = 0.6; }
     else if (ab === 'spore') {
       Audio2.play('spore');
       for (let i = 0; i < 60; i++) { const a = rand(0, TAU), s = rand(1, 4); this.particle(p.x, p.y, p.z + 0.4, Math.cos(a) * s, Math.sin(a) * s, rand(0, 1), [0.6, 1, 0.2], 0.08, MAT.FX, 1.2, 0.2); }
-      for (const e of this.enemies) if (!e.dead && !e.ally && dist2(e.x, e.y, p.x, p.y) < 4) { e.damage(20 + P.stat('VIT') * 4, 'toxic', 'player'); e.dot = 5; e.dotDps = 10; if (e.faction === 'mutant' && !e.boss) { e.state = 'flee'; e.timer = 2; } }
+      for (const e of this.targets()) if (!e.dead && !e.ally && dist2(e.x, e.y, p.x, p.y) < 4) { e.damage(20 + P.stat('VIT') * 4, 'toxic', 'player'); e.dot = 5; e.dotDps = 10; if (e.faction === 'mutant' && !e.boss) { e.state = 'flee'; e.timer = 2; } }
     }
   },
   hurtPlayer(amt, dtype, src, quiet = false) {
@@ -868,7 +876,7 @@ const Game = {
           continue;
         }
         if (pr.owner === 'player' || pr.owner === 'ally') {
-          for (const e of this.enemies) {
+          for (const e of (pr.owner === 'player' ? this.targets() : this.enemies)) {
             if (e.dead || e.ally || pr.hit.has(e) || (pr.owner === 'ally' && (!e.hostile || e.dormant))) continue;
             const ez = e.z + (e.zOff || 0);
             if ((pr.x - e.x) ** 2 + (pr.y - e.y) ** 2 < (e.r + pr.size) ** 2 && pr.z > ez - 0.05 && pr.z < ez + e.h + 0.1) {
@@ -915,7 +923,7 @@ const Game = {
       if (Math.random() < 0.9) { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * cl.r; this.particle(cl.x + Math.cos(a) * d, cl.y + Math.sin(a) * d, cl.z + rand(0.05, 0.9), rand(-0.15, 0.15), rand(-0.15, 0.15), rand(0.05, 0.3), cl.col.map(v => v * (0.5 + 0.4 * fade)), rand(0.1, 0.2), MAT.FX, rand(0.6, 1.2), -0.2); }
       if (cl.tick >= 0.5) {
         cl.tick = 0;
-        for (const e of this.enemies) if (!e.dead && !e.ally && (e.x - cl.x) ** 2 + (e.y - cl.y) ** 2 < (cl.r + e.r) ** 2) { e.damage(cl.dps * 0.5, 'toxic', 'player'); e.corrode = Math.max(e.corrode || 0, 1); }
+        for (const e of this.targets()) if (!e.dead && !e.ally && (e.x - cl.x) ** 2 + (e.y - cl.y) ** 2 < (cl.r + e.r) ** 2) { e.damage(cl.dps * 0.5, 'toxic', 'player'); e.corrode = Math.max(e.corrode || 0, 1); }
         if (Math.random() < 0.5) Audio2.play('bio_sizzle', cl, 0.25);
       }
     }
@@ -942,7 +950,7 @@ const Game = {
     this.addLight(x, y, z + 0.3, col, r * 3.2, 0.45);
     for (let i = 0; i < (big ? 50 : 18); i++) { const a = rand(0, TAU), s = rand(0.5, big ? 5 : 2.5); this.particle(x, y, z, Math.cos(a) * s, Math.sin(a) * s, rand(0.5, 4), i % 3 ? c : [1, 0.9, 0.5], rand(0.04, 0.1), MAT.FX, rand(0.3, 0.9), 6); }
     if (big) { this.ring(x, y, z, c, r); this.shake = Math.min(1.2, this.shake + 0.8 / (1 + dist2(x, y, this.player.x, this.player.y) * 0.2)); }
-    for (const e of this.enemies) {
+    for (const e of (owner === 'player' ? this.targets() : this.enemies)) {
       if (e.dead) continue; const d = dist2(x, y, e.x, e.y); if (d > r + e.r) continue;
       if (!this.level.los(x, y, z + 0.2, e.x, e.y, e.z + e.h * 0.5)) continue;
       const k = 1 - clamp(d / (r + e.r), 0, 1) * 0.6;
@@ -1086,7 +1094,7 @@ const Weap = {
     const zAt = d => eye.z + tp * d;
     const wall = L.rayDist(eye.x, eye.y, dx, dy, 40, zAt);
     const hits = [];
-    for (const e of Game.enemies) {
+    for (const e of Game.targets()) {
       if (e.dead || e.ally) continue;
       const ex = e.x - eye.x, ey = e.y - eye.y; const t = ex * dx + ey * dy; if (t < 0.1 || t > wall.d) continue;
       const perp = Math.abs(ex * dy - ey * dx); if (perp > e.r * 1.15) continue;
@@ -1113,7 +1121,7 @@ const Weap = {
   melee(W, dmgMul) {
     const p = Game.player;
     let best = null, bd = 99;
-    for (const e of Game.enemies) {
+    for (const e of Game.targets()) {
       if (e.dead || e.ally) continue; const d = dist2(p.x, p.y, e.x, e.y);
       if (d > W.range + e.r) continue;
       if (Math.abs(angDiff(p.a, Math.atan2(e.y - p.y, e.x - p.x))) > 0.75) continue;
@@ -1143,7 +1151,7 @@ const Weap = {
     let src = { x: eye.x + Math.cos(p.a) * 0.4, y: eye.y + Math.sin(p.a) * 0.4, z: eye.z - 0.1 };
     const hit = new Set();
     let cur = null, bd = W.arc.range;
-    for (const e of Game.enemies) { if (e.dead || e.ally) continue; const d = dist2(p.x, p.y, e.x, e.y); if (d > bd) continue; if (Math.abs(angDiff(p.a, Math.atan2(e.y - p.y, e.x - p.x))) > 0.3) continue; if (!Game.level.los(p.x, p.y, eye.z, e.x, e.y, e.z + e.h * 0.5)) continue; bd = d; cur = e; }
+    for (const e of Game.targets()) { if (e.dead || e.ally) continue; const d = dist2(p.x, p.y, e.x, e.y); if (d > bd) continue; if (Math.abs(angDiff(p.a, Math.atan2(e.y - p.y, e.x - p.x))) > 0.3) continue; if (!Game.level.los(p.x, p.y, eye.z, e.x, e.y, e.z + e.h * 0.5)) continue; bd = d; cur = e; }
     if (!cur) { const r = Game.level.rayDist(p.x, p.y, Math.cos(p.a), Math.sin(p.a), W.arc.range * 0.7); Game.lightning(src.x, src.y, src.z, p.x + Math.cos(p.a) * r.d, p.y + Math.sin(p.a) * r.d, eye.z + Math.tan(p.pitch) * r.d); return; }
     for (let c = 0; c <= W.arc.chains && cur; c++) {
       hit.add(cur);
@@ -1151,7 +1159,7 @@ const Weap = {
       cur.damage(W.dmg * dmgMul * (c === 0 ? 1 : 0.7), 'energy', 'player', { stun: Math.random() < 0.1 ? 0.4 : 0 });
       src = { x: cur.x, y: cur.y, z: cur.z + cur.h * 0.5 };
       let next = null, nd = 3.2;
-      for (const e of Game.enemies) { if (e.dead || e.ally || hit.has(e)) continue; const d = dist2(src.x, src.y, e.x, e.y); if (d < nd) { nd = d; next = e; } }
+      for (const e of Game.targets()) { if (e.dead || e.ally || hit.has(e)) continue; const d = dist2(src.x, src.y, e.x, e.y); if (d < nd) { nd = d; next = e; } }
       cur = next;
     }
   }

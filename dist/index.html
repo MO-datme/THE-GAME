@@ -4726,6 +4726,11 @@ const ENEMY_TYPES = {
     atk: { type: 'scream', dmg: 9, dtype: 'energy', range: 6, cd: 4.5, wind: 0.7 }, res: { phys: 0.1, energy: 0.3, toxic: 0.5 }, pain: 0.3, alert: 14, keep: 4,
     voice: { base: 400, wave: 'sawtooth', gruff: 0.8, formant: 1.6, range: 10, syl: 0.1, seed: 'ho', vol: 0.4, kind: 'mutant', vibRate: 31, vib: 0.1 },
     spr: { kind: 'humanoid', skin: '#b08090', cloth: '#503040', cloth2: '#3a2030', bulk: 1.0, hunch: 0.1, mouth: true, eyes: '#ff60c0', head: 1.25, headShape: 'dome', eye3: true, neck: 0.5 }, drops: [['cells', 0.3], ['spores', 0.15], ['battery', 0.08]] },
+  // a bystander the player has attacked (Crime.hit converts the NPC): never fights, only runs (Enemy.civUpdate)
+  civilian: { name: 'Bystander', faction: 'civ', civ: true, hp: 30, speed: 2.7, r: 0.22, h: 0.8, w: 0.6, mat: MAT.HUMAN, xp: 0, creds: [0, 8],
+    atk: { type: 'melee', dmg: 0, dtype: 'phys', range: 0.5, cd: 9, wind: 0.3 }, res: { phys: 0, energy: 0, toxic: 0 }, pain: 0.9, alert: 0, keep: 0,
+    voice: { base: 160, wave: 'triangle', gruff: 0.1, formant: 1.1, range: 9, syl: 0.07, seed: 'cv', vol: 0.45, kind: 'human' },
+    spr: { kind: 'humanoid', skin: '#c89070', cloth: '#40506a', cloth2: '#202028', bulk: 0.95, hair: '#202020', eyes: '#202020', head: 1 }, drops: [] },
   punk: { name: 'Rotter Punk', faction: 'gang', hp: 40, speed: 1.9, r: 0.22, h: 0.78, w: 0.5, mat: MAT.HUMAN, xp: 16, creds: [4, 14],
     atk: { type: 'hitscan', dmg: 6, dtype: 'phys', range: 14, cd: 1.3, wind: 0.35, spread: 0.07, burst: 2, snd: 'enemyShot' }, res: { phys: 0, energy: 0, toxic: 0 }, pain: 0.6, alert: 12, keep: 6,
     voice: { base: 135, wave: 'sawtooth', gruff: 0.3, formant: 1, range: 7, syl: 0.075, seed: 'pu', vol: 0.45, kind: 'human', vib: 0.02 },
@@ -10145,7 +10150,9 @@ class Enemy extends Ent {
   get hostile() {
     if (this.ally) return false;
     if (this.friendly) return false;
-    if (this.faction === 'ward' && !Game.flags.ward_hostile) return false;
+    if (this.T.civ) return false;
+    if (this.tag === 'wanted') return typeof Wanted !== 'undefined' && Wanted.level > 0;   // police sent after a murderer
+    if (this.faction === 'ward' && !Game.flags.ward_hostile && !(typeof Wanted !== 'undefined' && Wanted.level >= 2)) return false;
     if (this.tag === 'rotter' && Game.flags.rotter_peace) return false;
     return true;
   }
@@ -10239,12 +10246,13 @@ class Enemy extends Ent {
     }
     // keep the player moving forward: top up the ammo they're using, or health when they're hurting
     const pl = Game.player, w = pl && pl.weapons[pl.cur], W = w && WEAPONS[w.id];
-    if (!this.boss && W && W.ammo && (pl.ammo[W.ammo] || 0) < P.ammoMax(W.ammo) * 0.25 && Math.random() < PACE.lowAmmoDrop) Game.spawnPickup(this.x + rand(-0.3, 0.3), this.y + rand(-0.3, 0.3), { ammo: W.ammo, n: AMT[W.ammo] || 10 });
-    if (!this.boss && pl && pl.hp < P.maxHp() * 0.35 && Math.random() < PACE.lowHpDrop) Game.spawnPickup(this.x + rand(-0.3, 0.3), this.y + rand(-0.3, 0.3), { item: 'stim' });
-    if (!this.boss && Math.random() < 0.045) Game.spawnPickup(this.x, this.y, { weapon: Game.randomLootWeapon(), q: Game.randomQuality() });
+    if (!this.boss && !this.T.civ && W && W.ammo && (pl.ammo[W.ammo] || 0) < P.ammoMax(W.ammo) * 0.25 && Math.random() < PACE.lowAmmoDrop) Game.spawnPickup(this.x + rand(-0.3, 0.3), this.y + rand(-0.3, 0.3), { ammo: W.ammo, n: AMT[W.ammo] || 10 });
+    if (!this.boss && !this.T.civ && pl && pl.hp < P.maxHp() * 0.35 && Math.random() < PACE.lowHpDrop) Game.spawnPickup(this.x + rand(-0.3, 0.3), this.y + rand(-0.3, 0.3), { item: 'stim' });
+    if (!this.boss && !this.T.civ && Math.random() < 0.045) Game.spawnPickup(this.x, this.y, { weapon: Game.randomLootWeapon(), q: Game.randomQuality() });
     Game.stats.kills++;
-    if (byPlayer) Game.onPlayerKill(this, { crit: opts.crit, head: opts.head, gib, dmg: lastHit });
+    if (byPlayer && !this.T.civ) Game.onPlayerKill(this, { crit: opts.crit, head: opts.head, gib, dmg: lastHit });   // no kill-streak hype for murdered bystanders
     if (this.onDeath) this.onDeath(this);
+    if (typeof Crime !== 'undefined') Crime.onDeath(this, byPlayer);
     Story.onKill(this); Bus.emit('kill', this);
   }
   // who to fight: allies pick the nearest visible hostile; hostiles pick the player, or an ally that is clearly closer
@@ -10310,6 +10318,7 @@ class Enemy extends Ent {
       const k = Math.hypot(this.kbx, this.kby);
       if (k > 0.08) { this.moveDir(this.kbx / k, this.kby / k, k, dt, true); const dec = Math.max(0, 1 - dt * 8); this.kbx *= dec; this.kby *= dec; } else this.kbx = this.kby = 0;
     }
+    if (this.T.civ) { this.civUpdate(dt); return; }
     // target selection
     this.tgtT -= dt;
     if (this.tgtT <= 0 || (this.tgt && this.tgt !== pl && (this.tgt.dead || this.tgt.remove))) { const o = this.tgt; this.tgtT = 0.3 + Math.random() * 0.15; this.tgt = this.pickTarget(); if (o !== this.tgt) { this.losT = 0; if (this.ally && this.tgt && Math.random() < 0.5) Audio2.grunt(this.T.voice, 'alert', this); } }
@@ -10497,6 +10506,20 @@ class Enemy extends Ent {
   }
   // optional hook for Game.noise: idle enemies just outside alert range turn toward the sound
   hear(x, y) { if (this.dead || this.state !== 'idle') return; this.faceT = Math.atan2(y - this.y, x - this.x); this.shuffle = 0; this.idleT = rand(1.5, 2.8); }
+  // an attacked bystander: runs from the player and from any hostile nearby, never fights back; calms down slowly
+  civUpdate(dt) {
+    this.anim += dt;
+    if (this.state === 'pain') { this.timer -= dt; this.applyFrame(4); if (this.timer <= 0) this.state = 'flee'; this.finishUpdate(dt); return; }
+    const th = Panic.threat(this.x, this.y, 11, true);
+    if (th) {
+      const a = Panic.fleeDir(this, th, dt);
+      this.moveDir(Math.cos(a), Math.sin(a), this.speed, dt);
+      this.wph = (this.wph || 0) + dt * this.speed * 4.4; this.applyFrame(Math.floor(this.wph) % 2 ? 1 : 2);
+      this.faceA = this.moveA;
+      if (Math.random() < dt * 0.5) Audio2.grunt(this.T.voice, 'pain', this);
+    } else { this.applyFrame(0); }
+    this.finishUpdate(dt);
+  }
   finishUpdate(dt) {
     const L = Game.level;
     const fz = L.floorAt(this.x, this.y);
@@ -10703,6 +10726,34 @@ class NPC extends Ent {
     if (D.voiceProf) this.voiceProf = D.voiceProf;
     this.walk = !!D.walk || !!D.wander;
     this.home = { x, y }; this.wt = rand(0.5, 3); this.tgt = null; this.speed = rand(0.65, 1.05); this.wph = rand(0, 2); this.talkT = 0;
+    // shootable like an enemy (Game.targets): hit code reads T, faction and zOff
+    this.T = { spr: D.spr, robot: false, res: {} }; this.faction = 'civ'; this.zOff = 0; this.panicT = 0;
+  }
+  // the player hit this NPC: Crime decides (protected story NPCs only flinch)
+  damage(amt, dtype, src = 'player', opts = {}) { return typeof Crime !== 'undefined' ? Crime.hit(this, amt, dtype, src, opts) : 0; }
+  // run from danger (a hostile enemy close by, gunfire, a murder); story NPCs drift back home afterwards
+  panicUpdate(dt) {
+    const th = Panic.threat(this.x, this.y, this.panicT > 0 ? 12 : 6.5, this.panicT > 0);
+    if (th) this.panicT = Math.max(this.panicT, 2.5);
+    this.panicT = Math.max(0, this.panicT - dt);
+    if (this.panicT <= 0) {
+      if (!this.walk && this.fled) {   // go back to their post
+        const dx = this.home.x - this.x, dy = this.home.y - this.y, d = Math.hypot(dx, dy);
+        if (d < 0.2) { this.fled = false; this.faceT = this.homeA ?? this.faceT; return false; }
+        const sp = 0.9 * dt, nx = this.x + dx / d * Math.min(sp, d), ny = this.y + dy / d * Math.min(sp, d);
+        if (Game.canStand(nx, ny, 0.2, this.z, this)) { this.x = nx; this.y = ny; this.faceT = Math.atan2(dy, dx); return true; }
+        this.x = this.home.x; this.y = this.home.y; this.fled = false;   // blocked: slip back unseen
+      }
+      return false;
+    }
+    if (!th) return false;
+    const a = Panic.fleeDir(this, th, dt), sp = 2.4 * dt, nx = this.x + Math.cos(a) * sp, ny = this.y + Math.sin(a) * sp;
+    let moved = false;
+    if (Game.canStand(nx, this.y, 0.2, this.z, this)) { this.x = nx; moved = true; }
+    if (Game.canStand(this.x, ny, 0.2, this.z, this)) { this.y = ny; moved = true; }
+    this.faceT = a; this.fled = true; this.chatT = 0; this.tgt = null;
+    if (!this.screamT || Game.t - this.screamT > rand(3, 6)) { this.screamT = Game.t; if (Math.random() < 0.5) Audio2.grunt(this.voiceProf || this.voice || VOICES.citizen1, 'pain', this); }
+    return moved || true;
   }
   pickTarget() {
     const L = Game.level, rad = this.D.wander ? 2.5 : 7;
@@ -10726,7 +10777,9 @@ class NPC extends Ent {
     const p = Game.player;
     const pd2 = p ? (p.x - this.x) ** 2 + (p.y - this.y) ** 2 : 99;
     if (this.chatT > 0) { this.chatT -= dt; if (this.chatT <= 0 || !this.chatW || this.chatW.remove || talking) { this.chatT = 0; this.chatW = null; this.chatCd = rand(9, 18); } }
-    if (this.walk && !talking && Game.state !== 'dialogue' && this.chatT <= 0) {
+    const panicking = !talking && Game.state !== 'dialogue' && this.panicUpdate(dt);
+    if (panicking) moving = true;
+    if (this.walk && !panicking && !talking && Game.state !== 'dialogue' && this.chatT <= 0) {
       const nearP = pd2 < 0.8;
       if (this.tgt && !nearP) {
         const dx = this.tgt.x - this.x, dy = this.tgt.y - this.y, d = Math.hypot(dx, dy);
@@ -10759,7 +10812,7 @@ class NPC extends Ent {
     this.turnTo(this.faceT, moving ? 6 : 3.4, dt);
     let f = 0;
     const canGest = !this.D.spr.gun;
-    if (moving) { this.wph += dt * this.speed * 4.2; f = Math.floor(this.wph) % 2 ? 1 : 2; }
+    if (moving) { this.wph += dt * (panicking ? 2.6 : this.speed) * 4.2; f = Math.floor(this.wph) % 2 ? 1 : 2; }
     else if (talking || this.talkT > 0) f = canGest && (Math.floor(this.anim * 2.2) % 5 === 0) ? 3 : 0; // gesture while speaking
     else if (this.chatT > 0) { this.gestT -= dt; if (this.gestT <= 0) this.gestT = rand(0.9, 2.2); f = canGest && this.gestT < 0.35 ? 3 : 0; }
     this.frame = this.frameNow = f;
@@ -13027,6 +13080,232 @@ const LINE_EMOTIONS = {
 for (const k in DIALOGS) { const f = DIALOGS[k]; DIALOGS[k] = (...a) => { const t = f(...a); if (t && !t.key) t.key = k; return t; }; }
 for (const k in TERMINALS) { const f = TERMINALS[k]; TERMINALS[k] = (...a) => { const t = f(...a); if (t && !t.key) t.key = 'T.' + k; return t; }; }
 
+// ---- 66_wanted.js ----
+// ===================================================================
+// Bystanders, murder and the Ward's wanted system.
+//   Panic   NPCs (and attacked bystanders) run from danger: hostile enemies close by, a player who is shooting,
+//           a wanted player, the scene of a murder.
+//   Crime   most NPCs can be shot. A hit turns the NPC into a fleeing 'civilian' enemy (it never fights back).
+//           Story NPCs the plot can't lose are protected; Vance and Saint Rot draw on you (their story fights);
+//           children can't be hurt. Killing a named NPC removes them from the story for good and drops any key
+//           item they would have handed you, so nothing soft-locks.
+//   Wanted  0-5 stars, kept in Game.flags.wanted. A named murder or a killing spree raises it; the Ward sends
+//           drones, then officers, then breachers; at 2+ stars every Ward unit shoots on sight. Out of sight for
+//           30 s, the heat drops a star.
+// The endings read Game.flags.civ_kills, named_killed and karma (63_endings.js).
+// ===================================================================
+const Panic = {
+  murders: [],   // {x, y, t}: everyone near a fresh body runs from the player
+  // the nearest thing worth running from within r of (x, y), or null
+  threat(x, y, r, wide) {
+    let best = null, bd = r;
+    for (const e of Game.enemies) {
+      if (e.dead || e.ally || e.dormant || e.T.civ || !e.hostile) continue;
+      const d = dist2(x, y, e.x, e.y), aware = e.state !== 'idle';
+      if (d < (aware || wide ? bd : Math.min(bd, 3.2))) { bd = d; best = e; }
+    }
+    const p = Game.player;
+    if (p && !p.dead) {
+      const d = dist2(x, y, p.x, p.y), W = WEAPONS[(p.weapons[p.cur] || {}).id] || {};
+      const shooting = typeof Weap !== 'undefined' && Weap.fireT < 5 && !W.melee;
+      const murder = this.murders.some(m => Game.t - m.t < 20 && dist2(x, y, m.x, m.y) < 12);
+      const wanted = typeof Wanted !== 'undefined' && Wanted.level > 0;
+      if ((shooting && d < 10) || (murder && d < 12) || (wanted && d < 6)) { if (d < bd + 2) { bd = d; best = p; } }
+    }
+    return best;
+  },
+  // a heading away from the threat that isn't straight into a wall
+  fleeDir(e, th) {
+    const base = Math.atan2(e.y - th.y, e.x - th.x);
+    if (e.fleeA !== undefined && Math.abs(angDiff(e.fleeA, base)) < 1.3 && Game.canStand(e.x + Math.cos(e.fleeA) * 0.6, e.y + Math.sin(e.fleeA) * 0.6, 0.2, e.z, e)) return e.fleeA;
+    for (const o of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5]) {
+      const a = base + o;
+      if (Game.canStand(e.x + Math.cos(a) * 0.7, e.y + Math.sin(a) * 0.7, 0.2, e.z, e)) { e.fleeA = a; return a; }
+    }
+    return base;
+  },
+  murder(x, y) { this.murders = this.murders.filter(m => Game.t - m.t < 30); this.murders.push({ x, y, t: Game.t }); }
+};
+
+const Crime = {
+  // the plot needs these alive (main quest, endings, key items), or they're children
+  PROTECT: new Set(['okoro', 'okoro2', 'rook', 'rook2', 'tally', 'marrow', 'kade', 'hush', 'hush2', 'elder', 'pixel', 'mother', 'lem2', 'fenn_rust', 'fenn_market', 'fenn_down']),
+  GENERIC: /^(walker_|citizen[AB]$|resident\d)/,
+  // shooting these starts their story fight instead
+  FIGHT: {
+    vance: () => { Story.flag('ward_hostile'); Game.npcToEnemy('vance', 'trooper', { name: 'Sgt. Vance', hpMul: 1.3, npcKill: 'vance' }); },
+    saint: () => { Game.flags.rotter_peace = false; Game.npcToEnemy('saint', 'gunner', { name: 'Saint Rot', hpMul: 3.5, npcKill: 'saint' }); for (const e of Game.enemies) if (e.tag === 'rotter') e.alert(); }
+  },
+  // key items a named NPC would have handed over: dropped on their body if you still need them
+  DROPS: { aubade: () => !Game.flags.card_helix && !Game.hasItem('card_helix') ? 'card_helix' : null },
+  recent: [],
+  killable(n) {
+    if (!n || n.remove || this.PROTECT.has(n.npc)) return false;
+    if ((n.D.scale || 1) < 0.8 || /\bkid\b/i.test(n.name || '')) return false;
+    return true;
+  },
+  named(id) { return !this.GENERIC.test(id); },
+  // the player hit NPC n
+  hit(n, amt, dtype, src, opts) {
+    if (n.civEnemy) return n.civEnemy.dead ? 0 : n.civEnemy.damage(amt, dtype, src, opts);   // a second hit in the same frame
+    if (src !== 'player' || !this.killable(n)) { n.panicT = Math.max(n.panicT || 0, 3); return 0; }
+    if (Game.state === 'dialogue' && Dialog.speaker === n) Dialog.close();
+    for (const o of Game.npcs) if (o !== n && dist2(o.x, o.y, n.x, n.y) < 10) o.panicT = Math.max(o.panicT || 0, 6);
+    const before = Game.enemies.length;
+    if (this.FIGHT[n.npc]) this.FIGHT[n.npc](); else this.convert(n);
+    const e = Game.enemies.length > before ? Game.enemies[Game.enemies.length - 1] : null;
+    n.dead = true; n.civEnemy = e;
+    return e ? e.damage(amt, dtype, src, opts) : 0;
+  },
+  // NPC -> a fleeing civilian enemy with the same look
+  convert(n) {
+    Game.npcs = Game.npcs.filter(x => x !== n); n.destroy();
+    const named = this.named(n.npc);
+    const e = Game.spawnEnemy('civilian', n.x, n.y, { spr: n.D.spr, sprKey: 'npc_' + n.npc, name: n.name, hpMul: named ? 1.3 : 1, face: n.faceA });
+    e.civId = n.npc; e.named = named; e.state = 'flee'; e.shop = n.D.shop;
+    return e;
+  },
+  // Enemy.die: a bystander or a story NPC fell
+  onDeath(e, byPlayer) {
+    if (!byPlayer) return;
+    const f = Game.flags;
+    if (e.T.civ) {
+      Panic.murder(e.x, e.y);
+      f.civ_kills = (f.civ_kills || 0) + 1;
+      if (e.named) {
+        f.named_killed = (f.named_killed || []).concat(e.civId);
+        f[e.civId + '_dead'] = true; f[e.civId + '_gone'] = true;
+        f.karma = (f.karma || 0) - 10;
+        const drop = this.DROPS[e.civId] && this.DROPS[e.civId]();
+        if (drop) Game.spawnPickup(e.x, e.y, { item: drop });
+        if (e.shop) Game.msg(e.name + '\'s shop is closed for good.', 0xff8060);
+        if (f.job && f.job.to === e.civId) { f.job = null; if (typeof SJ !== 'undefined') SJ.board('run', 'done'); Game.msg('Nobody left to deliver to. The run is off.', 0xff8060); }
+        Story.rep('lantern', -12);
+        Wanted.add(2);
+        this.react(e);
+      } else {
+        f.karma = (f.karma || 0) - 3;
+        this.recent = this.recent.filter(t => Game.t - t < 90); this.recent.push(Game.t);
+        if (this.recent.length >= 3 || Wanted.level > 0) Wanted.add(1);
+        else Game.msg('A bystander is dead. The Ward will notice if it keeps happening.', 0xff8060);
+      }
+      if (f.civ_kills === 8) SX.call({ name: 'Mama Okoro', voice: 'okoro', portrait: 'okoro', lines: ['Eight people. Eight. They have stopped calling you the courier down here.', 'They call you the Rot now. Do not come to my clinic.'] });
+    }
+    if (e.npcKill === 'vance' && !f.vance_wanted) { f.vance_wanted = true; Wanted.add(3); }
+  },
+  // the first named murder gets a call from Okoro
+  react(e) {
+    const f = Game.flags;
+    if (f.okoro_heard_murder) return;
+    f.okoro_heard_murder = true;
+    Story.later(() => SX.call({ name: 'Mama Okoro', voice: 'okoro', portrait: 'okoro', lines: [
+      `Word travels fast in the rain. ${e.name}. Dead, and everybody saw who did it.`,
+      'I pulled you out of that canal to stop a killing, not to start one.',
+      'The Ward has your face now. Keep your head down, and keep your gun in its holster.'] }), 2.5);
+  }
+};
+
+const Wanted = {
+  calm: 0, spawnT: 3,
+  get level() { return (Game.flags && Game.flags.wanted) | 0; },
+  set level(v) { Game.flags.wanted = clamp(v | 0, 0, 5); },
+  stars(n = this.level) { return '\u2605'.repeat(n) + '\u2606'.repeat(5 - n); },
+  add(n) {
+    const was = this.level; this.level = was + n; this.calm = 0; this.spawnT = Math.min(this.spawnT, 2);
+    if (this.level > was) {
+      Game.msg('WANTED ' + this.stars(), 0xff4040);
+      try { if (typeof Ambience !== 'undefined' && Ambience.siren) Ambience.siren(); } catch (e) { }
+      Story.rep('ward', -6 * (this.level - was));
+      Game.flags.wanted_peak = Math.max(Game.flags.wanted_peak || 0, this.level);
+      if (this.level >= 2) for (const e of Game.enemies) if (!e.dead && e.faction === 'ward' && dist2(e.x, e.y, Game.player.x, Game.player.y) < 18) e.alert();
+    }
+  },
+  update(dt) {
+    const pl = Game.player; if (!pl) return;
+    let seen = false, alive = 0;
+    for (const e of Game.enemies) {
+      if (e.tag !== 'wanted' || e.dead) continue;
+      if (e.leaving) { if (!e.hasLos || dist2(e.x, e.y, pl.x, pl.y) > 14) e.destroy(); continue; }
+      alive++; if (e.hasLos && dist2(e.x, e.y, pl.x, pl.y) < 16) seen = true;
+    }
+    if (!this.level || pl.dead) return;
+    this.calm = seen ? 0 : this.calm + dt;
+    if (this.calm > 30) {
+      this.calm = 0; this.level = this.level - 1;
+      Game.msg(this.level ? 'Heat dropping: WANTED ' + this.stars() : 'The Ward lost your trail.', 0xffd040);
+      if (!this.level) for (const e of Game.enemies) if (e.tag === 'wanted' && !e.dead) e.leaving = true;
+      return;
+    }
+    this.spawnT -= dt;
+    if (this.spawnT <= 0 && alive < 1 + this.level) { this.spawnT = Math.max(5, 15 - this.level * 2); this.spawn(); }
+  },
+  // a Ward responder somewhere 7-16 tiles away, out of sight if possible
+  spawn() {
+    const L = Game.level, pl = Game.player;
+    let pick = null;
+    for (let k = 0; k < 60 && !pick; k++) {
+      const a = rand(0, TAU), d = rand(7, 16), x = Math.floor(pl.x + Math.cos(a) * d) + 0.5, y = Math.floor(pl.y + Math.sin(a) * d) + 0.5;
+      const t = L.T(x, y); if (t.solid || t.hurt || t.liquid || t.exit || t.doorRef) continue;
+      if (Math.abs(L.floorAt(x, y) - pl.z) > 1.2 || !Game.canStand(x, y, 0.25, L.floorAt(x, y))) continue;
+      if (k < 40 && L.los(pl.x, pl.y, pl.z + 0.6, x, y, L.floorAt(x, y) + 0.5)) continue;
+      pick = [x, y];
+    }
+    if (!pick) return;
+    const lv = this.level, r = Math.random();
+    const type = lv >= 4 && r < 0.3 ? 'gunner' : lv >= 2 && r < 0.65 ? 'trooper' : 'drone';
+    const name = { drone: 'Ward Drone', trooper: 'Ward Officer', gunner: 'Ward Breacher' }[type];
+    const e = Game.spawnEnemy(type, pick[0], pick[1], { name, tag: 'wanted', xpMul: 0.5 });
+    e.faction = 'ward'; e.tag = 'wanted'; e.alert(); e.hunt = 30;
+  }
+};
+
+// ---------------- epilogue: the street remembers who you killed ----------------
+{
+  const base = Story.epilogue;
+  Story.epilogue = function () {
+    const r = base.call(this), f = Game.flags, k = r.kind;
+    const civ = f.civ_kills || 0, named = (f.named_killed || []).filter((v, i, a) => a.indexOf(v) === i);
+    const nm = id => (NPC_DEFS[id] && NPC_DEFS[id].name) || id;
+    const list = named.map(nm), names = list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] : list[0];
+    const butcher = civ >= 8 || named.length >= 3;
+    let text;
+    if (!civ) text = 'Nobody below the Wall died by your hand who wasn\'t trying to kill you first. Old Wen says it at the bar like it\'s rare. It is.';
+    else if (butcher) text = `${civ} people who never drew on you. ${names ? names + ' among them. ' : ''}Down here they don't say "the courier" any more. They say "the Rot", and they cross the street.`;
+    else if (named.length) text = `The Lantern chalks ${names} on the bridge with the other dead. Under ${named.length > 1 ? 'each name' : 'the name'}, someone has scratched a courier's number.`;
+    else text = `${civ === 1 ? 'One bystander' : civ + ' bystanders'} died in the crossfire of your war. Nobody put up a chalk mark. Down here that is worse.`;
+    if ((f.wanted_peak || 0) >= 4) text += ' The Ward kept your face on the drone screens long after the sirens stopped.';
+    const at = Math.max(1, r.slides.length - 1);
+    r.slides.splice(at, 0, { head: butcher ? 'THE ROT' : 'THE DEAD', text, col: butcher ? 0xff4040 : 0xc0c0c0 });
+    // the clinic and the courier remember a butcher
+    if (butcher) {
+      const ok = r.slides.find(x => x.head === 'OKORO\'S CLINIC');
+      if (ok) ok.text += ' Her door has a new bolt on it. It is for you.';
+      const last = r.slides[r.slides.length - 1];
+      if (last && k !== 'sell') last.text = 'The rain comes down on you like it does on everyone. It doesn\'t wash anything off.' + (f.shard6_seen ? ' You never betrayed anybody. You only killed them.' : '');
+    }
+    if (named.includes('noodle')) { const ok = r.slides.find(x => x.head === 'OKORO\'S CLINIC'); if (ok) ok.text = ok.text.replace('Sun\'s stand', 'Sun\'s boarded-up stand'); }
+    if (named.includes('noodle')) { const st = r.slides.find(x => x.head === 'THE STREET'); if (st) st.text = st.text.replace(/Sun keeps a stool[^.]*\.[^.]*\./, 'Sun\'s stand is boarded up. Somebody leaves a bowl on the counter every night.'); }
+    r.lines = r.slides.map(x => x.text);
+    return r;
+  };
+}
+
+// ---------------- bystanders who know what you did ----------------
+{
+  const SCARED = ['Please. I didn\'t see anything. I swear I didn\'t see anything.', 'Stay back! Somebody call the Ward!', 'You\'re the one from the screens. Don\'t hurt me. Please.', '(They won\'t look at you. Their hands are shaking.)'];
+  for (const k of ['walker', 'citizenA', 'citizenB', 'resident1', 'resident2', 'resident3', 'gardener', 'drunk']) {
+    const base = DIALOGS[k]; if (!base) continue;
+    DIALOGS[k] = function () {
+      const t = base.apply(this, arguments), f = Game.flags;
+      if (!(Wanted.level > 0 || (f.civ_kills || 0) >= 8)) return t;
+      t.nodes = Object.assign({}, t.nodes, { scared: { text: () => pick(SCARED), emo: 'wary', opts: [D.bye('...')] } });
+      t.start = 'scared';
+      return t;
+    };
+    if (base.key) DIALOGS[k].key = base.key;
+  }
+}
+
 // ---- 70_game.js ----
 // ===================================================================
 // Game: state machine, level loading, player control, combat, effects
@@ -13138,6 +13417,7 @@ const Game = {
 
   // ---------------- level loading ----------------
   loadLevel(id, opts = {}) {
+    if (typeof Panic !== 'undefined') Panic.murders.length = 0;
     if (this.scene) { this.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) o.material.dispose(); }); }
     const def = LEVELS[id];
     this.scene = new THREE.Scene(); R.scene = this.scene;
@@ -13220,6 +13500,12 @@ const Game = {
       this.npcs.push(new NPC(key, x, y, makeWalkerDef(key)));
       made++;
     }
+  },
+  // everything the player's attacks can hit: enemies plus the NPCs that can be hurt (66_wanted.js)
+  targets() {
+    if (typeof Crime === 'undefined') return this.enemies;
+    const n = this.npcs.filter(o => !o.remove && Crime.killable(o));
+    return n.length ? this.enemies.concat(n) : this.enemies;
   },
   spawnEnemy(type, x, y, opts = {}) { const e = new Enemy(type, x, y, opts); this.enemies.push(e); if (e.ally) this.allyCount = (this.allyCount || 0) + 1; return e; },
   // allies: Game.spawnAlly(type, x, y, { name }) == Game.spawnEnemy(type, x, y, { ally: true, name })
@@ -13438,6 +13724,7 @@ const Game = {
     if (Input.hit('KeyG')) { const S = this.settings, m = S.pixel ? 2 : S.solid ? 1 : 0, n = (m + 1) % 3; S.solid = n === 1; S.pixel = n === 2; this.applySettings(); this.msg('Render mode: ' + ['Glyphs', 'Solid Glyphs', 'Pixels'][n], 0x80e0ff); }
     this.updatePlayer(dt);
     this.updateWorld(dt);
+    if (typeof Wanted !== 'undefined') Wanted.update(dt);
   },
 
   updatePlayer(dt) {
@@ -13796,19 +14083,19 @@ const Game = {
     Audio2.play('ability');
     if (ab === 'flashbang') {
       Audio2.play('flash'); R.tint = [1, 1, 1]; R.tintAmt = 0.8;
-      for (const e of this.enemies) if (!e.dead && !e.ally && dist2(e.x, e.y, p.x, p.y) < 9 && Math.abs(angDiff(p.a, Math.atan2(e.y - p.y, e.x - p.x))) < 1.1 && this.level.los(p.x, p.y, p.z + 0.6, e.x, e.y, e.z + e.h * 0.6)) { e.stun = e.boss ? 0.8 : 3; e.alert(); }
+      for (const e of this.targets()) if (!e.dead && !e.ally && dist2(e.x, e.y, p.x, p.y) < 9 && Math.abs(angDiff(p.a, Math.atan2(e.y - p.y, e.x - p.x))) < 1.1 && this.level.los(p.x, p.y, p.z + 0.6, e.x, e.y, e.z + e.h * 0.6)) { e.stun = e.boss ? 0.8 : 3; e.alert(); }
       this.addLight(p.x + Math.cos(p.a) * 2, p.y + Math.sin(p.a) * 2, p.z + 0.6, 0xffffff, 8, 0.4);
     } else if (ab === 'stim') { p.stimT = 4; Audio2.play('stim'); R.tint = [0.3, 1, 0.6]; R.tintAmt = 0.4; }
     else if (ab === 'overload') {
       Audio2.play('zap'); Audio2.play('arc');
       this.ring(p.x, p.y, p.z + 0.5, [0.4, 0.9, 1], 4);
       this.addLight(p.x, p.y, p.z + 0.6, 0x40c0ff, 7, 0.5);
-      for (const e of this.enemies) if (!e.dead && !e.ally && dist2(e.x, e.y, p.x, p.y) < 4.5) { e.damage((35 + P.stat('TEC') * 6) * (e.T.robot ? 2.5 : 1), 'energy', 'player', { stun: 1.5 }); this.lightning(p.x, p.y, p.z + 0.5, e.x, e.y, e.z + e.h * 0.5); }
+      for (const e of this.targets()) if (!e.dead && !e.ally && dist2(e.x, e.y, p.x, p.y) < 4.5) { e.damage((35 + P.stat('TEC') * 6) * (e.T.robot ? 2.5 : 1), 'energy', 'player', { stun: 1.5 }); this.lightning(p.x, p.y, p.z + 0.5, e.x, e.y, e.z + e.h * 0.5); }
     } else if (ab === 'berserk') { p.berserk = 6; Audio2.play('berserk'); R.tint = [1, 0.1, 0.1]; R.tintAmt = 0.6; }
     else if (ab === 'spore') {
       Audio2.play('spore');
       for (let i = 0; i < 60; i++) { const a = rand(0, TAU), s = rand(1, 4); this.particle(p.x, p.y, p.z + 0.4, Math.cos(a) * s, Math.sin(a) * s, rand(0, 1), [0.6, 1, 0.2], 0.08, MAT.FX, 1.2, 0.2); }
-      for (const e of this.enemies) if (!e.dead && !e.ally && dist2(e.x, e.y, p.x, p.y) < 4) { e.damage(20 + P.stat('VIT') * 4, 'toxic', 'player'); e.dot = 5; e.dotDps = 10; if (e.faction === 'mutant' && !e.boss) { e.state = 'flee'; e.timer = 2; } }
+      for (const e of this.targets()) if (!e.dead && !e.ally && dist2(e.x, e.y, p.x, p.y) < 4) { e.damage(20 + P.stat('VIT') * 4, 'toxic', 'player'); e.dot = 5; e.dotDps = 10; if (e.faction === 'mutant' && !e.boss) { e.state = 'flee'; e.timer = 2; } }
     }
   },
   hurtPlayer(amt, dtype, src, quiet = false) {
@@ -13898,7 +14185,7 @@ const Game = {
           continue;
         }
         if (pr.owner === 'player' || pr.owner === 'ally') {
-          for (const e of this.enemies) {
+          for (const e of (pr.owner === 'player' ? this.targets() : this.enemies)) {
             if (e.dead || e.ally || pr.hit.has(e) || (pr.owner === 'ally' && (!e.hostile || e.dormant))) continue;
             const ez = e.z + (e.zOff || 0);
             if ((pr.x - e.x) ** 2 + (pr.y - e.y) ** 2 < (e.r + pr.size) ** 2 && pr.z > ez - 0.05 && pr.z < ez + e.h + 0.1) {
@@ -13945,7 +14232,7 @@ const Game = {
       if (Math.random() < 0.9) { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * cl.r; this.particle(cl.x + Math.cos(a) * d, cl.y + Math.sin(a) * d, cl.z + rand(0.05, 0.9), rand(-0.15, 0.15), rand(-0.15, 0.15), rand(0.05, 0.3), cl.col.map(v => v * (0.5 + 0.4 * fade)), rand(0.1, 0.2), MAT.FX, rand(0.6, 1.2), -0.2); }
       if (cl.tick >= 0.5) {
         cl.tick = 0;
-        for (const e of this.enemies) if (!e.dead && !e.ally && (e.x - cl.x) ** 2 + (e.y - cl.y) ** 2 < (cl.r + e.r) ** 2) { e.damage(cl.dps * 0.5, 'toxic', 'player'); e.corrode = Math.max(e.corrode || 0, 1); }
+        for (const e of this.targets()) if (!e.dead && !e.ally && (e.x - cl.x) ** 2 + (e.y - cl.y) ** 2 < (cl.r + e.r) ** 2) { e.damage(cl.dps * 0.5, 'toxic', 'player'); e.corrode = Math.max(e.corrode || 0, 1); }
         if (Math.random() < 0.5) Audio2.play('bio_sizzle', cl, 0.25);
       }
     }
@@ -13972,7 +14259,7 @@ const Game = {
     this.addLight(x, y, z + 0.3, col, r * 3.2, 0.45);
     for (let i = 0; i < (big ? 50 : 18); i++) { const a = rand(0, TAU), s = rand(0.5, big ? 5 : 2.5); this.particle(x, y, z, Math.cos(a) * s, Math.sin(a) * s, rand(0.5, 4), i % 3 ? c : [1, 0.9, 0.5], rand(0.04, 0.1), MAT.FX, rand(0.3, 0.9), 6); }
     if (big) { this.ring(x, y, z, c, r); this.shake = Math.min(1.2, this.shake + 0.8 / (1 + dist2(x, y, this.player.x, this.player.y) * 0.2)); }
-    for (const e of this.enemies) {
+    for (const e of (owner === 'player' ? this.targets() : this.enemies)) {
       if (e.dead) continue; const d = dist2(x, y, e.x, e.y); if (d > r + e.r) continue;
       if (!this.level.los(x, y, z + 0.2, e.x, e.y, e.z + e.h * 0.5)) continue;
       const k = 1 - clamp(d / (r + e.r), 0, 1) * 0.6;
@@ -14116,7 +14403,7 @@ const Weap = {
     const zAt = d => eye.z + tp * d;
     const wall = L.rayDist(eye.x, eye.y, dx, dy, 40, zAt);
     const hits = [];
-    for (const e of Game.enemies) {
+    for (const e of Game.targets()) {
       if (e.dead || e.ally) continue;
       const ex = e.x - eye.x, ey = e.y - eye.y; const t = ex * dx + ey * dy; if (t < 0.1 || t > wall.d) continue;
       const perp = Math.abs(ex * dy - ey * dx); if (perp > e.r * 1.15) continue;
@@ -14143,7 +14430,7 @@ const Weap = {
   melee(W, dmgMul) {
     const p = Game.player;
     let best = null, bd = 99;
-    for (const e of Game.enemies) {
+    for (const e of Game.targets()) {
       if (e.dead || e.ally) continue; const d = dist2(p.x, p.y, e.x, e.y);
       if (d > W.range + e.r) continue;
       if (Math.abs(angDiff(p.a, Math.atan2(e.y - p.y, e.x - p.x))) > 0.75) continue;
@@ -14173,7 +14460,7 @@ const Weap = {
     let src = { x: eye.x + Math.cos(p.a) * 0.4, y: eye.y + Math.sin(p.a) * 0.4, z: eye.z - 0.1 };
     const hit = new Set();
     let cur = null, bd = W.arc.range;
-    for (const e of Game.enemies) { if (e.dead || e.ally) continue; const d = dist2(p.x, p.y, e.x, e.y); if (d > bd) continue; if (Math.abs(angDiff(p.a, Math.atan2(e.y - p.y, e.x - p.x))) > 0.3) continue; if (!Game.level.los(p.x, p.y, eye.z, e.x, e.y, e.z + e.h * 0.5)) continue; bd = d; cur = e; }
+    for (const e of Game.targets()) { if (e.dead || e.ally) continue; const d = dist2(p.x, p.y, e.x, e.y); if (d > bd) continue; if (Math.abs(angDiff(p.a, Math.atan2(e.y - p.y, e.x - p.x))) > 0.3) continue; if (!Game.level.los(p.x, p.y, eye.z, e.x, e.y, e.z + e.h * 0.5)) continue; bd = d; cur = e; }
     if (!cur) { const r = Game.level.rayDist(p.x, p.y, Math.cos(p.a), Math.sin(p.a), W.arc.range * 0.7); Game.lightning(src.x, src.y, src.z, p.x + Math.cos(p.a) * r.d, p.y + Math.sin(p.a) * r.d, eye.z + Math.tan(p.pitch) * r.d); return; }
     for (let c = 0; c <= W.arc.chains && cur; c++) {
       hit.add(cur);
@@ -14181,7 +14468,7 @@ const Weap = {
       cur.damage(W.dmg * dmgMul * (c === 0 ? 1 : 0.7), 'energy', 'player', { stun: Math.random() < 0.1 ? 0.4 : 0 });
       src = { x: cur.x, y: cur.y, z: cur.z + cur.h * 0.5 };
       let next = null, nd = 3.2;
-      for (const e of Game.enemies) { if (e.dead || e.ally || hit.has(e)) continue; const d = dist2(src.x, src.y, e.x, e.y); if (d < nd) { nd = d; next = e; } }
+      for (const e of Game.targets()) { if (e.dead || e.ally || hit.has(e)) continue; const d = dist2(src.x, src.y, e.x, e.y); if (d < nd) { nd = d; next = e; } }
       cur = next;
     }
   }
@@ -14612,6 +14899,12 @@ const UIS = {
       HD.bar(bx, by, bw, 9 * u, f, 0xff3cd0, 0x2a0820, 20);
       HD.brackets(bx - 6 * u, by - 5 * u, bw + 12 * u, 19 * u, 8 * u, C.pink, 0.9, 1.5 * u);
       HD.txt(Math.round(f * 100) + '%', W / 2, by + 20 * u, 11 * u, 0xffc0f0, 1, 'center', 700, 1);
+    }
+    // ---- wanted level: top centre (under the boss bar when there is one) ----
+    if (typeof Wanted !== 'undefined' && Wanted.level > 0) {
+      const wy = L.m + (boss ? 64 : 18) * u, hot = Wanted.calm < 1.5, blink = hot && Math.floor(Game.t * 4) % 2;
+      HD.txt('WANTED', W / 2, wy, 11 * u, blink ? 0x6aa8ff : 0xff4040, 1, 'center', 800, 2, 0, 3 * u);
+      HD.txt(Wanted.stars(), W / 2, wy + 17 * u, 18 * u, 0xffd040, 1, 'center', 700, 2, 0, 2 * u);
     }
     this.minimap();
     this.hudJuice(dt);

@@ -422,6 +422,12 @@ const UIS = {
       HD.brackets(bx - 6 * u, by - 5 * u, bw + 12 * u, 19 * u, 8 * u, C.pink, 0.9, 1.5 * u);
       HD.txt(Math.round(f * 100) + '%', W / 2, by + 20 * u, 11 * u, 0xffc0f0, 1, 'center', 700, 1);
     }
+    // ---- wanted level: top centre (under the boss bar when there is one) ----
+    if (typeof Wanted !== 'undefined' && Wanted.level > 0) {
+      const wy = L.m + (boss ? 64 : 18) * u, hot = Wanted.calm < 1.5, blink = hot && Math.floor(Game.t * 4) % 2;
+      HD.txt('WANTED', W / 2, wy, 11 * u, blink ? 0x6aa8ff : 0xff4040, 1, 'center', 800, 2, 0, 3 * u);
+      HD.txt(Wanted.stars(), W / 2, wy + 17 * u, 18 * u, 0xffd040, 1, 'center', 700, 2, 0, 2 * u);
+    }
     this.minimap();
     this.hudJuice(dt);
     if (Game.state === 'dialogue') return;   // the dialogue box owns the bottom of the screen

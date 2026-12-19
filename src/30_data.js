@@ -196,6 +196,11 @@ const ENEMY_TYPES = {
     atk: { type: 'scream', dmg: 9, dtype: 'energy', range: 6, cd: 4.5, wind: 0.7 }, res: { phys: 0.1, energy: 0.3, toxic: 0.5 }, pain: 0.3, alert: 14, keep: 4,
     voice: { base: 400, wave: 'sawtooth', gruff: 0.8, formant: 1.6, range: 10, syl: 0.1, seed: 'ho', vol: 0.4, kind: 'mutant', vibRate: 31, vib: 0.1 },
     spr: { kind: 'humanoid', skin: '#b08090', cloth: '#503040', cloth2: '#3a2030', bulk: 1.0, hunch: 0.1, mouth: true, eyes: '#ff60c0', head: 1.25, headShape: 'dome', eye3: true, neck: 0.5 }, drops: [['cells', 0.3], ['spores', 0.15], ['battery', 0.08]] },
+  // a bystander the player has attacked (Crime.hit converts the NPC): never fights, only runs (Enemy.civUpdate)
+  civilian: { name: 'Bystander', faction: 'civ', civ: true, hp: 30, speed: 2.7, r: 0.22, h: 0.8, w: 0.6, mat: MAT.HUMAN, xp: 0, creds: [0, 8],
+    atk: { type: 'melee', dmg: 0, dtype: 'phys', range: 0.5, cd: 9, wind: 0.3 }, res: { phys: 0, energy: 0, toxic: 0 }, pain: 0.9, alert: 0, keep: 0,
+    voice: { base: 160, wave: 'triangle', gruff: 0.1, formant: 1.1, range: 9, syl: 0.07, seed: 'cv', vol: 0.45, kind: 'human' },
+    spr: { kind: 'humanoid', skin: '#c89070', cloth: '#40506a', cloth2: '#202028', bulk: 0.95, hair: '#202020', eyes: '#202020', head: 1 }, drops: [] },
   punk: { name: 'Rotter Punk', faction: 'gang', hp: 40, speed: 1.9, r: 0.22, h: 0.78, w: 0.5, mat: MAT.HUMAN, xp: 16, creds: [4, 14],
     atk: { type: 'hitscan', dmg: 6, dtype: 'phys', range: 14, cd: 1.3, wind: 0.35, spread: 0.07, burst: 2, snd: 'enemyShot' }, res: { phys: 0, energy: 0, toxic: 0 }, pain: 0.6, alert: 12, keep: 6,
     voice: { base: 135, wave: 'sawtooth', gruff: 0.3, formant: 1, range: 7, syl: 0.075, seed: 'pu', vol: 0.45, kind: 'human', vib: 0.02 },

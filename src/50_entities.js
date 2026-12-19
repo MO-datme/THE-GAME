@@ -118,7 +118,9 @@ class Enemy extends Ent {
   get hostile() {
     if (this.ally) return false;
     if (this.friendly) return false;
-    if (this.faction === 'ward' && !Game.flags.ward_hostile) return false;
+    if (this.T.civ) return false;
+    if (this.tag === 'wanted') return typeof Wanted !== 'undefined' && Wanted.level > 0;   // police sent after a murderer
+    if (this.faction === 'ward' && !Game.flags.ward_hostile && !(typeof Wanted !== 'undefined' && Wanted.level >= 2)) return false;
     if (this.tag === 'rotter' && Game.flags.rotter_peace) return false;
     return true;
   }
@@ -212,12 +214,13 @@ class Enemy extends Ent {
     }
     // keep the player moving forward: top up the ammo they're using, or health when they're hurting
     const pl = Game.player, w = pl && pl.weapons[pl.cur], W = w && WEAPONS[w.id];
-    if (!this.boss && W && W.ammo && (pl.ammo[W.ammo] || 0) < P.ammoMax(W.ammo) * 0.25 && Math.random() < PACE.lowAmmoDrop) Game.spawnPickup(this.x + rand(-0.3, 0.3), this.y + rand(-0.3, 0.3), { ammo: W.ammo, n: AMT[W.ammo] || 10 });
-    if (!this.boss && pl && pl.hp < P.maxHp() * 0.35 && Math.random() < PACE.lowHpDrop) Game.spawnPickup(this.x + rand(-0.3, 0.3), this.y + rand(-0.3, 0.3), { item: 'stim' });
-    if (!this.boss && Math.random() < 0.045) Game.spawnPickup(this.x, this.y, { weapon: Game.randomLootWeapon(), q: Game.randomQuality() });
+    if (!this.boss && !this.T.civ && W && W.ammo && (pl.ammo[W.ammo] || 0) < P.ammoMax(W.ammo) * 0.25 && Math.random() < PACE.lowAmmoDrop) Game.spawnPickup(this.x + rand(-0.3, 0.3), this.y + rand(-0.3, 0.3), { ammo: W.ammo, n: AMT[W.ammo] || 10 });
+    if (!this.boss && !this.T.civ && pl && pl.hp < P.maxHp() * 0.35 && Math.random() < PACE.lowHpDrop) Game.spawnPickup(this.x + rand(-0.3, 0.3), this.y + rand(-0.3, 0.3), { item: 'stim' });
+    if (!this.boss && !this.T.civ && Math.random() < 0.045) Game.spawnPickup(this.x, this.y, { weapon: Game.randomLootWeapon(), q: Game.randomQuality() });
     Game.stats.kills++;
-    if (byPlayer) Game.onPlayerKill(this, { crit: opts.crit, head: opts.head, gib, dmg: lastHit });
+    if (byPlayer && !this.T.civ) Game.onPlayerKill(this, { crit: opts.crit, head: opts.head, gib, dmg: lastHit });   // no kill-streak hype for murdered bystanders
     if (this.onDeath) this.onDeath(this);
+    if (typeof Crime !== 'undefined') Crime.onDeath(this, byPlayer);
     Story.onKill(this); Bus.emit('kill', this);
   }
   // who to fight: allies pick the nearest visible hostile; hostiles pick the player, or an ally that is clearly closer
@@ -283,6 +286,7 @@ class Enemy extends Ent {
       const k = Math.hypot(this.kbx, this.kby);
       if (k > 0.08) { this.moveDir(this.kbx / k, this.kby / k, k, dt, true); const dec = Math.max(0, 1 - dt * 8); this.kbx *= dec; this.kby *= dec; } else this.kbx = this.kby = 0;
     }
+    if (this.T.civ) { this.civUpdate(dt); return; }
     // target selection
     this.tgtT -= dt;
     if (this.tgtT <= 0 || (this.tgt && this.tgt !== pl && (this.tgt.dead || this.tgt.remove))) { const o = this.tgt; this.tgtT = 0.3 + Math.random() * 0.15; this.tgt = this.pickTarget(); if (o !== this.tgt) { this.losT = 0; if (this.ally && this.tgt && Math.random() < 0.5) Audio2.grunt(this.T.voice, 'alert', this); } }
@@ -470,6 +474,20 @@ class Enemy extends Ent {
   }
   // optional hook for Game.noise: idle enemies just outside alert range turn toward the sound
   hear(x, y) { if (this.dead || this.state !== 'idle') return; this.faceT = Math.atan2(y - this.y, x - this.x); this.shuffle = 0; this.idleT = rand(1.5, 2.8); }
+  // an attacked bystander: runs from the player and from any hostile nearby, never fights back; calms down slowly
+  civUpdate(dt) {
+    this.anim += dt;
+    if (this.state === 'pain') { this.timer -= dt; this.applyFrame(4); if (this.timer <= 0) this.state = 'flee'; this.finishUpdate(dt); return; }
+    const th = Panic.threat(this.x, this.y, 11, true);
+    if (th) {
+      const a = Panic.fleeDir(this, th, dt);
+      this.moveDir(Math.cos(a), Math.sin(a), this.speed, dt);
+      this.wph = (this.wph || 0) + dt * this.speed * 4.4; this.applyFrame(Math.floor(this.wph) % 2 ? 1 : 2);
+      this.faceA = this.moveA;
+      if (Math.random() < dt * 0.5) Audio2.grunt(this.T.voice, 'pain', this);
+    } else { this.applyFrame(0); }
+    this.finishUpdate(dt);
+  }
   finishUpdate(dt) {
     const L = Game.level;
     const fz = L.floorAt(this.x, this.y);
@@ -676,6 +694,34 @@ class NPC extends Ent {
     if (D.voiceProf) this.voiceProf = D.voiceProf;
     this.walk = !!D.walk || !!D.wander;
     this.home = { x, y }; this.wt = rand(0.5, 3); this.tgt = null; this.speed = rand(0.65, 1.05); this.wph = rand(0, 2); this.talkT = 0;
+    // shootable like an enemy (Game.targets): hit code reads T, faction and zOff
+    this.T = { spr: D.spr, robot: false, res: {} }; this.faction = 'civ'; this.zOff = 0; this.panicT = 0;
+  }
+  // the player hit this NPC: Crime decides (protected story NPCs only flinch)
+  damage(amt, dtype, src = 'player', opts = {}) { return typeof Crime !== 'undefined' ? Crime.hit(this, amt, dtype, src, opts) : 0; }
+  // run from danger (a hostile enemy close by, gunfire, a murder); story NPCs drift back home afterwards
+  panicUpdate(dt) {
+    const th = Panic.threat(this.x, this.y, this.panicT > 0 ? 12 : 6.5, this.panicT > 0);
+    if (th) this.panicT = Math.max(this.panicT, 2.5);
+    this.panicT = Math.max(0, this.panicT - dt);
+    if (this.panicT <= 0) {
+      if (!this.walk && this.fled) {   // go back to their post
+        const dx = this.home.x - this.x, dy = this.home.y - this.y, d = Math.hypot(dx, dy);
+        if (d < 0.2) { this.fled = false; this.faceT = this.homeA ?? this.faceT; return false; }
+        const sp = 0.9 * dt, nx = this.x + dx / d * Math.min(sp, d), ny = this.y + dy / d * Math.min(sp, d);
+        if (Game.canStand(nx, ny, 0.2, this.z, this)) { this.x = nx; this.y = ny; this.faceT = Math.atan2(dy, dx); return true; }
+        this.x = this.home.x; this.y = this.home.y; this.fled = false;   // blocked: slip back unseen
+      }
+      return false;
+    }
+    if (!th) return false;
+    const a = Panic.fleeDir(this, th, dt), sp = 2.4 * dt, nx = this.x + Math.cos(a) * sp, ny = this.y + Math.sin(a) * sp;
+    let moved = false;
+    if (Game.canStand(nx, this.y, 0.2, this.z, this)) { this.x = nx; moved = true; }
+    if (Game.canStand(this.x, ny, 0.2, this.z, this)) { this.y = ny; moved = true; }
+    this.faceT = a; this.fled = true; this.chatT = 0; this.tgt = null;
+    if (!this.screamT || Game.t - this.screamT > rand(3, 6)) { this.screamT = Game.t; if (Math.random() < 0.5) Audio2.grunt(this.voiceProf || this.voice || VOICES.citizen1, 'pain', this); }
+    return moved || true;
   }
   pickTarget() {
     const L = Game.level, rad = this.D.wander ? 2.5 : 7;
@@ -699,7 +745,9 @@ class NPC extends Ent {
     const p = Game.player;
     const pd2 = p ? (p.x - this.x) ** 2 + (p.y - this.y) ** 2 : 99;
     if (this.chatT > 0) { this.chatT -= dt; if (this.chatT <= 0 || !this.chatW || this.chatW.remove || talking) { this.chatT = 0; this.chatW = null; this.chatCd = rand(9, 18); } }
-    if (this.walk && !talking && Game.state !== 'dialogue' && this.chatT <= 0) {
+    const panicking = !talking && Game.state !== 'dialogue' && this.panicUpdate(dt);
+    if (panicking) moving = true;
+    if (this.walk && !panicking && !talking && Game.state !== 'dialogue' && this.chatT <= 0) {
       const nearP = pd2 < 0.8;
       if (this.tgt && !nearP) {
         const dx = this.tgt.x - this.x, dy = this.tgt.y - this.y, d = Math.hypot(dx, dy);
@@ -732,7 +780,7 @@ class NPC extends Ent {
     this.turnTo(this.faceT, moving ? 6 : 3.4, dt);
     let f = 0;
     const canGest = !this.D.spr.gun;
-    if (moving) { this.wph += dt * this.speed * 4.2; f = Math.floor(this.wph) % 2 ? 1 : 2; }
+    if (moving) { this.wph += dt * (panicking ? 2.6 : this.speed) * 4.2; f = Math.floor(this.wph) % 2 ? 1 : 2; }
     else if (talking || this.talkT > 0) f = canGest && (Math.floor(this.anim * 2.2) % 5 === 0) ? 3 : 0; // gesture while speaking
     else if (this.chatT > 0) { this.gestT -= dt; if (this.gestT <= 0) this.gestT = rand(0.9, 2.2); f = canGest && this.gestT < 0.35 ? 3 : 0; }
     this.frame = this.frameNow = f;
