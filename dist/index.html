@@ -1749,13 +1749,25 @@ const Audio2 = {
     this.comp.threshold.value = -14; this.comp.knee.value = 12; this.comp.ratio.value = 4; this.comp.attack.value = 0.004; this.comp.release.value = 0.2;
     this.master = c.createGain(); this.master.gain.value = this.vol.master;
     this.comp.connect(this.master); this.master.connect(c.destination);
-    this.sfxBus = c.createGain(); this.sfxBus.gain.value = this.vol.sfx; this.sfxBus.connect(this.comp);
+    // world chain: sfx + ambience (not music, not voices) pass a shared low-pass used for the low-health,
+    // menu and dialogue muffle (see Mix below)
+    this.world = c.createBiquadFilter(); this.world.type = 'lowpass'; this.world.frequency.value = 20000; this.world.Q.value = 0.5; this.world.connect(this.comp);
+    this.sfxBus = c.createGain(); this.sfxBus.gain.value = this.vol.sfx; this.sfxBus.connect(this.world);
     this.musicBus = c.createGain(); this.musicBus.gain.value = this.vol.music; this.musicBus.connect(this.comp);
     this.voiceBus = c.createGain(); this.voiceBus.gain.value = this.vol.voice; this.voiceBus.connect(this.comp);
-    this.ambBus = c.createGain(); this.ambBus.gain.value = 0.7; this.ambBus.connect(this.comp);
+    this.ambBus = c.createGain(); this.ambBus.gain.value = 0.5; this.ambBus.connect(this.world);
     // shared reverb
     this.reverb = c.createConvolver(); this.reverb.buffer = this.impulse(2.6, 2.2);
     this.revSend = c.createGain(); this.revSend.gain.value = 0.9; this.revSend.connect(this.reverb); this.reverb.connect(this.comp);
+    // the room: a second reverb for the world only (music keeps its own), re-shaped per district by setRoom()
+    this.wReverb = c.createConvolver(); this.wReverb.buffer = this.impulse(2.2, 2.6);
+    this.wRevSend = c.createGain(); this.wRevSend.gain.value = 0.8; this.wRevSend.connect(this.wReverb); this.wReverb.connect(this.world);
+    // gun tail: a filtered slapback/echo that every player shot and explosion feeds (the street answering back)
+    this.slapIn = c.createGain(); this.slapDly = c.createDelay(1.5); this.slapLp = c.createBiquadFilter(); this.slapLp.type = 'lowpass'; this.slapLp.frequency.value = 1800;
+    this.slapHp = c.createBiquadFilter(); this.slapHp.type = 'highpass'; this.slapHp.frequency.value = 160;
+    this.slapFb = c.createGain(); this.slapFb.gain.value = 0.25; this.slapOut = c.createGain(); this.slapOut.gain.value = 1;
+    this.slapIn.connect(this.slapDly); this.slapDly.connect(this.slapLp); this.slapLp.connect(this.slapHp); this.slapHp.connect(this.slapOut); this.slapHp.connect(this.slapFb); this.slapFb.connect(this.slapDly);
+    this.slapOut.connect(this.world); const sr = c.createGain(); sr.gain.value = 0.35; this.slapOut.connect(sr); sr.connect(this.wRevSend);
     // noise buffers
     const len = c.sampleRate * 2;
     this.noise = c.createBuffer(1, len, c.sampleRate);
@@ -1786,7 +1798,7 @@ const Audio2 = {
   spatial(pos, vol = 1, bus = null, rev = 0.15) {
     const c = this.ctx;
     const g = c.createGain();
-    let gain = vol, pan = 0;
+    let gain = vol, pan = 0, cut = 0;
     if (pos) {
       const dx = pos.x - this.listener.x, dy = pos.y - this.listener.y;
       const d = Math.sqrt(dx * dx + dy * dy);
@@ -1794,14 +1806,41 @@ const Audio2 = {
       const ang = Math.atan2(dy, dx) - this.listener.a;
       pan = clamp(Math.sin(ang), -1, 1) * Math.min(1, d / 2) * 0.85;
       rev += Math.min(0.5, d * 0.03);
+      // air absorbs the top end with distance; a wall in between muffles hard and pushes it into the room
+      if (d > 3) cut = 16000 / (1 + (d - 3) * 0.22);
+      if (d > 1.5 && d < 40 && this.occluded(pos)) { cut = Math.min(cut || 20000, 750 + 2400 / (1 + d * 0.3)); gain *= 0.62; rev += 0.25; }
     }
     g.gain.value = gain;
     let node = g;
-    if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); node = p; }
+    if (cut) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(300, cut); f.Q.value = 0.5; g.connect(f); node = f; }
+    if (c.createStereoPanner && pan) { const p = c.createStereoPanner(); p.pan.value = pan; node.connect(p); node = p; }
     node.connect(bus || this.sfxBus);
-    if (rev > 0) { const s = c.createGain(); s.gain.value = rev * gain; g.connect(s); s.connect(this.revSend); }
+    if (rev > 0) { const s = c.createGain(); s.gain.value = rev * gain * (this.room ? this.room.wet : 1); node.connect(s); s.connect(this.wRevSend); }
     return g;
   },
+  occluded(pos) {
+    const L = typeof Game !== 'undefined' && Game.level; if (!L || !L.los || !(pos.x >= 0)) return false;
+    const pz = (Game.player && Game.player.z || 0) + 0.6;
+    try { return !L.los(this.listener.x, this.listener.y, pz, pos.x, pos.y, (pos.z || 0) + 0.6); } catch (e) { return false; }
+  },
+  // ---- rooms: each district has its own reverb size, wetness and gun echo ----
+  //   ir: [seconds, decay]  wet: reverb send scale  slap: echo level  dly: echo seconds  fb: echo feedback  lp: echo tone
+  ROOMS: {
+    rain: { ir: [2.4, 2.4], wet: 0.9, slap: 0.34, dly: 0.21, fb: 0.24, lp: 1700 },     // tall slum blocks: long street slap
+    market: { ir: [1.7, 2.8], wet: 0.8, slap: 0.28, dly: 0.13, fb: 0.3, lp: 2300 },    // awnings and stalls: shorter, busier
+    sewer: { ir: [3.8, 1.7], wet: 1.5, slap: 0.32, dly: 0.08, fb: 0.5, lp: 1250 },     // concrete pipe: long, dark, ringing
+    tower: { ir: [1.2, 3.4], wet: 0.85, slap: 0.2, dly: 0.045, fb: 0.32, lp: 3400 },   // corporate interior: tight and bright
+    terrace: { ir: [0.9, 3.6], wet: 0.45, slap: 0.4, dly: 0.36, fb: 0.16, lp: 1400 },  // open sky: dry, one far echo off the Wall
+    title: { ir: [2.4, 2.4], wet: 0.9, slap: 0.3, dly: 0.21, fb: 0.24, lp: 1700 }
+  },
+  setRoom(kind) {
+    if (!this.ready) return;
+    const R = this.ROOMS[kind] || this.ROOMS.rain, c = this.ctx, t = c.currentTime;
+    if (this.room !== R) { this.wReverb.buffer = this.impulse(R.ir[0], R.ir[1]); this.room = R; }
+    this.slapDly.delayTime.setTargetAtTime(R.dly, t, 0.05); this.slapFb.gain.setTargetAtTime(R.fb, t, 0.05); this.slapLp.frequency.setTargetAtTime(R.lp, t, 0.05);
+  },
+  // send `node` into the gun echo at `amt` (scaled by the room)
+  tail(node, amt) { if (!this.slapIn || !amt) return; const s = this.ctx.createGain(); s.gain.value = amt * (this.room ? this.room.slap : 0.3); node.connect(s); s.connect(this.slapIn); },
   env(param, t, a, peak, d, sus = 0, rel = 0.05) {
     param.cancelScheduledValues(t); param.setValueAtTime(0.0001, t);
     param.linearRampToValueAtTime(peak, t + a);
@@ -1899,6 +1938,23 @@ const Audio2 = {
       case 'drink': for (let i = 0; i < 3; i++) this.osc('sine', rand(400, 700), t + i * 0.09, 0.07, out, 0.2, 250); break;
       case 'buy': { O('square', 1320, 0.05, 0.1); this.osc('square', 1760 * P, t + 0.05, 0.05, out, 0.1); this.osc('square', 2640 * P, t + 0.1, 0.1, out, 0.1); break; }
       case 'tick': O('square', 1500, 0.02, 0.05); break;
+      // ---- reload stages (layered with samples in LAYERS) ----
+      case 'rl_start': N(0.12, 0.12, 'bandpass', 900, 2200, 1.2); break;                                       // hand on the gun: cloth
+      case 'rl_magout': N(0.04, 0.35, 'bandpass', 2400, null, 5); N(0.12, 0.2, 'lowpass', 1200, 300, 1); O('triangle', 520, 0.05, 0.06, 380); break;
+      case 'rl_magin': N(0.03, 0.5, 'bandpass', 3200, null, 6); O('sine', 180, 0.06, 0.35, 90); this.noiseHit(t + 0.05, 0.03, out, 0.3, 'bandpass', 4200, null, 7); break;
+      case 'rl_slide': N(0.05, 0.3, 'bandpass', 1800, 3000, 3); this.noiseHit(t + 0.07, 0.035, out, 0.55, 'bandpass', 3600, null, 6); O('sine', 220, 0.05, 0.25, 120); break;
+      case 'rl_bolt': N(0.06, 0.35, 'bandpass', 1500, 2600, 3); this.noiseHit(t + 0.09, 0.04, out, 0.5, 'bandpass', 3000, null, 6); this.osc('triangle', 820 * P, t + 0.09, 0.05, out, 0.05, 700); break;
+      case 'rl_pump': N(0.08, 0.45, 'bandpass', 1100, 1900, 2); this.noiseHit(t + 0.13, 0.05, out, 0.6, 'bandpass', 2400, null, 4); this.osc('sine', 150 * P, t + 0.13, 0.08, out, 0.35, 80); break;
+      case 'rl_shellin': N(0.03, 0.3, 'bandpass', 2000, null, 4); O('triangle', 1250, 0.04, 0.05, 1000); this.noiseHit(t + 0.035, 0.025, out, 0.22, 'bandpass', 3800, null, 6); break;
+      case 'rl_cylopen': N(0.04, 0.4, 'bandpass', 3000, null, 6); O('triangle', 1600, 0.12, 0.05, 1500); break;
+      case 'rl_cylclose': N(0.03, 0.55, 'bandpass', 2600, null, 5); O('sine', 200, 0.05, 0.3, 120); O('triangle', 1900, 0.2, 0.04, 1850); break;
+      case 'rl_eject': for (let i = 0; i < 6; i++) this.osc('triangle', rand(3400, 4600) * P, t + 0.03 + i * rand(0.018, 0.035), 0.05, out, 0.035, 3300); break;
+      case 'rl_cellout': N(0.35, 0.3, 'highpass', 5000, 1500, 0.7); O('sine', 900, 0.3, 0.06, 300); this.noiseHit(t + 0.02, 0.04, out, 0.35, 'bandpass', 1800, null, 4); break;
+      case 'rl_cellin': N(0.04, 0.5, 'bandpass', 1400, null, 3); O('sine', 160, 0.08, 0.4, 70); this.osc('square', 1760 * P, t + 0.08, 0.04, out, 0.04); break;
+      case 'rl_charge': O('sawtooth', 180, 0.45, 0.07, 1400, 0.05); O('sine', 360, 0.45, 0.08, 2800, 0.05); this.osc('sine', 2800 * P, t + 0.46, 0.08, out, 0.06); break;
+      case 'rl_break': N(0.05, 0.5, 'bandpass', 1300, null, 3); O('sine', 130, 0.1, 0.4, 70); N(0.25, 0.08, 'highpass', 3500, 6000, 0.7); break;
+      case 'rl_close': N(0.04, 0.7, 'bandpass', 1100, null, 3); O('sine', 110, 0.1, 0.55, 55); break;
+      case 'swap': N(0.12, 0.18, 'bandpass', 800, 2200, 1.2); this.noiseHit(t + 0.1, 0.03, out, 0.3, 'bandpass', 2800, null, 5); break;
       // ---- v3 names (also the fallbacks when samples are missing) ----
       case 'step_dirt': case 'step_wood': N(0.07, 0.16, 'lowpass', 1200, 300, 1); break;
       case 'slide': N(0.45, 0.35, 'bandpass', 700, 260, 1.2); N(0.35, 0.12, 'highpass', 4000, 2000, 0.7); break;
@@ -1986,6 +2042,22 @@ const Audio2 = {
     zap: { s: [['glitch', 0.55]], mix: 0.7 },
     explosion: { s: [['boom', 1], ['thump', 1, 0.8]], mix: 0.7 },
     reload: { s: [['mech', 0.55], ['beltgrab', 0.4, 1, 0.18], ['latch', 0.5, 1.1, 0.36]], mix: 0.25 },
+    rl_start: { s: [['cloth', 0.35, 1.2]], mix: 0.5 },
+    rl_magout: { s: [['latch', 0.45, 1.1], ['plate', 0.12, 1.6, 0.05]], mix: 0.6 },
+    rl_magin: { s: [['mech', 0.5, 1.15]], mix: 0.6 },
+    rl_slide: { s: [['mech', 0.6, 0.95]], mix: 0.5 },
+    rl_bolt: { s: [['mech', 0.55, 0.85], ['latch', 0.3, 0.9, 0.08]], mix: 0.5 },
+    rl_pump: { s: [['mech', 0.7, 0.75], ['latch', 0.4, 0.7, 0.12]], mix: 0.55 },
+    rl_shellin: { s: [['shell', 0.35, 0.7]], mix: 0.6 },
+    rl_cylopen: { s: [['latch', 0.45, 1.3]], mix: 0.6 },
+    rl_cylclose: { s: [['latch', 0.55, 1.05], ['mech', 0.25, 1.4]], mix: 0.6 },
+    rl_eject: { s: [['shell', 0.3, 1.1], ['shell', 0.25, 1.25, 0.06]], mix: 0.6 },
+    rl_cellout: { s: [['latch', 0.4, 0.9]], mix: 0.75 },
+    rl_cellin: { s: [['mech', 0.45, 1.1]], mix: 0.7 },
+    rl_charge: { s: [['field', 0.15, 1.6]], mix: 0.85 },
+    rl_break: { s: [['mech', 0.55, 0.7]], mix: 0.6 },
+    rl_close: { s: [['latch', 0.6, 0.75], ['metal', 0.2, 0.7]], mix: 0.6 },
+    swap: { s: [['cloth', 0.4, 1.15], ['latch', 0.25, 1.3, 0.1]], mix: 0.5 },
     empty: { s: [['latch', 0.5, 1.4]], mix: 0 },
     pickup: { s: [['pluck', 0.5], ['drop', 0.35]], mix: 0.45 },
     ammo: { s: [['beltgrab', 0.6], ['shell', 0.25, 1.2, 0.05]], mix: 0.45 },
@@ -2056,12 +2128,67 @@ const Audio2 = {
       this.lastT[name] = now;
       const L = this.LAYERS[name];
       if (!L && name.startsWith('ui_')) return this.ui(name.slice(3));
+      let step = name.startsWith('step_') && !pos;
+      if (step) { this.stepN = (this.stepN || 0) + 1; pitch *= this.stepN % 2 ? 0.97 : 1.03; }   // left foot / right foot
       const out = this.spatial(pos, vol * (0.92 + Math.random() * 0.12));
       let played = 0;
       if (L) for (const [g, v, r, d] of L.s) if (this.smp(g, out, v, (r || 1) * pitch, d || 0)) played++;
       if (!played) this.synth(name, out, pitch);
       else if (L.mix > 0) { const m = this.ctx.createGain(); m.gain.value = L.mix; m.connect(out); this.synth(name, m, pitch); }
+      // ---- the mix around the sound ----
+      const tl = this.TAILS[name];
+      if (tl) {
+        this.tail(out, pos ? tl * 0.5 : tl);
+        if (!pos) {
+          this.duckAmt = Math.max(this.duckAmt || 0, Math.min(0.6, tl * 0.45));     // the world dips a touch under your own shots
+          this.lowAmmoTick(name);
+        }
+      }
+      if (step) {
+        // kit rattle on some steps, and a wet slap on rain-soaked streets
+        if (this.stepN % 3 === 0) this.smp('cloth', out, 0.06, rand(1.2, 1.5));
+        const def = typeof Game !== 'undefined' && Game.level && Game.level.def;
+        if (def && def.rain > 0.3 && name !== 'step_water' && name !== 'step_grass') { this.smp('step_water', out, 0.06 * def.rain, 1.25); this.noiseHit(this.ctx.currentTime + 0.01, 0.06, out, 0.05, 'bandpass', 2800, 1600, 1.5); }
+      }
     } catch (e) { /* never let a sound break the game */ }
+  },
+  // how much of each sound feeds the room's gun echo (player shots full, enemy shots half)
+  TAILS: { pistol: 0.7, revolver: 1.1, smg: 0.45, nail: 0.35, shotgun: 1.1, autoshotgun: 0.8, rail: 0.95, plasma: 0.35, arc: 0.25, launcher: 0.8, bio: 0.25,
+    bio_spit: 0.25, bio_glob: 0.4, bio_pod: 0.5, bio_squirt: 0.15, enemyShot: 0.7, explosion: 1.3, rocket: 0.6, laser: 0.4, stomp: 0.35 },
+  // last quarter of the magazine: a thin rising tick on every shot so you hear the reload coming
+  lowAmmoTick(name) {
+    try {
+      if (typeof Weap === 'undefined' || !Weap.cur) return; const w = Weap.cur(); if (!w) return; const W = WEAPONS[w.id];
+      if (!W || W.melee || !W.mag || W.snd !== name || w.mag > Math.max(1, Math.floor(W.mag * 0.25))) return;
+      const k = 1 - w.mag / Math.max(1, W.mag * 0.25), t = this.ctx.currentTime + 0.06;
+      this.osc('triangle', 2600 + k * 900, t, 0.035, this.sfxBus, 0.035 + k * 0.03);
+      if (w.mag === 0) this.osc('square', 1900, t + 0.05, 0.03, this.sfxBus, 0.04, 1500);
+    } catch (e) { }
+  },
+  // ---- reloads: staged, timed to the reload length, cancelled if you swap away ----
+  RELOADS: {
+    pistol: [[0.1, 'rl_magout'], [0.55, 'rl_magin'], [0.86, 'rl_slide']],
+    revolver: [[0.06, 'rl_cylopen'], [0.2, 'rl_eject'], [0.42, 'rl_shellin'], [0.52, 'rl_shellin'], [0.62, 'rl_shellin'], [0.86, 'rl_cylclose']],
+    auto: [[0.08, 'rl_magout'], [0.5, 'rl_magin'], [0.82, 'rl_bolt']],
+    shotgun: 'shells',
+    cells: [[0.06, 'rl_cellout'], [0.48, 'rl_cellin'], [0.7, 'rl_charge']],
+    heavy: [[0.08, 'rl_break'], [0.45, 'rl_shellin'], [0.82, 'rl_close']]
+  },
+  reload(W, dur, w) {
+    if (!this.ready) return;
+    if (W.rsnd) return this.play(W.rsnd);
+    let plan = W.ammo === 'cells' ? this.RELOADS.cells : W.art === 'revolver' ? this.RELOADS.revolver : W.cat === 'shotgun' ? 'shells' : W.cat === 'heavy' ? this.RELOADS.heavy : W.cat === 'pistol' ? this.RELOADS.pistol : this.RELOADS.auto;
+    if (plan === 'shells') {   // one shell in per round missing (up to 6), then rack it
+      const n = clamp(W.mag - ((w && w.mag) || 0), 1, 6); plan = [[0.05, 'rl_bolt']];
+      for (let i = 0; i < n; i++) plan.push([0.18 + 0.6 * i / n, 'rl_shellin']);
+      plan.push([0.86, 'rl_pump']);
+    }
+    const id = w, sid = (this.rlSeq = (this.rlSeq || 0) + 1);
+    this.play('rl_start', null, 0.5);
+    for (const [u, n] of plan) setTimeout(() => {
+      if (sid !== this.rlSeq || typeof Weap === 'undefined' || !(Weap.reload > 0) || (id && Weap.cur() !== id)) return;
+      this.play(n, null, 0.75);
+    }, u * dur * 1000);
   },
   surf(s) { return ({ concrete: 'concrete', metal: 'metal', water: 'water', grass: 'grass', dirt: 'dirt', wood: 'wood', garden: 'grass', tile: 'concrete' })[s] || 'concrete'; },
   footstep(surface, vol = 0.6, pos = null) { this.play('step_' + this.surf(surface), pos, vol); },
@@ -2377,8 +2504,10 @@ const Ambience = {
     if (!Audio2.ready) return;
     this.stop(); this.kind = kind; this.lastEmitters = emitters; this.missing = false;
     const A = Audio2, c = A.ctx;
+    A.setRoom(kind);
     const L = () => A.listener;
     const near = (r) => ({ x: L().x + rand(-r, r), y: L().y + rand(-r, r) });
+    const st = () => typeof Game !== 'undefined' && Game.state;
     if (kind === 'rain') {
       this.loopNoise('bandpass', 1400, 0.4, 0.16);
       this.loopNoise('highpass', 6000, 0.3, 0.05);
@@ -2393,7 +2522,7 @@ const Ambience = {
       this.loopNoise('bandpass', 1400, 0.4, 0.06);
       this.loopNoise('lowpass', 220, 0.7, 0.3, true);
       this.drone(60, 'sawtooth', 0.012, 300);
-      this.every(1700, () => { if (chance(0.7)) { const p = pick(VOICES_CROWD); A.speak(pick(CROWD_LINES), Object.assign({}, p, { vol: 0.11 }), near(9)); A.voiceOut = null; } });
+      this.every(1700, () => { if (chance(0.7)) { const p = pick(VOICES_CROWD); Ambience.murmur(pick(CROWD_LINES), Object.assign({}, p, { vol: st() === 'dialogue' ? 0.05 : 0.11 }), near(9)); } });
       this.every(8000, () => { if (chance(0.5)) Ambience.siren(); });
       this.every(5500, () => { if (chance(0.55)) Ambience.flyby(); });
       this.loopSample('amb_city', 0.24, 1, 1600); this.loopSample('amb_rain', 0.1, 1, 3000); this.loopSample('amb_vent', 0.06, 1.1, 900);
@@ -2427,6 +2556,35 @@ const Ambience = {
       this.every(8000, () => { if (chance(0.5)) Ambience.flyby(); });
       this.loopSample('amb_rain', 0.22); this.loopSample('amb_city', 0.12, 1, 1000);
     }
+    // ---- district detail: one-shots that place you somewhere (all original, procedural or from the embedded packs) ----
+    const D = Ambience;
+    if (kind === 'rain') {
+      this.every(3100, () => { if (chance(0.5)) D.drip(near(4), 0.5); });            // runoff off the awnings
+      this.every(11000, () => { if (chance(0.4)) D.rattle(); });                     // a loose roof sheet in the wind
+      this.every(16000, () => { if (chance(0.45)) D.farShots(); });                  // somebody's having a worse night
+      this.every(26000, () => { if (chance(0.5)) D.train(); });                      // the overhead line, rattling the blocks
+      this.every(21000, () => { if (chance(0.4)) D.pa(); });
+    } else if (kind === 'market') {
+      this.every(2300, () => { if (chance(0.35)) D.ding(); });                       // stall bells, coins, till chimes
+      this.every(12000, () => { if (chance(0.55)) D.clubBleed(); });                 // a back-room club through the wall
+      this.every(18000, () => { if (chance(0.5)) D.pa(); });
+      this.every(20000, () => { if (chance(0.3)) D.farShots(); });
+      this.loopNoise('highpass', 4200, 0.6, 0.012, false, 0.3);                       // fryers and steam carts
+    } else if (kind === 'sewer') {
+      this.every(7000, () => { if (chance(0.5)) D.clank(); });                       // pipe knocks far down the tunnel
+      this.every(5200, () => { if (chance(0.4)) D.rats(); });
+      this.every(19000, () => { if (chance(0.5)) D.gush(); });                       // a surge from the outflow
+    } else if (kind === 'tower') {
+      this.every(17000, () => { if (chance(0.55)) D.pa(true); });                    // corporate chime + announcement
+      this.every(6500, () => { if (chance(0.4)) D.hiss(); });                        // pneumatic doors somewhere on the floor
+      this.every(14000, () => { if (chance(0.35)) D.lift(); });
+      this.every(9000, () => { if (chance(0.3)) D.clank(0.5); });
+    } else if (kind === 'terrace') {
+      this.every(2600, () => { if (chance(0.4)) D.chimes(); });                      // wind chimes on the balconies
+      this.every(15000, () => { if (chance(0.4)) D.gust(); });
+    } else if (kind === 'title') {
+      this.every(13000, () => { if (chance(0.5)) D.train(); });
+    }
     // positional emitters (neon buzz, sludge bubbling, machinery)
     for (const e of emitters) {
       const s = c.createBufferSource(); const g = c.createGain(); g.gain.value = 0; const fl = c.createBiquadFilter();
@@ -2449,7 +2607,97 @@ const Ambience = {
       const d = dist2(e.x, e.y, L.x, L.y);
       e.g.gain.setTargetAtTime(e.vol / (1 + d * d * 0.12), Audio2.ctx.currentTime, 0.1);
     }
+    this.mix(); this.enemySteps();
   },
+  // ---- the live mix: muffle on low health / menus / dialogue, the bed pulls back in a fight and under your shots ----
+  mix() {
+    const A = Audio2, c = A.ctx, now = c.currentTime, dt = Math.min(0.1, now - (this.mixT || now)); this.mixT = now;
+    if (!(dt > 0)) return;
+    A.duckAmt = (A.duckAmt || 0) * Math.exp(-dt * 5);
+    const G = typeof Game !== 'undefined' ? Game : null, p = G && G.player, st = G && G.state;
+    let cut = 20000;
+    if (p && st === 'play' && typeof P !== 'undefined') { const k = p.hp / Math.max(1, P.maxHp()); if (k < 0.3) cut = 700 + 5000 * Math.max(0, k / 0.3); if (p.hp <= 0) cut = 500; }
+    if (st === 'pause' || st === 'inventory' || st === 'map' || st === 'journal' || st === 'character') cut = 900;
+    else if (st === 'dialogue') cut = 5000;
+    if (cut !== this.cut) { A.world.frequency.setTargetAtTime(cut, now, cut < (this.cut || 20000) ? 0.06 : 0.25); this.cut = cut; }
+    const fight = typeof Music !== 'undefined' ? Music.intensity || 0 : 0;
+    const amb = 0.5 * (1 - 0.3 * fight) * (1 - A.duckAmt) * (st === 'dialogue' ? 0.75 : 1);
+    if (Math.abs(amb - (this.ambG || 0)) > 0.01) { A.ambBus.gain.setTargetAtTime(amb, now, 0.08); this.ambG = amb; }
+  },
+  // nearby walkers make footsteps you can hear through walls (heavier ones thud); fliers and the dead don't
+  enemySteps() {
+    const G = typeof Game !== 'undefined' ? Game : null; if (!G || G.state !== 'play' || !G.level || !G.enemies) return;
+    const L = Audio2.listener; let n = 0;
+    for (const e of G.enemies) {
+      if (e.dead || !e.T || e.T.fly || e.T.still || e.dormant) { e._sx = undefined; continue; }
+      const d = dist2(e.x, e.y, L.x, L.y); if (d > 16) { e._sx = undefined; continue; }
+      if (e._sx === undefined) { e._sx = e.x; e._sy = e.y; e._sd = 0; continue; }
+      e._sd += Math.hypot(e.x - e._sx, e.y - e._sy); e._sx = e.x; e._sy = e.y;
+      const stride = 0.55 + (e.r || 0.3) * 1.6;
+      if (e._sd < stride) continue; e._sd = 0;
+      if (++n > 4) continue;
+      const heavy = (e.r || 0) >= 0.4 || e.boss, t = G.level.T(e.x, e.y), surf = 'step_' + Audio2.surf(t && t.step);
+      const pos = { x: e.x, y: e.y, z: e.z || 0 };
+      Audio2.play(surf, pos, heavy ? 0.9 : 0.55, { pitch: heavy ? 0.7 : e.T.robot ? 1.15 : 1 });
+      if (heavy) Audio2.play('stomp', pos, 0.18);
+      else if (e.T.robot) Audio2.play('step_metal', pos, 0.25);
+    }
+  },
+  // background speech that never cuts off the voice you're actually talking to (speak() stops the current voice)
+  murmur(text, prof, pos) { const A = Audio2, keep = A.voiceOut; A.voiceOut = null; try { A.speak(text, prof, pos); } catch (e) { } A.voiceOut = keep; },
+  // ---- one-shot detail ----
+  out(pos, vol, rev = 0.5) { return Audio2.spatial(pos, vol, Audio2.ambBus, rev); },
+  around(r0, r1) { const L = Audio2.listener, a = rand(0, Math.PI * 2), r = rand(r0, r1); return { x: L.x + Math.cos(a) * r, y: L.y + Math.sin(a) * r }; },
+  drip(pos, vol = 0.5) { const A = Audio2, t = A.ctx.currentTime, o = this.out(pos, vol, 0.7); const f = rand(900, 2200); A.osc('sine', f, t, 0.05, o, 0.22, f * 0.55, 0.001); A.noiseHit(t + 0.02, 0.04, o, 0.06, 'bandpass', 3500, null, 3); },
+  rattle() {
+    const A = Audio2, t0 = A.ctx.currentTime, o = this.out(this.around(6, 14), 0.4, 0.4), n = randi(4, 9);
+    for (let i = 0; i < n; i++) { const t = t0 + i * rand(0.05, 0.13); A.noiseHit(t, 0.06, o, 0.18 * (1 - i / n * 0.5), 'bandpass', rand(700, 1300), null, 5); A.osc('triangle', rand(180, 260), t, 0.08, o, 0.03); }
+  },
+  farShots() {
+    const A = Audio2, pos = this.around(30, 45), n = randi(1, 4), o = this.out(pos, 2.4, 0.9); A.tail(o, 0.6);
+    for (let i = 0; i < n; i++) if (!A.smp('crack', o, 0.7, rand(0.75, 0.95), i * rand(0.12, 0.3))) A.noiseHit(A.ctx.currentTime + i * 0.2, 0.12, o, 0.5, 'lowpass', 900, 200, 0.7);
+  },
+  train() {   // ~8 s: rumble swells in, the bogies clack over the joints, and fades off
+    const A = Audio2, c = A.ctx, t = c.currentTime, dur = 8, dir = chance(0.5) ? 1 : -1;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.32, t + dur * 0.45); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    let n = g; if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.setValueAtTime(-0.7 * dir, t); p.pan.linearRampToValueAtTime(0.7 * dir, t + dur); g.connect(p); n = p; }
+    n.connect(A.ambBus); const rs = c.createGain(); rs.gain.value = 0.4; g.connect(rs); rs.connect(A.wRevSend);
+    A.noiseHit(t, dur, g, 0.9, 'lowpass', 160, 90, 1, true);
+    A.noiseHit(t, dur, g, 0.18, 'bandpass', 1200, 700, 0.8);
+    for (let k = 0.8; k < dur - 0.6; k += 0.62) { A.noiseHit(t + k, 0.05, g, 0.35, 'bandpass', 600, null, 2); A.noiseHit(t + k + 0.14, 0.05, g, 0.3, 'bandpass', 560, null, 2); }
+    A.osc('sawtooth', 52, t, dur, g, 0.05, 46, 2);
+  },
+  // a tannoy: two-tone chime, then a garbled announcement bounced off the buildings
+  PA_LINES: ['Curfew begins at the third bell. Report unlicensed bio-mods to your block warden.', 'Helix BioDyne thanks you for your continued compliance.',
+    'Water ration tokens are valid until midnight. Do not drink from the runoff.', 'Attention. Ward patrols are active in this sector. Keep your papers ready.',
+    'Shift change in five minutes. Badge in at the gate. Unbadged workers will be docked.'],
+  pa(corp = false) {
+    const A = Audio2, t = A.ctx.currentTime, pos = corp ? this.around(6, 10) : this.around(18, 26), o = this.out(pos, corp ? 0.5 : 0.9, 0.9);
+    const lo = corp ? 659 : 523, hi = corp ? 988 : 659;
+    A.osc('sine', hi, t, 0.7, o, 0.16); A.osc('sine', hi * 2, t, 0.3, o, 0.03); A.osc('sine', lo, t + 0.45, 1.1, o, 0.16); A.osc('sine', lo * 2, t + 0.45, 0.4, o, 0.03);
+    if (A.speak && typeof VOICES_CROWD !== 'undefined') setTimeout(() => {
+      if (Game.state !== 'dialogue') this.murmur(pick(this.PA_LINES), Object.assign({}, VOICES_CROWD[0], { vol: corp ? 0.07 : 0.06, rev: 0.7, speed: 13 }), pos);
+    }, 1500);
+  },
+  ding() {
+    const A = Audio2, t = A.ctx.currentTime, o = this.out(this.around(4, 12), 0.35, 0.3), r = Math.random();
+    if (r < 0.4) { if (!A.smp('bell', o, 0.25, rand(0.9, 1.3))) A.mbox(rand(1400, 2000), t, o, 0.05, 0.6); }
+    else if (r < 0.75) A.smp('coins', o, 0.3, rand(0.9, 1.1));
+    else { A.osc('square', 1318, t, 0.06, o, 0.03); A.osc('square', 1760, t + 0.08, 0.1, o, 0.03); }   // till beep
+  },
+  clubBleed() {   // a four-on-the-floor through concrete: only the kick and a smear of bass survive the wall
+    const A = Audio2, c = A.ctx, t0 = c.currentTime, pos = this.around(10, 16), o = this.out(pos, 0.7, 0.3);
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 220; f.connect(o);
+    const beat = 60 / 124, bars = randi(4, 8);
+    for (let i = 0; i < bars * 4; i++) { const t = t0 + i * beat, k = Math.min(1, i / 4, (bars * 4 - i) / 4); A.osc('sine', 110, t, 0.18, f, 0.5 * k, 42); if (i % 2) A.osc('sawtooth', i % 8 < 4 ? 55 : 49, t + beat * 0.5, beat * 0.45, f, 0.1 * k); }
+  },
+  clank(vol = 1) { const A = Audio2, o = this.out(this.around(14, 28), 1.1 * vol, 1); if (!A.smp('metalbig', o, 0.6, rand(0.55, 0.8))) A.synth('metal', o, 0.6); },
+  rats() { const A = Audio2, t0 = A.ctx.currentTime, o = this.out(this.around(3, 8), 0.3, 0.3), n = randi(2, 5); for (let i = 0; i < n; i++) { const t = t0 + i * rand(0.08, 0.2), f = rand(3200, 4800); A.osc('sine', f, t, 0.05, o, 0.05, f * rand(1.05, 1.25), 0.004); } A.noiseHit(t0, 0.25, o, 0.04, 'highpass', 4000, null, 0.7); },
+  gush() { const A = Audio2, c = A.ctx, t = c.currentTime, o = this.out(this.around(10, 18), 0.9, 0.8), g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1, t + 1.2); g.gain.linearRampToValueAtTime(0.0001, t + 5); g.connect(o); A.noiseHit(t, 5, g, 0.35, 'bandpass', 600, 380, 0.8); A.noiseHit(t, 5, g, 0.4, 'lowpass', 200, 120, 1, true); },
+  hiss() { const A = Audio2, t = A.ctx.currentTime, o = this.out(this.around(5, 12), 0.45, 0.3); A.noiseHit(t, 0.5, o, 0.18, 'highpass', 3000, 6000, 0.6); A.noiseHit(t + 0.45, 0.06, o, 0.25, 'lowpass', 500, 120, 1); },
+  lift() { const A = Audio2, t = A.ctx.currentTime, o = this.out(this.around(6, 12), 0.5, 0.4); A.osc('sine', 1568, t, 0.5, o, 0.08); A.noiseHit(t + 0.6, 2.2, o, 0.2, 'lowpass', 300, 150, 2, true); A.osc('sine', 1175, t + 2.8, 0.6, o, 0.07); },
+  chimes() { const A = Audio2, t0 = A.ctx.currentTime, o = this.out(this.around(5, 10), 0.35, 0.6), sc = [0, 2, 4, 7, 9, 12, 14], n = randi(2, 5); for (let i = 0; i < n; i++) A.mbox(880 * Math.pow(2, pick(sc) / 12), t0 + i * rand(0.12, 0.4), o, 0.035, 2.2); },
+  gust() { const A = Audio2, c = A.ctx, t = c.currentTime, g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5, t + 1.5); g.gain.linearRampToValueAtTime(0.0001, t + 4); g.connect(A.ambBus); A.noiseHit(t, 4, g, 0.2, 'bandpass', 500, 1400, 1.5); A.noiseHit(t, 4, g, 0.04, 'bandpass', 2400, 1700, 9); },
   siren() {
     const A = Audio2, c = A.ctx, t = c.currentTime;
     const out = A.spatial({ x: A.listener.x + rand(-30, 30), y: A.listener.y + rand(-30, 30) }, 0.35, A.ambBus, 0.6);
@@ -13375,7 +13623,7 @@ const Weap = {
   select(i) {
     const p = Game.player; if (i === p.cur || !p.weapons[i] || this.reload > 0) return;
     p.cur = i; this.swap = this.swapT = P.has('quick') ? PACE.swapTimeQuick : PACE.swapTime; this.cd = Math.max(this.cd, this.swap * 0.75);
-    Audio2.play('reload', null, 0.4, 1.4);
+    Audio2.play('swap', null, 0.6);
   },
   update(dt) {
     const p = Game.player;
@@ -13401,7 +13649,7 @@ const Weap = {
     const W = WEAPONS[w.id]; if (!W.mag || w.mag >= W.mag) return;
     const have = Game.player.ammo[W.ammo]; if (have <= 0) return;
     this.reload = this.reloadT = W.reload * PACE.reloadMul * (1 - (P.stat('REF') - 3) * 0.05) * (P.has('quick') ? 0.6 : 1);
-    Audio2.play(W.rsnd || 'reload');
+    Audio2.reload(W, this.reloadT, w);   // staged mag-out / mag-in / rack, timed to this reload
   },
   finishReload(w) { const W = WEAPONS[w.id], p = Game.player; const need = W.mag - w.mag; const take = Math.min(need, p.ammo[W.ammo]); w.mag += take; p.ammo[W.ammo] -= take; },
   fire(w) {
