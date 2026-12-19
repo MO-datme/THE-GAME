@@ -196,7 +196,11 @@ const R = {
   textures: {},
   // FX quality: 0 low (short bloom, no shafts), 1 default, 2 high (wide bloom, more shaft taps). Persisted as Game.settings.fx
   quality: 1, NL: 12, NVL: 18, hf: true, skyMat: null, volStatic: [], shafts: [], _lit: 0, _litA: 0, _prevFlash: 0,
-  haze: { rustline: [0.34, 0.2, 0.08], market: [0.36, 0.07, 0.26], drain: [0.15, 0.42, 0.05], tower: [0.07, 0.3, 0.46], terrace: [0.4, 0.3, 0.12] },
+  haze: { rustline: [0.3, 0.17, 0.08], market: [0.3, 0.07, 0.22], drain: [0.09, 0.2, 0.06], tower: [0.06, 0.22, 0.34], terrace: [0.4, 0.3, 0.12] },
+  // world grime (shader, world space, so it never tiles): x amount, y wet streets, z rust, w soot. Set per level from LOOKS.
+  grime: { value: new THREE.Vector4(0.6, 0, 0.5, 0.4) },
+  // colour grade (cell pass): saturation of non-emissive surfaces, shadow and highlight tints; film grain in post
+  look: { sat: { value: 1.3 }, sh: { value: new THREE.Vector3(0.6, 0.66, 1.0) }, hi: { value: new THREE.Vector3(1.04, 1.0, 0.94) }, grain: { value: 0 } },
 
   init() {
     const canvas = document.getElementById('c');
@@ -354,13 +358,14 @@ const R = {
         uCellA: { value: null }, uCellB: { value: null }, uAtlas: { value: this.atlas },
         uGrid: { value: V2(160, 56) }, uTime: this.time,
         uTint: { value: V3(1, 0, 0) }, uTintAmt: { value: 0 }, uBright: { value: 1 }, uGlitch: { value: 0 }, uEdge: { value: 1 },
-        uDesat: { value: 0 }, uFlash: { value: 0 }, uFlashCol: { value: V3(1, 1, 1) }, uChroma: { value: 0 }, uVig: { value: 0 }, uWarp: { value: 0 }, uPix: { value: 0 }
+        uDesat: { value: 0 }, uFlash: { value: 0 }, uFlashCol: { value: V3(1, 1, 1) }, uChroma: { value: 0 }, uVig: { value: 0 }, uWarp: { value: 0 }, uPix: { value: 0 },
+        uGrain: this.look.grain
       },
       vertexShader: VS,
       fragmentShader: HF + `
 precision highp float;
 uniform sampler2D uCellA, uCellB, uAtlas;
-uniform vec2 uGrid; uniform float uTime, uTintAmt, uBright, uGlitch, uDesat, uFlash, uChroma, uVig, uWarp, uPix; uniform vec3 uTint, uFlashCol;
+uniform vec2 uGrid; uniform float uTime, uTintAmt, uBright, uGlitch, uDesat, uFlash, uChroma, uVig, uWarp, uPix, uGrain; uniform vec3 uTint, uFlashCol;
 varying vec2 vUv;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float ink(float idx, vec2 loc){
@@ -399,7 +404,8 @@ void main(){
   col+=uFlashCol*uFlash*(0.55+0.45*k0);
   col*=uBright;
   vec2 q=vUv-.5; float v=dot(q,q);
-  col*=1.-v*(0.5+uVig*1.8);
+  col*=1.-v*(0.5+uGrain*2.2+uVig*1.8);
+  if(uGrain>0.){ float gr=h21(gl_FragCoord.xy*0.5+fract(uTime*7.)*vec2(91.,37.))-.5; col+=gr*uGrain*(0.35+dot(col,vec3(.3,.59,.11))*0.6); }   // film grain, heavier in the mids
   col=mix(col,uTint,clamp(uTintAmt*(0.35+v*2.6),0.,1.));
   if(uPix>0.5){ // retro palette: ordered dither into ~24 levels per channel, faint per-pixel grid
     float d=bayer4(floor(g)); col=floor(col*24.+0.5+d)/24.;
@@ -464,7 +470,8 @@ void main(){ gl_FragColor=vec4(shaft(uS0,uC0)+shaft(uS1,uC1),1.); }`
         uFogFar: this.fog.far, uFogNear: this.fog.near, uFogCol: this.fog.color, uRead: { value: 1 }, uOut: { value: 0 },
         uBloomK: { value: 1 }, uShaftOn: { value: 0 }, uVolK: { value: 0.03 }, uHaze: { value: V3(0.2, 0.12, 0.08) }, uHazeK: { value: 1 }, uFloorY: { value: 0 },
         uCamPos: { value: V3() }, uCamF: { value: V3(0, 0, -1) }, uCamR: { value: V3(1, 0, 0) }, uCamU: { value: V3(0, 1, 0) },
-        uVL: { value: vl }, uVC: { value: vc }
+        uVL: { value: vl }, uVC: { value: vc },
+        uSat: this.look.sat, uShTint: this.look.sh, uHiTint: this.look.hi
       },
       defines: { NVL },
       vertexShader: VS, depthTest: false, depthWrite: false,
@@ -472,7 +479,7 @@ void main(){ gl_FragColor=vec4(shaft(uS0,uC0)+shaft(uS1,uC1),1.); }`
 precision highp float;
 uniform sampler2D uScene, uRamp, uDepth, uBloom, uShaft, uStreak;
 uniform vec2 uGrid, uNF; uniform float uStreakK, uTime, uSolid, uRain, uEdge, uFogFar, uFogNear, uRead, uOut, uBloomK, uShaftOn, uVolK, uHazeK, uFloorY;
-uniform vec3 uFogCol, uHaze, uCamPos, uCamF, uCamR, uCamU;
+uniform vec3 uFogCol, uHaze, uCamPos, uCamF, uCamR, uCamU, uShTint, uHiTint; uniform float uSat;
 uniform vec4 uVL[NVL]; uniform vec3 uVC[NVL];
 float lumAt(vec2 c){ vec3 t=texture2D(uScene,(c+.5)/uGrid).rgb; return max(t.r,max(t.g,t.b)); }
 float iz(vec2 c){ float d=texture2D(uDepth,(c+.3)/uGrid).r; return (uNF.y-d*(uNF.y-uNF.x))/(uNF.x*uNF.y); }
@@ -531,10 +538,10 @@ void main(){
   float lvl=clamp(floor(pow(mx,0.62)*15.+.5),0.,15.);
   float idx=texture2D(uRamp,vec2((lvl+.5)/16.,(mat+.5)/32.)).r*255.;
   vec3 hue=s.rgb/max(mx,0.0001);
-  float hl=dot(hue,vec3(.3,.59,.11)); hue=clamp(mix(vec3(hl),hue,1.3),0.,1.);   // richer saturation
+  float hl=dot(hue,vec3(.3,.59,.11)); hue=clamp(mix(vec3(hl),hue,actor||emis?1.3:uSat),0.,1.);   // per-district saturation; neon and actors keep their punch
   float bb=min(mx,1.4);
   float tb=pow(bb,1.12)*1.12;                                                   // deeper shadows, hotter highlights
-  vec3 grade=mix(vec3(0.6,0.66,1.0),vec3(1.04,1.0,0.94),smoothstep(0.04,0.55,bb)); // cool shadows, warm lights
+  vec3 grade=mix(uShTint,uHiTint,smoothstep(0.04,0.55,bb)); // per-district split tone: shadow tint, light tint
   if(!actor && !emis){ float hl2=dot(hue,vec3(.3,.59,.11)); hue=mix(hue,mix(vec3(hl2),uFogCol*6.+vec3(hl2)*0.6,0.35),far*0.55); }   // aerial perspective
   vec3 fg=hue*grade*(0.13+1.0*tb)*(actor?1.08:(emis?1.:0.9));
   vec3 bg=hue*grade*pow(bb,0.85)*(uSolid*0.42+(actor?0.2:0.21));                 // actors: darker fill so their glyphs pop
@@ -585,26 +592,57 @@ void main(){
     return new THREE.ShaderMaterial({
       uniforms: Object.assign({
         map: { value: tex }, uMat: { value: mat }, uEmisMat: { value: opts.emisMat ?? MAT.NEON }, uScroll: { value: opts.scroll || 0 },
-        time: this.time, fogColor: this.fog.color, fogNear: this.fog.near, fogFar: this.fog.far, uGlow: { value: opts.glow || 0 }, uExp: this.exposure, uEmisK: { value: opts.emisK ?? 1 }
+        time: this.time, fogColor: this.fog.color, fogNear: this.fog.near, fogFar: this.fog.far, uGlow: { value: opts.glow || 0 }, uExp: this.exposure, uEmisK: { value: opts.emisK ?? 1 },
+        uGrime: this.grime, uGrimeK: { value: opts.grime ?? 1 }
       }, this.lightUniforms),
       vertexShader: `
 attribute vec3 color; varying vec2 vUv; varying vec3 vCol; varying vec3 vW; varying vec3 vN;
 void main(){ vUv=uv; vCol=color; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*w; }`,
       fragmentShader: `
 precision highp float;
-uniform sampler2D map; uniform float uMat, uEmisMat, uScroll, time, fogNear, fogFar, uGlow, uExp, uEmisK; uniform vec3 fogColor;
+uniform sampler2D map; uniform float uMat, uEmisMat, uScroll, time, fogNear, fogFar, uGlow, uExp, uEmisK, uGrimeK; uniform vec3 fogColor; uniform vec4 uGrime;
 uniform vec4 lPos[12]; uniform vec3 lCol[12];
 varying vec2 vUv; varying vec3 vCol; varying vec3 vW; varying vec3 vN;
+float gh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float gn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(gh(i),gh(i+vec2(1.,0.)),f.x),mix(gh(i+vec2(0.,1.)),gh(i+vec2(1.,1.)),f.x),f.y); }
+float gf(vec2 p){ return gn(p)*.55+gn(p*2.13+7.1)*.3+gn(p*4.71+3.3)*.15; }
 void main(){
   vec2 uv=vUv+vec2(sin(time*.7+vUv.y*3.)*uScroll*.15, time*uScroll);
   vec4 t=texture2D(map,uv);
+  // ---- grime: world-space dirt so walls and floors stop tiling: wall-foot filth, rust drips, stains, soot, wet patches ----
+  float wet=0., gk=uGrime.x*uGrimeK;
+  if(t.a>=0.75 && gk>0.){
+    vec3 dirt=vec3(.23,.18,.12), rust=vec3(.5,.25,.1);
+    float g=0.; vec3 gc=dirt;
+    if(abs(vN.y)<0.5){
+      float s=vW.x*abs(vN.z)+vW.z*abs(vN.x);
+      float foot=1.-smoothstep(0.,0.35+0.9*gf(vec2(s*1.1,2.)),vW.y-0.05);              // filth creeping up from the floor
+      float col=gn(vec2(s*4.3,.5)), drip=smoothstep(0.66,0.9,col)*(0.45+0.55*gn(vec2(s*4.3,vW.y*1.6)));
+      drip*=smoothstep(0.2,1.,gn(vec2(s*.9,vW.y*.35+3.)));                                  // streaks start and stop at random heights
+      float blot=smoothstep(0.52,0.78,gf(vec2(s,vW.y*1.3)*1.1));
+      g=max(foot*0.85,blot*0.55); gc=dirt;
+      float r=drip*uGrime.z; gc=mix(gc,rust,clamp(r*1.6,0.,1.)); g=max(g,drip*(0.35+0.45*uGrime.z));
+    } else if(vN.y>0.5){
+      float blot=smoothstep(0.45,0.8,gf(vW.xz*0.8)), oil=smoothstep(0.62,0.7,gf(vW.xz*0.33+11.));
+      g=blot*0.6+oil*0.35;
+      wet=uGrime.y*smoothstep(0.5,0.62,gf(vW.xz*0.27+5.));
+    } else {
+      g=uGrime.w*(0.4+0.6*smoothstep(0.35,0.75,gf(vW.xz*0.6)));                            // soot on ceilings
+      gc=vec3(.08,.07,.06);
+    }
+    float sp=step(0.93,gh(floor(vW.xz*16.+vW.y*16.)))*0.4;                                      // pixel speckle
+    t.rgb=mix(t.rgb,t.rgb*gc*2.2,clamp(g*gk,0.,0.92));
+    t.rgb*=1.-sp*gk*0.5;
+    t.rgb=mix(t.rgb,vec3(dot(t.rgb,vec3(.3,.59,.11)))*vec3(.9,.92,1.),clamp(g*gk*0.5,0.,1.));   // grime is desaturated
+  }
   vec3 L=vCol;
   vec3 Ld=vec3(0.);
   for(int i=0;i<12;i++){ vec3 d=lPos[i].xyz-vW; float dl=length(d); float a=clamp(1.-dl/lPos[i].w,0.,1.); a*=a; float nd=max(dot(vN,d/max(dl,.001)),0.)*.8+.2; Ld+=lCol[i]*a*nd; }
-  L+=Ld*1.35;
+  L+=Ld*(1.35+wet*1.4);
   float cd=length(cameraPosition-vW);
   L+=vec3(.09,.10,.12)*clamp(1.-cd/4.5,0.,1.);
-  vec3 c=t.rgb*L*uExp;
+  vec3 c=t.rgb*(1.-wet*0.45)*L*uExp;
+  c+=wet*fogColor*1.6+wet*vCol*vec3(.25,.3,.4)*uExp*(0.6+0.4*gn(vW.xz*3.+time*.4));      // puddle sheen picks up the sector light
   // fog thins with height: tall skyline silhouettes stay crisp above the street murk
   float fog=smoothstep(fogNear,fogFar,cd)*(1.-0.4*clamp((vW.y-2.5)/16.,0.,1.));
   c=mix(c,fogColor,fog);
@@ -6365,7 +6403,7 @@ class Level {
         const tex = R.textures[t.wall]; const col = SIGN_COLS[t.wall] || 0x402040;
         addPool(x + 0.5, y + 0.5, 3.2, mulCol(col, 0.35));
       }
-      if (t.hurt && t.liquid) addPool(x + 0.5, y + 0.5, 1.2, 0x183008);
+      if (t.hurt && t.liquid) addPool(x + 0.5, y + 0.5, 1.2, 0x0c1a05);
     }
   }
   T(x, y) { x = Math.floor(x); y = Math.floor(y); if (x < 0 || y < 0 || x >= this.w || y >= this.h) return this.OOB; return this.tiles[y * this.w + x]; }
@@ -6541,7 +6579,7 @@ class Level {
       geo.setIndex(g.i);
       const tex = R.textures[key] || R.textures.concrete;
       const matId = TEX_MAT[key] ?? MAT.WALL;
-      const mat = R.worldMaterial(tex, matId, { emisMat: key.startsWith('bld') ? MAT.WINDOW : key === 'ceil' ? MAT.CEIL : MAT.NEON, emisK: key === 'ceil' ? 0.75 : 1, scroll: (key === 'water' ? 0.06 : key === 'sludge' ? 0.1 : 0) });
+      const mat = R.worldMaterial(tex, matId, { emisMat: key.startsWith('bld') ? MAT.WINDOW : key === 'ceil' ? MAT.CEIL : MAT.NEON, emisK: EMIS_K[key] ?? 1, scroll: (key === 'water' ? 0.06 : key === 'sludge' ? 0.1 : 0) });
       mat.side = THREE.DoubleSide;
       const mesh = new THREE.Mesh(geo, mat);
       scene.add(mesh); meshes.push(mesh);
@@ -6581,7 +6619,118 @@ class Level {
   }
 }
 const TEX_MAT = { asphalt: MAT.FLOOR, sidewalk: MAT.FLOOR, tile: MAT.FLOOR, wood: MAT.FLOOR, carpet: MAT.FLOOR, grate: MAT.METAL, metal: MAT.METAL, hazard: MAT.METAL, water: MAT.LIQUID, sludge: MAT.LIQUID, ceil: MAT.CEIL, ceilDark: MAT.CEIL, brick: MAT.BRICK, sewer: MAT.BRICK, bloom: MAT.BLOOM, tech: MAT.METAL, helix: MAT.WALL, door: MAT.METAL, doorLocked: MAT.METAL, crate: MAT.WALL, screen: MAT.METAL, concrete: MAT.WALL, bldA: MAT.WALL, bldB: MAT.WALL, bldC: MAT.WALL };
+// emissive strength per surface: glowing slime and bloom veins read as sickly light, not neon floor tiles
+const EMIS_K = { ceil: 0.75, sludge: 0.5, bloom: 0.45, water: 0.6 };
 const SIGN_COLS = { signClinic: 0x40ff9a, signBar: 0xff4fb0, signNoodle: 0xffb340, signGuns: 0xff5040, signArmor: 0x40c8ff, signHelix: 0x30e8ff, signWard: 0xffd040, signOpen: 0xff4fb0, signFix: 0xc070ff, signDanger: 0xff3030, signRot: 0xa8ff3c };
+
+// ---- 41_vibe.js ----
+// ===================================================================
+// District look: colour grade, grime, fog and atmosphere per level.
+// The grime is a world-space shader pass (R.worldMaterial), so it never
+// repeats per tile; values here are the only knobs.
+// ===================================================================
+const LOOKS = {
+  //            sat   shadow tint          light tint            grain  grime: amt wet rust soot   exposure  fog (colour, near, far)
+  rustline: { sat: 1.0, sh: [0.62, 0.7, 0.82], hi: [1.06, 0.97, 0.86], grain: 0.05, grime: [0.85, 0.75, 0.8, 0.5], exposure: 2.35, fog: [0x0b0a0d, 4, 24] },
+  market: { sat: 1.08, sh: [0.72, 0.56, 0.86], hi: [1.06, 0.96, 0.9], grain: 0.045, grime: [0.7, 0.35, 0.5, 0.45], exposure: 2.45, fog: [0x0e0612, 6, 29] },
+  drain: { sat: 0.82, sh: [0.56, 0.68, 0.56], hi: [1.0, 1.0, 0.86], grain: 0.06, grime: [0.95, 0.5, 1.0, 0.8], exposure: 2.55, fog: [0x040703, 3, 16] },
+  tower: { sat: 0.92, sh: [0.56, 0.68, 0.92], hi: [1.0, 1.0, 1.02], grain: 0.04, grime: [0.45, 0.0, 0.25, 0.35], exposure: 1.6, fog: [0x03070b, 5, 24] },
+  terrace: { sat: 1.0, sh: [0.78, 0.66, 0.66], hi: [1.06, 0.98, 0.88], grain: 0.035, grime: [0.3, 0.0, 0.2, 0.1], exposure: 2.3, fog: [0x140c0a, 9, 36] }
+};
+// apply a district look; called from Game.loadLevel after the def's own exposure and fog
+R.applyLook = function (def) {
+  const L = LOOKS[def.id]; const k = R.look;
+  if (!L) { k.sat.value = 1.3; k.sh.value.set(0.6, 0.66, 1.0); k.hi.value.set(1.04, 1.0, 0.94); k.grain.value = 0; R.grime.value.set(0.6, 0, 0.5, 0.4); return; }
+  k.sat.value = L.sat; k.sh.value.set(...L.sh); k.hi.value.set(...L.hi); k.grain.value = L.grain;
+  R.grime.value.set(...L.grime);
+  if (L.exposure) R.exposure.value = L.exposure;
+  if (L.fog) { R.fog.color.value.setHex(L.fog[0]); R.fog.near.value = L.fog[1] * VIEW_K; R.fog.far.value = L.fog[2] * VIEW_K; def.fog = { color: L.fog[0], near: L.fog[1], far: L.fog[2] }; }
+};
+
+// ---- palette retunes: toxic liquids were glowing flat neon green; keep them sickly, not radioactive ----
+(() => {
+  const D = LEVELS.drain.legend;
+  Object.assign(D['~'], { lf: 0x24401a, lb: 0x2e5218, lth: 0x7a9a60 });
+  Object.assign(D['m'], { lf: 0x2e4418, lb: 0x3a5a1a });
+  Object.assign(D['M'], { lf: 0x2e1a34, lb: 0x2a4418 });
+  Object.assign(D['b'], { lf: 0x3a2448, lb: 0x2e4622 });
+  Object.assign(D['='], { lf: 0x26301c, lb: 0x34441c });
+  Object.assign(LEVELS.rustline.legend['~'], { lf: 0x1a3810 });
+  LEVELS.drain.marks.Q.light = 0x30420c;                                     // bloom pods: dimmer, so the Mother's chamber reads as flesh and dark
+  Object.assign(D['m'], { lf: 0x26361a, lb: 0x30461a, lth: 0x9a8aa0 });
+})();
+
+// ===================================================================
+// Layout pass: extra spaces, cover and landmarks carved into the
+// district grids. Edits never overwrite a marker (NPCs, items, props),
+// a door or an exit, so story placements stay where they are.
+// tools/test_layout.js checks every marker and exit is still reachable.
+// ===================================================================
+const Layout = {
+  edit(id, fn) {
+    const def = LEVELS[id], g = def.grid.map(r => [...r]), H = g.length, W = g[0].length;
+    const keep = ch => def.marks[ch] !== undefined || (def.legend[ch] && (def.legend[ch].door || def.legend[ch].exit));
+    const open = ch => def.legend[ch] && !def.legend[ch].solid && !def.legend[ch].door && !def.legend[ch].exit;
+    const api = {
+      set(x, y, c) { if (x > 0 && y > 0 && x < W - 1 && y < H - 1 && !keep(g[y][x])) g[y][x] = c; return api; },
+      rect(x, y, w, h, c) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) api.set(i, j, c); return api; },
+      // place a marker only on open floor that holds no marker yet
+      mark(x, y, c) { if (open(g[y] && g[y][x])) g[y][x] = c; return api; },
+      legend(k, v) { if (def.legend[k] || def.marks[k]) console.warn('layout: key in use', id, k); def.legend[k] = v; return api; },
+      pool(x, y, r, col) { (def.pools = def.pools || []).push([x, y, r, col]); return api; }
+    };
+    fn(api);
+    def.grid = g.map(r => r.join(''));
+  }
+};
+
+// RUSTLINE: a broken overpass across the main street (pillars, a roofed underpass), a scrapyard off the
+// north-east, a flooded back lot behind the street's south side, and wrecks to break up the long road
+Layout.edit('rustline', L => {
+  L.legend('P', { solid: true, wall: 'concrete', h: 3.2 })
+    .legend('u', TL.street({ c: 2.3, roof: 3.1, ceil: 'ceilDark', lf: 0x242834, lc: 0x14141a, lt: 0x2a2a34, lb: 0x4a3040, lth: 0x8a8090 }))
+    .legend('i', TL.street({ f: 0.12, c: 2.3, roof: 3.1, floor: 'sidewalk', ceil: 'ceilDark', lf: 0x2a2e38, lc: 0x14141a, lt: 0x2a2a34, lb: 0x4a3040 }))
+    .legend('l', TL.street({ floor: 'asphalt', lf: 0x2e2a26, lt: 0x221e1c, lb: 0x5a3a22, lth: 0xa08870 }))
+    .legend('S', TL.street({ f: 0.12, floor: 'sidewalk', lf: 0x30302e, lb: 0x4a3828 }));
+  // overpass x 28..31
+  L.rect(28, 12, 4, 5, 'u').rect(28, 11, 4, 1, 'i').rect(28, 17, 4, 1, 'i');
+  L.set(28, 13, 'P').set(31, 13, 'P').set(28, 15, 'P').set(31, 15, 'P');
+  L.mark(29, 14, 'L').pool(29.5, 14, 3, 0x30201a);
+  // wrecks and debris lanes on the open road
+  L.rect(6, 14, 2, 1, 'c').rect(22, 13, 3, 1, 'c').rect(37, 15, 2, 1, 'c').set(38, 14, 'c');
+  // north-east scrapyard: alley off the street, a yard with a burn barrel and sludge
+  L.rect(43, 6, 2, 5, 'S').rect(40, 2, 7, 4, 'l').set(42, 10, 'R').set(45, 10, 'R');
+  L.set(40, 2, 'c').set(41, 2, 'c').set(46, 5, 'c').set(46, 4, 'c').set(41, 5, '~').set(42, 5, '~');
+  L.mark(43, 3, 'F').mark(45, 2, 'O').mark(40, 4, 'T').mark(44, 7, 'T').mark(46, 2, 's');
+  L.pool(43.5, 3.5, 4, 0x5a2a10);
+  // flooded back lot south of the street, reached down a narrow cut
+  L.rect(20, 18, 2, 5, 'S').rect(17, 23, 8, 5, 'l').rect(19, 25, 4, 1, '~').set(20, 26, '~');
+  L.set(17, 23, 'c').set(24, 27, 'c').set(24, 26, 'c').set(17, 27, 'c');
+  L.mark(18, 26, 'F').mark(23, 23, 'O').mark(18, 24, 'U').mark(22, 27, 'T').mark(23, 24, 'k').mark(20, 24, 'k');
+  L.pool(18.5, 26, 4, 0x502410).pool(21, 20, 2, 0x201830);
+});
+
+// NEON MARKET: stall aisles in the plaza, a back court behind the bar row and a dead-end lot off the south edge
+Layout.edit('market', L => {
+  L.legend('l', TL.street({ floor: 'asphalt', lf: 0x2a1c2e, lt: 0x180e20, lb: 0x5a2a4a, lth: 0x9a80a0 }));
+  L.rect(10, 12, 3, 1, 'c').rect(10, 23, 3, 1, 'c').rect(33, 12, 3, 1, 'c').rect(33, 23, 3, 1, 'c');
+  L.set(11, 18, 'c').set(34, 18, 'c');
+  // back court (north-west), opened from the plaza sidewalk
+  L.rect(9, 3, 2, 4, 'l').rect(8, 2, 5, 3, 'l').set(12, 1, 'o');
+  L.mark(10, 2, 'K').mark(8, 4, 'T').mark(12, 4, 'T').mark(12, 2, 'O').pool(10, 3, 3, 0x502818);
+  // south-west lot
+  L.rect(11, 29, 2, 2, 'l').rect(9, 31, 7, 3, 'l').set(8, 31, 'n');
+  L.mark(10, 33, 'K').mark(14, 32, 'T').mark(15, 33, 'O').mark(12, 33, 's').pool(11, 32, 3, 0x401838);
+});
+
+// THE DRAIN: an overflow tunnel looping from the cistern's south walk to the Bloomborn camp,
+// with a sludge channel and a side niche, so the level is no longer all dead ends
+Layout.edit('drain', L => {
+  L.rect(8, 31, 1, 3, '=').rect(8, 33, 24, 1, '=').rect(9, 34, 22, 1, '~').rect(31, 32, 1, 2, '=');
+  L.rect(18, 35, 5, 2, '=');
+  L.mark(20, 36, 'Q').mark(14, 33, 's').mark(25, 33, 'k').mark(27, 34, 'k').mark(10, 33, 'O');
+  L.pool(20, 35.5, 3, 0x203010).pool(12, 33.5, 3, 0x182010);
+});
 
 // ---- 42_decor.js ----
 // ===================================================================
@@ -6804,8 +6953,8 @@ const Decor = {
       const wallDir = (x, y) => { for (const [dx, dy] of dirs) { const B = L.T(x + dx, y + dy); if (B.solid && B !== L.OOB) return [dx, dy]; } return null; };
       // palettes per district
       const PAL = {
-        rustline: { bag: [0x3c4838, 0x485058, 0x5c5c48, 0x786445], paper: [0xa8a090, 0x908878, 0xc0b8a0], box: [0x7a5a34, 0x6a4c2c, 0x8a6a40], can: [0xc03030, 0x3070c0, 0xc0c040, 0x40a040, 0xa0a0a8] },
-        market: { bag: [0x5c3c5c, 0x3c4868, 0x684848], paper: [0xe0c0d0, 0xd0d0b0, 0xb0d0e0], box: [0x8a6a40, 0x7a5030, 0x9a7a4a], can: [0xff4fb0, 0x40e0ff, 0xffc040, 0xa8ff3c, 0xe0e0e0] },
+        rustline: { bag: [0x3c4838, 0x485058, 0x5c5c48, 0x786445], paper: [0xa8a090, 0x908878, 0xc0b8a0], box: [0x7a5a34, 0x6a4c2c, 0x8a6a40], can: [0x8a3028, 0x34587a, 0x8a8434, 0x3a6a3a, 0x7a7a80] },
+        market: { bag: [0x5c3c5c, 0x3c4868, 0x684848], paper: [0x9a8a86, 0x8e8a74, 0x7e8a90], box: [0x8a6a40, 0x7a5030, 0x9a7a4a], can: [0x8a3a62, 0x3a6a78, 0x8a6a30, 0x5a7a34, 0x8a8a88] },
         drain: { bag: [0x3c4828, 0x485838, 0x5c5c38], paper: [0x6a6a50, 0x787857], box: [0x785f3e, 0x786445], can: [0x5a6a40, 0x6a5040, 0x6b786b] },
         tower: { bag: [0x646c78, 0x485058], paper: [0xe8eef4, 0xd0d8e0, 0xf0f0f0], box: [0xb0b8c0, 0x8a9098], can: [0xe0e8f0, 0x40e0ff, 0x9aa4b0] }
       }[id] || null;
@@ -12329,6 +12478,7 @@ const Game = {
     if (def.sky) this.scene.add(R.makeSky(def.sky));
     Weather.setup(this.level, this.scene);
     R.exposure.value = def.exposure || 2.6; R.fog.color.value.setHex(def.fog.color); R.fog.near.value = def.fog.near * VIEW_K; R.fog.far.value = def.fog.far * VIEW_K;
+    if (R.applyLook) R.applyLook(def);
     if (!R.particles) R.initParticles(1200);
     this.scene.add(R.particles);
     this.enemies = []; this.npcs = []; this.pickups = []; this.props = []; this.projs = []; this.clouds = []; this.parts = []; this.floaters = []; this.lights = [];
