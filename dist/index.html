@@ -1748,6 +1748,7 @@ const Audio2 = {
     if (!AC) return;
     try { this.ctx = new AC(); } catch (e) { return; }
     const c = this.ctx;
+    this.trackNodes(c);
     this.comp = c.createDynamicsCompressor();
     this.comp.threshold.value = -14; this.comp.knee.value = 12; this.comp.ratio.value = 4; this.comp.attack.value = 0.004; this.comp.release.value = 0.2;
     this.master = c.createGain(); this.master.gain.value = this.vol.master;
@@ -1784,18 +1785,59 @@ const Audio2 = {
     if (Game.pendingMusic) { Music.play(Game.pendingMusic); }
     if (Game.level) Ambience.start(Game.level.def.ambience, Game.level.def.emitters || []);
   },
+  // ---- one-shot node groups ----
+  // Chrome never lets a node with two or more inputs (an envelope gain fed by two oscillators, a voice's formant mix,
+  // a sound's spatial gain fed by several sample layers) go silent once its sources have finished: it keeps rendering
+  // it, and everything after it, until the garbage collector happens to free the JS objects (10-20 s later). Every
+  // note, shot and syllable left a dead chain running, a fight's music alone stacked hundreds of them, the audio thread
+  // overran and the whole mix crackled and cut out. group(fn) collects every node fn creates and disconnects them once
+  // all the sources it started have ended. Persistent nodes are never made inside a group (or use outside()).
+  scope: null,
+  trackNodes(c) {
+    // mark started sources (buffer sources have their own start(), so patch each prototype that defines one)
+    for (const C of ['AudioScheduledSourceNode', 'AudioBufferSourceNode', 'OscillatorNode', 'ConstantSourceNode']) {
+      const SP = window[C] && window[C].prototype;
+      if (!SP || !Object.prototype.hasOwnProperty.call(SP, 'start') || SP.__nrStart) continue;
+      const st = SP.start; SP.start = function () { this.__started = true; return st.apply(this, arguments); }; SP.__nrStart = true;
+    }
+    for (const k of ['createGain', 'createBiquadFilter', 'createWaveShaper', 'createStereoPanner', 'createOscillator', 'createBufferSource', 'createDelay', 'createConvolver', 'createConstantSource', 'createPanner', 'createDynamicsCompressor']) {
+      const f = c[k]; if (typeof f !== 'function') continue;
+      c[k] = function () { const n = f.apply(c, arguments); if (Audio2.scope) Audio2.scope.push(n); return n; };
+    }
+  },
+  group(fn, self) {
+    if (this.scope || !this.ctx) return fn.call(self);   // nested: the outer group owns the nodes
+    const nodes = this.scope = [];
+    try { return fn.call(self); } finally { this.scope = null; this.seal(nodes); }
+  },
+  outside(fn, self) { const sc = this.scope; this.scope = null; try { return fn.call(self); } finally { this.scope = sc; } },
+  seal(nodes) {
+    if (!nodes.length) return;
+    const srcs = nodes.filter(n => n.__started);
+    if (!srcs.length) return;   // nothing started (or only loops someone else stops): leave it to the GC as before
+    let left = srcs.length;
+    const done = () => { if (--left === 0) setTimeout(() => { for (const n of nodes) { try { n.disconnect(); } catch (e) { } } }, 250); };
+    for (const s of srcs) s.addEventListener('ended', done, { once: true });
+  },
   setVolumes() { if (!this.ready) return; this.master.gain.value = this.vol.master; this.sfxBus.gain.value = this.vol.sfx; this.musicBus.gain.value = this.vol.music; this.voiceBus.gain.value = this.vol.voice; },
   impulse(sec, decay) {
     const c = this.ctx, n = Math.floor(c.sampleRate * sec), buf = c.createBuffer(2, n, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, decay); }
     return buf;
   },
+  // WaveShaper curve of f over -1..1 with n + 1 points, so the middle point sits exactly on x = 0 and f(0) = 0 maps
+  // silence to silence. The old even-length curves (x = i * 2 / n - 1) put input 0 between two points, so every shaper
+  // turned silence into a small DC offset, and Chrome never lets such a shaper (or anything after it) go silent.
+  shapeCurve(n, f) {
+    const cv = new Float32Array(n + 1);
+    for (let i = 0; i <= n; i++) cv[i] = f(i * 2 / n - 1);
+    cv[n >> 1] = 0;
+    return cv;
+  },
   curve(amt) {
     const k = Math.round(amt * 100);
     if (this.curves[k]) return this.curves[k];
-    const n = 1024, cv = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = (1 + amt * 20) * x / (1 + amt * 20 * Math.abs(x)); }
-    return this.curves[k] = cv;
+    return this.curves[k] = this.shapeCurve(1024, x => (1 + amt * 20) * x / (1 + amt * 20 * Math.abs(x)));
   },
   // ---- spatial helper: returns a node to connect sources into ----
   spatial(pos, vol = 1, bus = null, rev = 0.15) {
@@ -2390,7 +2432,7 @@ const Audio2 = {
       if (!plan) plan = Voice.plan(text, prof.npc_id, emo);
       if (!plan.sylls.length) return 0;
       const end = this.utter(plan.sylls.map(sy => Object.assign({}, sy, { t: t0 + sy.t })), Object.assign({}, prof, plan.prof), out, t0);
-      if (this.musicBus) { const g = this.musicBus.gain; g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(this.vol.music * 0.45, c.currentTime, 0.08); g.setTargetAtTime(this.vol.music, end + 0.3, 0.4); }
+      this.duckMusic(end);
       return end - c.currentTime;
     }
     let t = t0;
@@ -2424,8 +2466,16 @@ const Audio2 = {
     if (!sylls.length) return 0;
     const end = this.utter(sylls, prof, out, t0);
     // duck the music under dialogue
-    if (this.musicBus) { const g = this.musicBus.gain; g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(this.vol.music * 0.45, c.currentTime, 0.08); g.setTargetAtTime(this.vol.music, end + 0.3, 0.4); }
+    this.duckMusic(end);
     return end - c.currentTime;
+  },
+  // duck the music under dialogue. Background speech (Ambience.murmur: crowd chatter every ~2 s in the market, tannoy
+  // announcements) sets noDuck: it used to duck too, so the music in busy districts dipped to 45% every couple of seconds.
+  duckMusic(end) {
+    if (!this.musicBus || this.noDuck) return;
+    const g = this.musicBus.gain, now = this.ctx.currentTime;
+    g.cancelScheduledValues(now); g.setValueAtTime(g.value, now);
+    g.setTargetAtTime(this.vol.music * 0.45, now, 0.08); g.setTargetAtTime(this.vol.music, Math.max(now + 0.1, end + 0.3), 0.4);
   },
   stopVoice() { if (this.voiceOut) { try { this.voiceOut.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02); setTimeout(((o) => () => o.disconnect())(this.voiceOut), 300); } catch (e) { } this.voiceOut = null; } },
   // creature grunts: sequential syllable bursts through the same voice engine
@@ -2502,7 +2552,7 @@ const Ambience = {
     const n = randi(2, 4), f = rand(2600, 3800);
     for (let i = 0; i < n; i++) A.osc('sine', f * rand(0.92, 1.1), t + i * rand(0.07, 0.11), 0.06, out, 0.05, f * rand(1.2, 1.5), 0.006);
   },
-  every(ms, fn) { this.timers.push(setInterval(() => { if (Game.state === 'play' || Game.state === 'dialogue') fn(); }, ms)); },
+  every(ms, fn) { this.timers.push(setInterval(() => { if (Game.state === 'play' || Game.state === 'dialogue') Audio2.group(fn); }, ms)); },
   start(kind, emitters = []) {
     if (!Audio2.ready) return;
     this.stop(); this.kind = kind; this.lastEmitters = emitters; this.missing = false;
@@ -2647,7 +2697,7 @@ const Ambience = {
     }
   },
   // background speech that never cuts off the voice you're actually talking to (speak() stops the current voice)
-  murmur(text, prof, pos) { const A = Audio2, keep = A.voiceOut; A.voiceOut = null; try { A.speak(text, prof, pos); } catch (e) { } A.voiceOut = keep; },
+  murmur(text, prof, pos) { const A = Audio2, keep = A.voiceOut; A.voiceOut = null; A.noDuck = true; try { A.speak(text, prof, pos); } catch (e) { } A.noDuck = false; A.voiceOut = keep; },
   // ---- one-shot detail ----
   out(pos, vol, rev = 0.5) { return Audio2.spatial(pos, vol, Audio2.ambBus, rev); },
   around(r0, r1) { const L = Audio2.listener, a = rand(0, Math.PI * 2), r = rand(r0, r1); return { x: L.x + Math.cos(a) * r, y: L.y + Math.sin(a) * r }; },
@@ -3045,11 +3095,10 @@ const Music = {
     const A = Audio2, c = A.ctx;
     // out -> tape-style saturation (soft tanh) -> trim -> music bus
     this.out = c.createGain(); this.out.gain.value = 0.6;
-    this.sat = c.createWaveShaper(); const n = 2048, cv = new Float32Array(n);
+    this.sat = c.createWaveShaper();
     // the curve covers inputs of -2..2 (a 0.5 pre-gain feeds it), so hot peaks saturate softly instead of hitting the
     // shaper's hard edge at +-1 (that edge was clipping the bass in loud drops)
-    for (let i = 0; i < n; i++) { const x = (i * 2 / n - 1) * 2; cv[i] = Math.tanh(1.8 * x) / Math.tanh(1.8); }
-    this.sat.curve = cv; this.satIn = c.createGain(); this.satIn.gain.value = 0.5; this.satIn.connect(this.sat);
+    this.sat.curve = A.shapeCurve(2048, u => Math.tanh(1.8 * u * 2) / Math.tanh(1.8)); this.satIn = c.createGain(); this.satIn.gain.value = 0.5; this.satIn.connect(this.sat);
     this.warm = c.createBiquadFilter(); this.warm.type = 'lowpass'; this.warm.frequency.value = 9000; this.warm.Q.value = 0.5; // tape top-end roll-off
     this.trim = c.createGain(); this.trim.gain.value = 0.6;
     this.out.connect(this.satIn); this.sat.connect(this.warm); this.warm.connect(this.trim); this.trim.connect(A.musicBus);
@@ -3064,7 +3113,7 @@ const Music = {
     this.rev.connect(this.revHP); this.revHP.connect(this.revHi); this.revHi.connect(A.revSend);
     this.snRev = c.createGain(); this.snRev.gain.value = 0.5; this.snRev.connect(A.revSend);
     // drum crush: a hard clipper feeding each layer (drums bypass the pump)
-    const dc = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i * 2 / 1024 - 1; dc[i] = Math.max(-0.8, Math.min(0.8, x * 1.7)) / 0.8 * 0.85; }
+    const dc = A.shapeCurve(1024, x => Math.max(-0.8, Math.min(0.8, x * 1.7)) / 0.8 * 0.85);
     for (let i = 0; i < 3; i++) {
       const g = c.createGain(); g.gain.value = i === 0 ? 1 : 0; g.connect(this.out); g.connect(this.rev); this.layerG.push(g);
       const p = c.createGain(); p.gain.value = 1; p.connect(g); this.P.push(p); // sidechain-style pump for synths
@@ -3110,14 +3159,23 @@ const Music = {
     const I = this.song.layers ? 1 : this.intensity;
     this.layerG[1].gain.setTargetAtTime(0.5 + 0.5 * clamp(I * 2.2, 0, 1), c.currentTime, 0.15);
     this.layerG[2].gain.setTargetAtTime(clamp(0.3 + I * 1.4, 0.3, 1), c.currentTime, 0.15);
-    if (this.nextT < c.currentTime - 0.3) this.nextT = c.currentTime + 0.05;
-    while (this.nextT < c.currentTime + 0.12) {
-      this.sched(this.step, this.nextT);
+    // The scheduler runs on the main thread, which stalls on heavy frames, GC and slow machines (a fixed 0.12 s lookahead
+    // ran dry whenever a tick came late, so steps landed in the past or the song paused and resumed: audible cut-outs).
+    // Keep at least ~1.5x the worst recent tick gap queued (decays over a few seconds), between 0.15 and 0.8 s.
+    const now = c.currentTime, wall = performance.now(), gap = this.tickW ? (wall - this.tickW) / 1000 : 0.025; this.tickW = wall;
+    this.gapMax = Math.max(Math.min(gap, 1), (this.gapMax || 0) * 0.993);
+    const ahead = clamp(this.gapMax * 1.5 + 0.05, 0.15, 0.8);
+    if (this.nextT < now - 1.5) this.nextT = now + 0.05;   // a long hang (tab hidden, level load): restart on the next step
+    while (this.nextT < now + ahead) {
+      // a step more than 50 ms overdue is dropped rather than played late (stacking late notes onto one instant smears
+      // the groove); the step counter still moves so the song stays on its grid
+      if (this.nextT >= now - 0.05) { const st = this.step, at = Math.max(this.nextT, now + 0.003); Audio2.group(() => this.sched(st, at)); }
       const sd = 60 / this.song.bpm / 4;
       const sw = (this.step % 2 === 0 ? 1 + this.song.swing : 1 - this.song.swing);
       this.nextT += sd * sw;
       this.step++;
       if (this.step % (this.song.steps || 16) === 0) this.bar++;
+      if (!this.song) break;
     }
   },
   chordRoot(bar) { const S = this.song; return S.prog[bar % S.prog.length]; },
@@ -3481,7 +3539,7 @@ const Music = {
   // (scoop), a short pick click, and vibrato on held notes; panned a little right of centre with some room
   shred(t, f, dur, out, vol = 1, vib = false) {
     const A = Audio2, c = A.ctx, end = t + dur + 0.04;
-    if (!this.shredCurve) { const n = 2048, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(7 * x) / Math.tanh(7); } this.shredCurve = cv; }
+    if (!this.shredCurve) { const cv = Audio2.shapeCurve(2048, x => Math.tanh(7 * x) / Math.tanh(7)); this.shredCurve = cv; }
     const pre = c.createBiquadFilter(), drive = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), mid = c.createBiquadFilter(), lp = c.createBiquadFilter(), g = c.createGain();
     pre.type = 'highpass'; pre.frequency.value = 260; drive.gain.value = 2.6; ws.curve = this.shredCurve; ws.oversample = '4x';
     hp.type = 'highpass'; hp.frequency.value = 200; mid.type = 'peaking'; mid.frequency.value = 1100; mid.Q.value = 0.8; mid.gain.value = 4;
@@ -3541,7 +3599,7 @@ const Music = {
   // low-pass that `open` moves). openCh = ringing power chord, otherwise a tight palm mute.
   fmGtr(t, f, dur, out, openCh, gv = 1, open = 1) {
     const A = Audio2, c = A.ctx, end = t + dur;
-    if (!this.gtrCurve) { const n = 2048, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(9 * x) * 0.9 + 0.1 * Math.tanh(30 * x); } this.gtrCurve = cv; }
+    if (!this.gtrCurve) { const cv = Audio2.shapeCurve(2048, x => Math.tanh(9 * x) * 0.9 + 0.1 * Math.tanh(30 * x)); this.gtrCurve = cv; }
     for (const side of [-1, 1]) {
       const t0 = t + (side > 0 ? 0.004 : 0), pre = c.createBiquadFilter(), drive = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), scoop = c.createBiquadFilter(), pres = c.createBiquadFilter(), lp = c.createBiquadFilter(), g = c.createGain();
       pre.type = 'lowpass'; pre.Q.value = 0.8;
@@ -3753,7 +3811,7 @@ const Music = {
   // d&b kick: fast pitch dive into a short body, lightly driven, plus a click; tight so the break stays clean at 174
   fdKick(t, out, vol = 1) {
     const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain(), ws = c.createWaveShaper(), post = c.createGain();
-    if (!this.gkCurve) { const n = 1024, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(2.6 * x) / Math.tanh(2.6); } this.gkCurve = cv; }
+    if (!this.gkCurve) { const cv = Audio2.shapeCurve(1024, x => Math.tanh(2.6 * x) / Math.tanh(2.6)); this.gkCurve = cv; }
     vol *= this.fdDv || 1; ws.curve = this.gkCurve; post.gain.value = 0.6 * vol * (this.song.kickVol || 1);
     o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(64, t + 0.03); o.frequency.exponentialRampToValueAtTime(52, t + 0.13);
     g.gain.setValueAtTime(1, t); g.gain.setValueAtTime(0.85, t + 0.025); g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
@@ -3900,7 +3958,7 @@ const Music = {
   // short distorted kick: fast pitch dive from 200 Hz, tail tuned near E1 and cut at ~0.15 s so it punches, not booms
   raveKick(t, out, vol = 1) {
     const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), post = c.createGain();
-    if (!this.rkCurve) { const nn = 1024, cv = new Float32Array(nn); for (let i = 0; i < nn; i++) { const x = i * 2 / nn - 1; cv[i] = Math.tanh(3.2 * x) / Math.tanh(3.2); } this.rkCurve = cv; }
+    if (!this.rkCurve) { const cv = Audio2.shapeCurve(1024, x => Math.tanh(3.2 * x) / Math.tanh(3.2)); this.rkCurve = cv; }
     ws.curve = this.rkCurve; hp.type = 'highpass'; hp.frequency.value = 32; post.gain.value = 0.15 * vol * (this.song.kickVol || 1);
     o.frequency.setValueAtTime(210, t); o.frequency.exponentialRampToValueAtTime(62, t + 0.035); o.frequency.exponentialRampToValueAtTime(48, t + 0.15);
     g.gain.setValueAtTime(1, t); g.gain.setValueAtTime(0.85, t + 0.05); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
@@ -3946,17 +4004,19 @@ const Music = {
   room() {
     const c = Audio2.ctx, S = this.song || {};
     if (this._room && this._room.c === c && this._room.o === this.out) return this._room.i;
-    const sr = c.sampleRate, len = Math.floor(sr * 2.4), ir = c.createBuffer(2, len, sr), a = Math.exp(-2 * Math.PI * 2400 / sr);
-    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < len; i++) { lp = lp * a + (Math.random() * 2 - 1) * Math.exp(-i / sr * 2.4) * (1 - a); d[i] = i < sr * 0.014 ? 0 : lp; } }
-    const i = c.createGain(), hp = c.createBiquadFilter(), cv = c.createConvolver(), ret = c.createGain();
-    hp.type = 'highpass'; hp.frequency.value = 260; cv.buffer = ir; ret.gain.value = S.roomAmt || 0.5;
-    i.connect(hp); hp.connect(cv); cv.connect(ret); ret.connect(this.out);
-    this._room = { c, o: this.out, i }; return i;
+    return Audio2.outside(() => {   // shared and persistent: never part of a note's group
+      const sr = c.sampleRate, len = Math.floor(sr * 2.4), ir = c.createBuffer(2, len, sr), a = Math.exp(-2 * Math.PI * 2400 / sr);
+      for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < len; i++) { lp = lp * a + (Math.random() * 2 - 1) * Math.exp(-i / sr * 2.4) * (1 - a); d[i] = i < sr * 0.014 ? 0 : lp; } }
+      const i = c.createGain(), hp = c.createBiquadFilter(), cv = c.createConvolver(), ret = c.createGain();
+      hp.type = 'highpass'; hp.frequency.value = 260; cv.buffer = ir; ret.gain.value = S.roomAmt || 0.5;
+      i.connect(hp); hp.connect(cv); cv.connect(ret); ret.connect(this.out);
+      this._room = { c, o: this.out, i }; return i;
+    });
   },
   // techno kick: short pitch dive, tight tail (song.kickDecay), lightly driven so it knocks instead of booming
   grindKick(t, out, vol = 1) {
     const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain(), ws = c.createWaveShaper(), post = c.createGain(), kd = this.song.kickDecay || 0.17;
-    if (!this.gkCurve) { const n = 1024, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(2.6 * x) / Math.tanh(2.6); } this.gkCurve = cv; }
+    if (!this.gkCurve) { const cv = Audio2.shapeCurve(1024, x => Math.tanh(2.6 * x) / Math.tanh(2.6)); this.gkCurve = cv; }
     ws.curve = this.gkCurve; post.gain.value = 0.55 * vol * (this.song.kickVol || 1);
     o.frequency.setValueAtTime(165, t); o.frequency.exponentialRampToValueAtTime(56, t + 0.045); o.frequency.exponentialRampToValueAtTime(49, t + kd);
     g.gain.setValueAtTime(1, t); g.gain.setValueAtTime(0.9, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + kd);
@@ -3979,7 +4039,7 @@ const Music = {
     [1, 1.41, 2.13, 2.92, 3.71].forEach((m, i) => A.osc('square', f * m, t, 0.32 - i * 0.04, bp, 0.07 - i * 0.008, f * m * 0.985));
     A.noiseHit(t, 0.05, g, 0.12, 'bandpass', 2600, null, 9);
   },
-  grindCurve() { if (!this.gbCurve) { const n = 2048, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(4 * x) / Math.tanh(4); } this.gbCurve = cv; } return this.gbCurve; },
+  grindCurve() { if (!this.gbCurve) { const cv = Audio2.shapeCurve(2048, x => Math.tanh(4 * x) / Math.tanh(4)); this.gbCurve = cv; } return this.gbCurve; },
   // grinding reese: detuned saws + a square driven into a clipper, then high-passed, low-mid boost and a low-pass that
   // tracks `open`; only a faint unison sine under it so the weight sits at 100-400 Hz, not in the sub
   grindBass(t, f, dur, out, vol, open) {
@@ -4110,7 +4170,7 @@ const Music = {
       this.iron(t, NOTE(S.leadRoot + nt.n), sd * len * 0.92, L2, (S.leadGain || 1) * lg, br);
     }
   },
-  indCurve() { if (!this.ikCurve) { const nn = 1024, cv = new Float32Array(nn); for (let i = 0; i < nn; i++) { const x = i * 2 / nn - 1; cv[i] = Math.tanh(4 * x) / Math.tanh(4); } this.ikCurve = cv; } return this.ikCurve; },
+  indCurve() { if (!this.ikCurve) { const cv = Audio2.shapeCurve(1024, x => Math.tanh(4 * x) / Math.tanh(4)); this.ikCurve = cv; } return this.ikCurve; },
   // distorted industrial kick: a fast pitch dive into a short saturated tail, high-passed so nothing sits under 40 Hz
   indKick(t, out, vol = 1) {
     const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), post = c.createGain();
@@ -4251,7 +4311,7 @@ const Music = {
   // hardtek kick: a fast pitch dive into a long saturated tail (overdriven through its own shaper), plus a click
   hardKick(t, out, vol = 1) {
     const c = Audio2.ctx, o = c.createOscillator(), g = c.createGain(), ws = c.createWaveShaper(), post = c.createGain();
-    if (!this.hkCurve) { const n = 1024, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(5 * x) / Math.tanh(5); } this.hkCurve = cv; }
+    if (!this.hkCurve) { const cv = Audio2.shapeCurve(1024, x => Math.tanh(5 * x) / Math.tanh(5)); this.hkCurve = cv; }
     ws.curve = this.hkCurve; post.gain.value = 0.42 * vol * ((this.song && this.song.kickVol) || 1);
     o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(62, t + 0.045); o.frequency.exponentialRampToValueAtTime(46, t + 0.26);
     g.gain.setValueAtTime(1.0, t); g.gain.setValueAtTime(0.9, t + 0.14); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
@@ -4304,7 +4364,7 @@ const Music = {
   // band (high-pass 90 Hz, low-pass ~3.2 kHz with a mid scoop). muted = palm-muted: darker, short and tight.
   chug(t, f, dur, out, muted, gv = 1) {
     const A = Audio2, c = A.ctx;
-    if (!this.gtrCurve) { const n = 2048, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; cv[i] = Math.tanh(9 * x) * 0.9 + 0.1 * Math.tanh(30 * x); } this.gtrCurve = cv; }
+    if (!this.gtrCurve) { const cv = Audio2.shapeCurve(2048, x => Math.tanh(9 * x) * 0.9 + 0.1 * Math.tanh(30 * x)); this.gtrCurve = cv; }
     const pre = c.createBiquadFilter(), drive = c.createGain(), ws = c.createWaveShaper(), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), scoop = c.createBiquadFilter(), g = c.createGain();
     pre.type = 'lowpass'; pre.Q.value = 0.8;
     if (muted) { pre.frequency.setValueAtTime(2200, t); pre.frequency.exponentialRampToValueAtTime(520, t + 0.09); } else pre.frequency.setValueAtTime(5000, t);
@@ -4452,6 +4512,10 @@ const Music = {
     fl.connect(g); g.connect(out); g.connect(this.delIn);
   }
 };
+// every one-shot entry point runs as a node group (see Audio2.group): its nodes are disconnected once it has finished
+for (const k of ['play', 'ui', 'sting', 'lullaby', 'speak', 'grunt', 'lowAmmoTick']) { const f = Audio2[k]; Audio2[k] = function () { return Audio2.group(() => f.apply(Audio2, arguments)); }; }
+for (const k of ['thunder', 'update', 'flyby', 'chirp', 'siren']) { const f = Ambience[k]; Ambience[k] = function () { return Audio2.group(() => f.apply(Ambience, arguments)); }; }
+{ const f = Music.riser; Music.riser = function () { return Audio2.group(() => f.apply(Music, arguments)); }; }
 
 // ---- event hooks: hit/kill feedback (dedupe in Audio2.play collapses double calls from other workers) ----
 if (typeof Bus !== 'undefined') {

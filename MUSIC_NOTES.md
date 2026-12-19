@@ -54,3 +54,14 @@ Key estimates are rough: these mixes are heavily saturated, so pitch-class profi
 Pirate radios (terminal props with id `radio`, in Rustline by the noodle stall and in the Last Lantern bar in the Market) retune the area music to grind / industrial / void / dnb / rave; combat cuts in and then returns to the station.
 
 Mix note: Music.sat (tanh tape saturation) is fed through a 0.5 pre-gain and its curve spans -2..2, so peaks above 1 saturate softly instead of hard-clipping at the WaveShaper edge. Keep song `vol` so the level into it stays under about 1.
+
+## Audio-thread rules (dropout fix)
+
+- Chrome never treats a node with two or more inputs, or a WaveShaper whose curve maps 0 to non-zero, as silent: it
+  keeps rendering it (and everything after it) until GC. Unchecked, dead per-note chains piled up in fights until the
+  audio thread overran and the whole mix cut out.
+- Every one-shot runs inside `Audio2.group()` (Music steps from `Music.tick`, `Audio2.play/ui/sting/speak/grunt/...`,
+  Ambience timers): its nodes are disconnected once all its sources have ended. Create persistent shared nodes lazily
+  only inside `Audio2.outside()` (see `Music.room()`).
+- Build WaveShaper curves with `Audio2.shapeCurve(n, f)` (n + 1 points, exact 0 in the middle).
+- `Music.tick` keeps ~1.5x the worst recent main-thread stall queued (0.15-0.8 s), so slow frames don't starve it.
