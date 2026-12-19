@@ -556,7 +556,8 @@ class Level {
         const lb = [corner(ec[0][0], ec[0][1], 'lb'), corner(ec[1][0], ec[1][1], 'lb')];
         const lt = [tl(x, y, 'lt'), tl(x, y, 'lt')];
         if (B.solid) {
-          const top = c !== null ? c : B.h;
+          // a low solid (crate, rail, bench) stops at its own top under a ceiling too: it is something you stand on, not a pillar
+          const top = B.low ? Math.min(B.h, c !== null ? c : 99) : c !== null ? c : B.h;
           if (top > f) {
             // split tall walls so the gradient sits low (DOOM64 style wall-bottom glow)
             const mid = Math.min(top, f + 1.3);

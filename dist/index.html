@@ -7206,7 +7206,8 @@ class Level {
         const lb = [corner(ec[0][0], ec[0][1], 'lb'), corner(ec[1][0], ec[1][1], 'lb')];
         const lt = [tl(x, y, 'lt'), tl(x, y, 'lt')];
         if (B.solid) {
-          const top = c !== null ? c : B.h;
+          // a low solid (crate, rail, bench) stops at its own top under a ceiling too: it is something you stand on, not a pillar
+          const top = B.low ? Math.min(B.h, c !== null ? c : 99) : c !== null ? c : B.h;
           if (top > f) {
             // split tall walls so the gradient sits low (DOOM64 style wall-bottom glow)
             const mid = Math.min(top, f + 1.3);
@@ -7388,6 +7389,254 @@ Layout.edit('drain', L => {
   L.pool(20, 35.5, 3, 0x203010).pool(12, 33.5, 3, 0x182010);
 });
 
+// ---- 41b_expand.js ----
+// ===================================================================
+// Expansion pass: bigger districts with height. Every grid grows to the
+// east and south (so every existing coordinate stays put) and gets new
+// zones built from stamped ASCII blocks. Heights come in tiers:
+//   a 0.35  b 0.7   (walkable stairs: the body steps up 0.42)
+//   1 1.05  2 1.75  3 2.4   (decks, roofs, ledges: 0.65-0.7 apart, so each needs a jump)
+// A jump rises ~1.0, so a tier up is a jump, two tiers is never possible, and the highest
+// deck (2.4) stays under the 2.5 fall-damage line. tools/test_layout.js walks every zone
+// with jumps, checks each pickup is reachable and that no pit is a trap.
+// ===================================================================
+Object.assign(Layout, {
+  // grow a district's grid by dw columns (east) and dh rows (south), filled with its outer wall
+  grow(id, dw, dh, fill) {
+    const def = LEVELS[id], W = def.grid[0].length;
+    def.grid = def.grid.map(r => r + fill.repeat(dw));
+    for (let i = 0; i < dh; i++) def.grid.push(fill.repeat(W + dw));
+  },
+  // tier legend keys (Greek letters never clash with the districts' ASCII keys)
+  TIER: { a: 'α', b: 'β', 1: 'γ', 2: 'δ', 3: 'ε' },
+  TIER_F: { a: 0.35, b: 0.7, 1: 1.05, 2: 1.75, 3: 2.4 },
+  tiers(L, base) { for (const k in Layout.TIER) L.legend(Layout.TIER[k], base(Layout.TIER_F[k], k)); },
+  // stamp rows of terrain; map turns stamp chars into grid chars, ' ' leaves the tile alone
+  stamp(L, x0, y0, rows, map) {
+    const w = rows[0].length;
+    rows.forEach((r, j) => { if (r.length !== w) console.warn('stamp row width', x0, y0, j, r.length, w); [...r].forEach((c, i) => { if (c === ' ') return; const g = map[c] ?? Layout.TIER[c]; if (g === undefined) { console.warn('stamp key', c); return; } L.set(x0 + i, y0 + j, g); }); });
+  }
+});
+
+// ------------------------------------------------------------------
+// RUSTLINE: "The Stacks" east of the main street (a scrap yard with stairs up to a catwalk,
+// a roof run and a water-tank deck), and "the Drowned Cut", a canal under a broken bridge
+// south of the flooded back lot.
+// ------------------------------------------------------------------
+Layout.grow('rustline', 16, 12, '&');
+Layout.edit('rustline', L => {
+  const metal = (f, k) => TL.street({ f, floor: f >= 1 ? 'grate' : 'metal', stepTex: 'metal', step: 'metal', lf: f >= 1.7 ? 0x3e3a3a : 0x3a3a40, lt: 0x2a2a30, lb: 0x5a4a30, lth: 0x9a9080 });
+  Layout.tiers(L, metal);
+  L.legend('ω', TL.street({ f: -0.55, floor: 'sludge', lf: 0x1e3a12, lb: 0x2a4a18, lth: 0x7a9a60, liquid: 0.06, slow: 0.75, step: 'water' }));
+  const M = { '#': '&', '.': 'l', 'c': 'c', '~': '~', 'w': 'ω', 'P': 'P' };
+  // open the street's east end
+  L.rect(47, 13, 1, 3, 'l');
+  Layout.stamp(L, 48, 4, [
+    '###############',
+    '#3333222222222#',
+    '#3333222222222#',
+    '#####~~~~~~~22#',
+    '#11111111~1122#',
+    '#11111111~1122#',
+    '#bb......~....#',
+    '#aa......~....#',
+    '#.....c.......#',
+    '......c...cc..#',
+    '..............#',
+    '......cc......#',
+    '#......c......#',
+    '#.....1111....#',
+    '#.....1111222.#',
+    '#.....1111222.#',
+    '#.cc......222.#',
+    '#.............#',
+    '#..~~~......c.#',
+    '###############'
+  ], M);
+  L.mark(50, 5, '$').mark(58, 5, '+').mark(55, 6, 'g').mark(59, 19, 'a').mark(52, 14, 'p').mark(57, 13, 'p').mark(53, 20, 'k');
+  L.mark(51, 15, 'F').mark(60, 13, 'O').mark(49, 21, 'T').mark(61, 16, 'L').mark(55, 21, 'T').mark(60, 11, 'O');
+  L.pool(51.5, 15, 4, 0x5a2a10).pool(56, 8.5, 4, 0x302838).pool(55, 18, 3, 0x2a2030).pool(50.5, 5.5, 3, 0x40303a);
+  // the Drowned Cut: down a gap in the back lot's south wall
+  L.rect(20, 28, 2, 1, 'l');
+  Layout.stamp(L, 14, 29, [
+    '######..#############',
+    '#c..................#',
+    '#.....c...aa.......c#',
+    '#..~~.....bb........#',
+    '#.........11.....c..#',
+    '#..c......11........#',
+    '#wwwwwwwwwwwwwwwwwww#',
+    '#wwwwwwwww11wwwwwwww#',
+    '#.........bb........#',
+    '#..c......aa....~~..#',
+    '#c..........c......c#',
+    '#####################'
+  ], M);
+  L.mark(16, 30, 'T').mark(29, 33, 'F').mark(19, 38, 'U').mark(29, 39, 'e').mark(25, 37, '$').mark(22, 33, 's').mark(29, 38, 'k').mark(16, 32, 'O').mark(28, 31, 'L');
+  L.pool(31, 33, 4, 0x5a2a10).pool(24.5, 35.5, 5, 0x10200c).pool(28, 31, 3, 0x3a3020);
+});
+
+// ------------------------------------------------------------------
+// NEON MARKET: "the Upper Bazaar", stall roofs and a sign gantry over the north-east
+// corner (stairs from the plaza, a jump to the gantry, a roof run to the crown deck),
+// and "the Sunk Lot", a flooded car park below the south-west lot.
+// ------------------------------------------------------------------
+Layout.grow('market', 14, 10, '%');
+Layout.edit('market', L => {
+  const deck = (f, k) => TL.street({ f, floor: f >= 1 ? 'grate' : 'tile', stepTex: 'metal', step: 'metal', lf: f >= 1.7 ? 0x4a3450 : 0x40304c, lt: 0x1a1030, lb: 0x7a3a70, lth: 0xb090c0 });
+  Layout.tiers(L, deck);
+  L.legend('ω', TL.street({ f: -0.55, floor: 'water', lf: 0x2a3050, lb: 0x5a3a70, lth: 0x9090c0, liquid: 0.08, slow: 0.75, step: 'water' }));
+  const M = { '#': '%', '.': 'l', 'c': 'c', 'w': 'ω' };
+  // stairs off the plaza's north-east sidewalk
+  Layout.stamp(L, 39, 0, [
+    '########################',
+    '#3333222222222222222####',
+    '#3333222222222222222####',
+    '#3333...##2222##...22###',
+    '##111...##2222##....2###',
+    '##111.............c.2###',
+    '##111.....c.......1122##',
+    '#bb11...........ab11....',
+    'aabb#..c.....c........##',
+    '###########.....########'
+  ], M);
+  L.mark(41, 2, '$').mark(54, 2, '+').mark(48, 1, 'B').mark(50, 4, 'u').mark(45, 6, 'p').mark(53, 6, 'p').mark(42, 5, 'z');
+  L.mark(46, 4, 'K').mark(58, 8, 'O').mark(47, 8, 'T').mark(54, 5, 'T').mark(60, 7, 'L').mark(51, 8, 'L');
+  L.pool(46, 4.5, 4, 0x502818).pool(52, 7, 4, 0x401838).pool(42, 2.5, 3, 0x402050);
+  // a dead-end nook off the bottom of the bazaar
+  L.rect(51, 9, 3, 3, 'l').set(53, 11, 'c');
+  L.mark(51, 11, 'T');
+  // the Sunk Lot below the south-west lot
+  L.rect(12, 34, 2, 2, 'l');
+  Layout.stamp(L, 4, 36, [
+    '########..#########',
+    '#c.....aa.........#',
+    '#......bb...c.....#',
+    '#......11wwwwwwww.#',
+    '#..c...11ww11wwww.#',
+    '#wwwwwwwwww11ww22.#',
+    '#wwwwwwwwwwwwww22.#',
+    '#..~~........c....#',
+    '#.....c.......c..c#',
+    '###################'
+  ], Object.assign({}, M, { '~': 'ω' }));
+  L.mark(20, 41, '$').mark(9, 37, 'T').mark(6, 43, 'O').mark(15, 43, 's').mark(18, 37, 'q').mark(11, 44, 'q').mark(16, 40, 'K').mark(6, 38, 'L');
+  L.pool(16, 40, 4, 0x502818).pool(10, 41, 5, 0x201040);
+});
+
+// ------------------------------------------------------------------
+// THE DRAIN: "the Pump Hall", a tall chamber between the west pipe and the Rot nest,
+// with ledges up the old pump housings; and "the Sump", a stepped settling pit under the
+// overflow tunnel.
+// ------------------------------------------------------------------
+Layout.grow('drain', 0, 12, 'S');
+Layout.edit('drain', L => {
+  const ledge = c => (f, k) => TL.indoor({ f, c, floor: f >= 1 ? 'grate' : 'metal', wall: 'sewer', ceil: 'ceilDark', stepTex: 'metal', step: 'metal', lf: 0x26301c, lc: 0x101408, lt: 0x2a3220, lb: 0x3a4a1c, lth: 0x8a9a70 });
+  Layout.tiers(L, ledge(4.2));
+  L.legend('η', TL.indoor({ f: 0.1, c: 4.2, floor: 'grate', wall: 'sewer', ceil: 'ceilDark', lf: 0x26301c, lc: 0x101408, lt: 0x2a3220, lb: 0x34441c, lth: 0x7a8a60, step: 'metal' }))
+    .legend('ω', TL.indoor({ f: -0.55, c: 4.2, floor: 'sludge', wall: 'sewer', ceil: 'ceilDark', lf: 0x24401a, lc: 0x101408, lt: 0x2a3220, lb: 0x2e5218, lth: 0x7a9a60, liquid: 0.06, hurt: 3, slow: 0.7, step: 'water' }))
+    .legend('ψ', TL.indoor({ f: 0.1, c: 1.45, floor: 'grate', wall: 'sewer', ceil: 'ceilDark', lf: 0x26301c, lc: 0x1a2014, lt: 0x2a3220, lb: 0x34441c, lth: 0x7a8a60, step: 'metal' }));
+  const M = { '#': 'S', '.': 'η', 'w': 'ω', '=': 'ψ', 'P': 'S' };
+  // the Pump Hall: doorways from the west pipe (6,17) and the Rot nest's west wall (24,16)
+  Layout.stamp(L, 7, 15, [
+    '##################',
+    '#33222....##22222#',
+    '=.3111..1.##..111.',
+    '#.bbb...11...bbb.#',
+    '#.aaa........aaa.#',
+    '#.......ww.......#',
+    '##################'
+  ], M);
+  L.mark(9, 16, '$').mark(20, 16, 'c').mark(12, 20, 's').mark(18, 18, 'k').mark(19, 18, 'k').mark(23, 20, 'O');
+  L.pool(15, 18, 5, 0x203010).pool(10, 16.5, 3, 0x2a3818);
+  // the Sump: a ladder of ledges down from the overflow tunnel into a sludge pit
+  L.rect(13, 34, 2, 3, 'ψ');
+  Layout.stamp(L, 6, 37, [
+    '#######..#############',
+    '#......aa............#',
+    '#..b11.bb..11..22....#',
+    '#..b11wwwwww11w22w...#',
+    '#.....wwwwwwwwwwwww..#',
+    '#.ww..wwww11wwwwww...#',
+    '#.....wwww11wwww.....#',
+    '#....................#',
+    '######################'
+  ], M);
+  L.mark(22, 39, '+').mark(11, 39, 'a').mark(10, 43, 'e').mark(24, 41, 's').mark(25, 44, 'k').mark(8, 42, 'k').mark(26, 38, 'O');
+  L.pool(16, 41, 6, 0x182010).pool(10, 39, 3, 0x203010);
+});
+
+// ------------------------------------------------------------------
+// HELIX TOWER: "the Server Gallery" east of security, a tall hall of rack stacks with
+// cable gantries between them (the top gantry holds a weapon cache).
+// ------------------------------------------------------------------
+Layout.grow('tower', 14, 0, 'H');
+Layout.edit('tower', L => {
+  const rack = (f, k) => TL.indoor({ f, c: 3.6, floor: f >= 1 ? 'grate' : 'metal', wall: 'tech', ceil: 'ceilDark', stepTex: 'tech', step: 'metal', lf: 0x1a4858, lc: 0x0a1a24, lt: 0x205060, lb: 0x30a0c0, lth: 0x90d8e8 });
+  Layout.tiers(L, rack);
+  L.legend('η', TL.indoor({ f: 0.1, c: 3.6, floor: 'grate', wall: 'tech', ceil: 'ceilDark', lf: 0x204858, lc: 0x0a1a24, lt: 0x205060, lb: 0x103038, lth: 0x80c0d0, step: 'metal' }));
+  const M = { '#': 'H', '.': 'η', 'R': 'R', 'K': 'K' };
+  L.rect(45, 21, 1, 2, 'η');
+  Layout.stamp(L, 46, 12, [
+    '###############',
+    '#3333..R..2222#',
+    '#3333..R..2222#',
+    '#.22....R..222#',
+    '#.11...R...222#',
+    '#.11...R..11..#',
+    '#.bb...R..11..#',
+    '#.aa......bb..#',
+    '#.....K..K....#',
+    '..11.....R.R..#',
+    '..11.....R.R..#',
+    '#.....11......#',
+    '#.....11....bb#',
+    '#...........aa#',
+    '#....K....K...#',
+    '#.............#',
+    '#.....RR......#',
+    '###############'
+  ], M);
+  L.mark(48, 13, 'g').mark(57, 13, '+').mark(58, 16, 'j').mark(53, 22, 't').mark(57, 25, 't').mark(50, 28, 'k').mark(55, 19, 'D').mark(49, 26, 'n');
+  L.pool(53, 20, 6, 0x103848).pool(49, 13.5, 3, 0x204860);
+});
+
+// ------------------------------------------------------------------
+// THE TERRACE: "the Hanging Gardens", stepped planter terraces east of the courtyard,
+// climbing to a lookout over the Wall.
+// ------------------------------------------------------------------
+Layout.grow('terrace', 14, 0, '#');
+Layout.edit('terrace', L => {
+  const bed = (f, k) => TL.street({ f, floor: k === '3' ? 'tile' : 'carpet', stepTex: 'concrete', lf: k === '3' ? 0x8a7a60 : 0x4a7a3a, lt: 0x2a4a2a, lb: 0x8a6040, lth: 0xd8e0b0 });
+  Layout.tiers(L, bed);
+  L.legend('η', TL.street({ floor: 'tile', f: 0.05, lf: 0x8a7a60, lt: 0x504038, lb: 0x8a6040, lth: 0xe8d8b8 }));
+  const M = { '#': '#', '.': 'η', 'w': 'w', 'b': 'b', 'r': 'r', 'g': 'g' };
+  L.rect(30, 12, 2, 2, 'η');
+  Layout.stamp(L, 32, 1, [
+    '##############',
+    '#333333#.....#',
+    '#333333#.ggg.#',
+    '#222..22.ggg.#',
+    '#222..22.....#',
+    '#22....1111..#',
+    '#11.....111..#',
+    '#11..ww..ab..#',
+    '#ab..ww...gg.#',
+    '#..........1.#',
+    '#..........1.#',
+    '...g....b11..#',
+    '...g.....11..#',
+    '#.....11.....#',
+    '#.....11.....#',
+    '#............#',
+    '#....ggg.....#',
+    '##############'
+  ], Object.assign({}, M, { 'b': 'β', 'a': 'α' }));
+  LEVELS.terrace.marks['¢'] = { creds: 60 };
+  L.mark(37, 3, '¢').mark(36, 2, 'L').mark(34, 3, 'P').mark(43, 3, 'P').mark(39, 9, 'P').mark(35, 15, 'L').mark(42, 12, 'P');
+  L.pool(37, 3, 4, 0x604020).pool(38, 10, 4, 0x305060);
+});
+
 // ---- 42_decor.js ----
 // ===================================================================
 // Decor: breaks up the tile grid with non-colliding detail.
@@ -7505,8 +7754,8 @@ const Decor = {
             const col = pk(NEONS), hy = RR(f + 2, Math.min(wallTop - 0.5, f + 4));
             box(dx !== 0 ? 0.5 : 0.05, 0.9, dx !== 0 ? 0.05 : 0.5, px + nx * 0.3, hy, pz + nz * 0.3, 0x15161c, MAT.METAL);
             box(dx !== 0 ? 0.4 : 0.07, 0.75, dx !== 0 ? 0.07 : 0.4, px + nx * 0.3, hy, pz + nz * 0.3, col, MAT.NEON, true);
-          } else if (r < 0.6) { // junction box / vent
-            box(0.25, 0.3, 0.1, px + nx * 0.05, f + RR(0.6, 1.4), pz + nz * 0.05, pk([0x505a60, 0x6a6a50, 0x404850]), MAT.METAL, false, ry);
+          } else if (r < 0.6 && wallTop > f + 0.95) { // junction box / vent (only where the wall reaches above it)
+            box(0.25, 0.3, 0.1, px + nx * 0.05, f + RR(0.6, Math.min(1.4, wallTop - f - 0.2)), pz + nz * 0.05, pk([0x505a60, 0x6a6a50, 0x404850]), MAT.METAL, false, ry);
           }
         }
         // ---- floor clutter ----
@@ -7752,6 +8001,7 @@ const Decor = {
       // ---------- posters, graffiti and stickers on walls (one textured, merged mesh) ----------
       if (!Decor.posterTex) Decor.posterTex = Decor.makePosters();
       const pp = [], pu = [], pc = [];
+      Decor.posterLog = [];   // [tile x, tile y, dx, dy, bottom, top] per poster, for tools/test_float.js
       const pRate = { rustline: 0.22, market: 0.3, drain: 0.12, tower: 0.08 }[id] || 0.1;
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const t = L.T(x, y); if (t.solid || t.doorRef) continue;
@@ -7764,6 +8014,9 @@ const Decor = {
           const w = graff ? RR(0.6, 0.95) : RR(0.3, 0.5), h = graff ? w * 0.5 : w * 1.35;
           const along = RR(-0.48 + w / 2, 0.48 - w / 2), cy = f + (graff ? RR(0.4, 1.0) : RR(0.9, 1.7));
           if (ceil !== null && cy + h / 2 > ceil - 0.05) continue;
+          // paper and paint need wall behind all of them: never on crates or rails, never sticking up past a short wall's top
+          if (B.low || cy + h / 2 > (ceil !== null ? ceil : B.h) - 0.05 || cy - h / 2 < f + 0.02) continue;
+          Decor.posterLog.push([x, y, dx, dy, cy - h / 2, cy + h / 2]);
           const fx = x + 0.5 + dx * 0.49, fz = y + 0.5 + dy * 0.49, ax = dy !== 0 ? 1 : 0, az = dx !== 0 ? 1 : 0;
           // corners: left/right along wall as seen from the open tile
           const sx = dx !== 0 ? 0 : -dy, sz = dx !== 0 ? dx : 0; // right vector when facing the wall
@@ -8028,6 +8281,7 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard; float d=length(came
       }
     } catch (e) { console.warn('decor extras', e); }
     Decor._litMin = 0;
+    for (const fn of Decor.extras || []) try { fn(L, { box, cyl, add, R1, RR, pk, outdoor, lid, NEONS }); } catch (e) { console.warn('decor extra', e); }
     try { Decor.storyBuild(L, scene, { box: (w, h, d, x, y, z, col) => box(w, h, d, x, y, z, col, MAT.METAL) }); } catch (e) { console.warn('story build', e); }
     // ---- merge into one mesh per (colour, material) ----
     Decor.pulse = [];
@@ -8365,6 +8619,43 @@ void main(){
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
     });
     const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = 1; scene.add(mesh);
+  }
+});
+
+// ---- 42b_ledges.js ----
+// ===================================================================
+// Ledge dressing for the raised decks, roofs and pump housings (41b_expand):
+// every edge that drops 0.5 or more gets a lip with a thin light strip, so
+// a jump target reads in the dark, and the face under it gets struts or rungs
+// standing on the lower floor. Everything here touches the deck it trims.
+// ===================================================================
+(Decor.extras = Decor.extras || []).push((L, K) => {
+  const { box, R1, outdoor, lid } = K;
+  const STRIP = { rustline: 0xffb040, market: 0xff4fb0, drain: 0x9adf50, tower: 0x40e0ff, terrace: 0xffd890 }[lid] || 0xffb040;
+  const LIP = { rustline: 0x4a4238, market: 0x3a2a40, drain: 0x2e3624, tower: 0x2a3a44, terrace: 0x6a5a48 }[lid] || 0x404040;
+  const STRUT = { rustline: 0x5a5048, market: 0x4a3a50, drain: 0x3a4430, tower: 0x34505a, terrace: 0x7a6a58 }[lid] || 0x505050;
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
+    const t = L.T(x, y); if (t.solid || t.doorRef) continue;
+    const f = t.f || 0; if (f < 0.6) continue;
+    for (const [dx, dy] of dirs) {
+      const B = L.T(x + dx, y + dy); if (B.solid || B === L.OOB) continue;
+      const bf = B.f || 0, drop = f - bf; if (drop < 0.5) continue;
+      const ex = x + 0.5 + dx * 0.5, ez = y + 0.5 + dy * 0.5, along = dx !== 0;   // edge centre; the edge runs along z when dx != 0
+      const w = along ? 0.06 : 1, d = along ? 1 : 0.06;
+      // lip: a kerb on the deck's edge, with a light strip on its outer face
+      box(along ? 0.08 : 1, 0.06, along ? 1 : 0.08, ex - dx * 0.04, f + 0.03, ez - dy * 0.04, LIP, MAT.METAL);
+      box(along ? 0.012 : 0.96, 0.018, along ? 0.96 : 0.012, ex + dx * 0.002, f + 0.035, ez + dy * 0.002, mulCol(STRIP, 0.5), MAT.NEON, true);
+      // face: rungs on a jumpable rise (a hint that this is the way up), struts on taller drops
+      const climb = drop <= 0.8;
+      for (const o of climb ? [-0.18, 0.18] : [-0.4, 0, 0.4]) {
+        const sx = ex + (along ? 0 : o) + dx * 0.03, sz = ez + (along ? o : 0) + dy * 0.03;
+        box(0.045, drop, 0.045, sx, bf + drop / 2, sz, STRUT, MAT.METAL);
+      }
+      if (climb) for (let k = 1; k * 0.22 < drop - 0.05; k++) box(along ? 0.035 : 0.4, 0.03, along ? 0.4 : 0.035, ex + dx * 0.05, bf + k * 0.22, ez + dy * 0.05, STRUT, MAT.METAL);
+      else if (drop > 1 && R1() < 0.5) box(along ? 0.03 : 0.8, 0.04, along ? 0.8 : 0.03, ex + dx * 0.035, bf + drop * 0.5, ez + dy * 0.035, STRUT, MAT.METAL);   // cross brace
+      void w; void d; void outdoor;
+    }
   }
 });
 

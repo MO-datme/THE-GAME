@@ -67,10 +67,16 @@ const DIST = process.env.DIST || require('path').join(__dirname, '..', 'dist', '
         // touches a solid tile face (walls, low solids) that reaches its height
         for (let z = Math.floor(q.a[2] - 0.06); z <= Math.floor(q.b[2] + 0.06); z++) for (let x = Math.floor(q.a[0] - 0.06); x <= Math.floor(q.b[0] + 0.06); x++) {
           const S = L.T(x, z); if (!S.solid) continue;
-          if (q.a[0] - 0.06 <= x + 1 && q.b[0] + 0.06 >= x && q.a[2] - 0.06 <= z + 1 && q.b[2] + 0.06 >= z && (S === L.OOB || q.a[1] <= (S.h || 99) + 0.03)) return true;
+          if (q.a[0] - 0.06 <= x + 1 && q.b[0] + 0.06 >= x && q.a[2] - 0.06 <= z + 1 && q.b[2] + 0.06 >= z && (S === L.OOB || q.a[1] <= (S.low ? S.h : Math.max(S.h || 99, !T.solid && T.c != null ? T.c : 0)) + 0.03)) return true;   // a tall wall is drawn up to the room's ceiling
         }
         return false;
       };
+      // posters, graffiti and story writing: wall behind the whole sheet (not a crate, not past a short wall's top, not under the floor)
+      out.paper = [];
+      const paperOK = (x, y, dx, dy, y0, y1) => { const t = L.T(x, y), B = L.T(x + dx, y + dy); if (!B.solid || B === L.OOB) return 'no wall';
+        const top = B.low ? B.h : (t.c != null ? t.c : B.h); if (y1 > top + 0.02) return 'above wall ' + (y1 - top).toFixed(2); if (y0 < (t.f || 0) - 0.02) return 'below floor'; return null; };
+      for (const r of Decor.posterLog || []) { if (L.T(r[0] + r[2], r[1] + r[3]).low) { out.paper.push({ k: 'poster on low', at: r.slice(0, 4) }); continue; } const e = paperOK(...r); if (e) out.paper.push({ k: 'poster ' + e, at: r.slice(0, 4) }); }
+      for (const it of Decor.storyItems || []) { if (it.low || it.blade) continue; const e = paperOK(Math.floor(it.x), Math.floor(it.z), it.dx, it.dy, it.y - it.h / 2, it.y + it.h / 2); if (e) out.paper.push({ k: 'story ' + it.e.st + ' ' + e, at: [Math.floor(it.x), Math.floor(it.z), it.dx, it.dy] }); }
       const n = P.length, grid = new Map(), key = (x, z) => x + ',' + z;
       P.forEach((q, i) => { for (let z = Math.floor(q.a[2]); z <= Math.floor(q.b[2]); z++) for (let x = Math.floor(q.a[0]); x <= Math.floor(q.b[0]); x++) { const k = key(x, z); (grid.get(k) || grid.set(k, []).get(k)).push(i); } });
       const touch = (p, q, e = 0.015) => p.a[0] - e <= q.b[0] && q.a[0] - e <= p.b[0] && p.a[1] - e <= q.b[1] && q.a[1] - e <= p.b[1] && p.a[2] - e <= q.b[2] && q.a[2] - e <= p.b[2];
@@ -92,12 +98,13 @@ const DIST = process.env.DIST || require('path').join(__dirname, '..', 'dist', '
       return out; })()`);
     if (typeof r === 'string') { console.log(lv, r); continue; }
     const fl = r.sprites.filter(s => s.gap > 0.03);
-    console.log(`\n=== ${lv}: ${r.sprites.length} billboards, ${fl.length} float >3cm; decor prims ${r.decorN}, unsupported decor/life call sites ${r.decor.length}`);
+    console.log(`\n=== ${lv}: ${r.sprites.length} billboards, ${fl.length} float >3cm; decor prims ${r.decorN}, unsupported decor/life call sites ${r.decor.length}, paper off its wall ${r.paper.length}`);
+    for (const q of r.paper.slice(0, 20)) console.log('  PAPER', JSON.stringify(q));
     for (const s of fl.slice(0, 40)) console.log('  SPRITE', JSON.stringify(s));
     for (const d of r.decor.slice(0, 40)) console.log('  DECOR', JSON.stringify(d));
     r.frames.sort((a, b) => +b.split('air ')[1].split('/')[0] - +a.split('air ')[1].split('/')[0]);
     if (r.frames.length) console.log('  FRAMES with air under the feet', r.frames.length, JSON.stringify(r.frames.slice(0, 14)));
-    total += fl.length + r.decor.reduce((a, d) => a + d.n, 0) + r.frames.length;
+    total += fl.length + r.decor.reduce((a, d) => a + d.n, 0) + r.frames.length + r.paper.length;
   }
   console.log('\nTOTAL floating', total);
   if (logs.length) console.log(logs.slice(0, 10).join('\n'));

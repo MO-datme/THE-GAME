@@ -114,8 +114,8 @@ const Decor = {
             const col = pk(NEONS), hy = RR(f + 2, Math.min(wallTop - 0.5, f + 4));
             box(dx !== 0 ? 0.5 : 0.05, 0.9, dx !== 0 ? 0.05 : 0.5, px + nx * 0.3, hy, pz + nz * 0.3, 0x15161c, MAT.METAL);
             box(dx !== 0 ? 0.4 : 0.07, 0.75, dx !== 0 ? 0.07 : 0.4, px + nx * 0.3, hy, pz + nz * 0.3, col, MAT.NEON, true);
-          } else if (r < 0.6) { // junction box / vent
-            box(0.25, 0.3, 0.1, px + nx * 0.05, f + RR(0.6, 1.4), pz + nz * 0.05, pk([0x505a60, 0x6a6a50, 0x404850]), MAT.METAL, false, ry);
+          } else if (r < 0.6 && wallTop > f + 0.95) { // junction box / vent (only where the wall reaches above it)
+            box(0.25, 0.3, 0.1, px + nx * 0.05, f + RR(0.6, Math.min(1.4, wallTop - f - 0.2)), pz + nz * 0.05, pk([0x505a60, 0x6a6a50, 0x404850]), MAT.METAL, false, ry);
           }
         }
         // ---- floor clutter ----
@@ -361,6 +361,7 @@ const Decor = {
       // ---------- posters, graffiti and stickers on walls (one textured, merged mesh) ----------
       if (!Decor.posterTex) Decor.posterTex = Decor.makePosters();
       const pp = [], pu = [], pc = [];
+      Decor.posterLog = [];   // [tile x, tile y, dx, dy, bottom, top] per poster, for tools/test_float.js
       const pRate = { rustline: 0.22, market: 0.3, drain: 0.12, tower: 0.08 }[id] || 0.1;
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const t = L.T(x, y); if (t.solid || t.doorRef) continue;
@@ -373,6 +374,9 @@ const Decor = {
           const w = graff ? RR(0.6, 0.95) : RR(0.3, 0.5), h = graff ? w * 0.5 : w * 1.35;
           const along = RR(-0.48 + w / 2, 0.48 - w / 2), cy = f + (graff ? RR(0.4, 1.0) : RR(0.9, 1.7));
           if (ceil !== null && cy + h / 2 > ceil - 0.05) continue;
+          // paper and paint need wall behind all of them: never on crates or rails, never sticking up past a short wall's top
+          if (B.low || cy + h / 2 > (ceil !== null ? ceil : B.h) - 0.05 || cy - h / 2 < f + 0.02) continue;
+          Decor.posterLog.push([x, y, dx, dy, cy - h / 2, cy + h / 2]);
           const fx = x + 0.5 + dx * 0.49, fz = y + 0.5 + dy * 0.49, ax = dy !== 0 ? 1 : 0, az = dx !== 0 ? 1 : 0;
           // corners: left/right along wall as seen from the open tile
           const sx = dx !== 0 ? 0 : -dy, sz = dx !== 0 ? dx : 0; // right vector when facing the wall
@@ -637,6 +641,7 @@ void main(){ vec4 t=texture2D(map,vUv); if(t.a<0.5) discard; float d=length(came
       }
     } catch (e) { console.warn('decor extras', e); }
     Decor._litMin = 0;
+    for (const fn of Decor.extras || []) try { fn(L, { box, cyl, add, R1, RR, pk, outdoor, lid, NEONS }); } catch (e) { console.warn('decor extra', e); }
     try { Decor.storyBuild(L, scene, { box: (w, h, d, x, y, z, col) => box(w, h, d, x, y, z, col, MAT.METAL) }); } catch (e) { console.warn('story build', e); }
     // ---- merge into one mesh per (colour, material) ----
     Decor.pulse = [];
