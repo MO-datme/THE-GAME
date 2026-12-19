@@ -412,8 +412,8 @@ class Level {
       if (t.hurt && t.liquid) addPool(x + 0.5, y + 0.5, 1.2, 0x0c1a05);
     }
   }
-  T(x, y) { x = Math.floor(x); y = Math.floor(y); if (x < 0 || y < 0 || x >= this.w || y >= this.h) return this.OOB; return this.tiles[y * this.w + x]; }
-  L(x, y) { x = Math.floor(x); y = Math.floor(y); if (x < 0 || y < 0 || x >= this.w || y >= this.h) return [0, 0, 0]; return this.light[y * this.w + x]; }
+  T(x, y) { x = Math.floor(x); y = Math.floor(y); if (!(x >= 0 && y >= 0 && x < this.w && y < this.h)) return this.OOB; return this.tiles[y * this.w + x]; }
+  L(x, y) { x = Math.floor(x); y = Math.floor(y); if (!(x >= 0 && y >= 0 && x < this.w && y < this.h)) return [0, 0, 0]; return this.light[y * this.w + x]; }
   doorAt(x, y) { const t = this.T(x, y); return t.doorRef || null; }
   floorAt(x, y) { const t = this.T(x, y); if (t.solid) return t.h; return t.f || 0; }
   ceilAt(x, y) { const t = this.T(x, y); return t.c === null || t.c === undefined ? 99 : t.c; }

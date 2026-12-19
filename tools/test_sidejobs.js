@@ -33,7 +33,7 @@ const path = require('path');
     r.start = talk(j.to); closeAll(); await flush(); r.paid = Game.player.creds - c0; r.cleared = !Game.flags.job; r.runs = Game.flags.runs; return r; })()`);
   check('courier run starts with a timer', run.job && run.job.limit > 5, JSON.stringify(run));
   check('recipient opens on the delivery line and pays', run.start === 'deliv' && run.paid > 0 && run.cleared && run.runs === 1, JSON.stringify(run));
-  const late = await ev(`(async () => { talk('noodle'); opt('Need a runner'); opt('Give me the run'); closeAll(); const j = Game.flags.job; Story.runTick(j.limit + 1); const r = { late: j.late }; const c0 = Game.player.creds; talk(j.to); r.text = Dialog.text; closeAll(); await flush(); r.paid = Game.player.creds - c0; return r; })()`);
+  const late = await ev(`(async () => { talk('noodle'); opt('Need a runner'); opt('Give me the run'); closeAll(); const j = Game.flags.job; Story.runTick(j.limit + 1); const r = { late: j.late }; const c0 = Game.player.creds; talk(j.to); r.text = Dialog.fullText; closeAll(); await flush(); r.paid = Game.player.creds - c0; return r; })()`);
   check('late delivery still pays, no tip', late.late && late.paid > 0, JSON.stringify(late));
 
   // ---- contract (Rustline, Rook) ----
@@ -54,7 +54,7 @@ const path = require('path');
   check('bones with Vance plays a round', /BONES/.test(bones[2] || '') && /win|lose|tie/.test(bones[3]), JSON.stringify(bones));
 
   // ---- stashes ----
-  const st = await ev(`(async () => { const n0 = Game.pickups.filter(p => p.data.item === 'lantern_stash').length; Game.flags.bip_returned = true; const hint = [talk('pixel'), opt('Bip sniff'), Dialog.text]; closeAll();
+  const st = await ev(`(async () => { const n0 = Game.pickups.filter(p => p.data.item === 'lantern_stash').length; Game.flags.bip_returned = true; const hint = [talk('pixel'), opt('Bip sniff'), Dialog.fullText]; closeAll();
     const p = Game.pickups.find(p => p.data.item === 'lantern_stash'); const c0 = Game.player.creds; if (p) { Game.collect(p.data); p.destroy(); Game.pickups = Game.pickups.filter(o => o !== p); } await flush();
     return { n0, hint: hint[2], found: (Game.flags.stashes || {}).rustline, paid: Game.player.creds - c0, quest: Game.quests.stash && Game.quests.stash.stage, inv: Game.hasItem('lantern_stash') }; })()`);
   check('three stashes hidden in Rustline', st.n0 === 3, JSON.stringify(st));

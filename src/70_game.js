@@ -965,7 +965,7 @@ const Game = {
   ring(x, y, z, col, r) { for (let i = 0; i < 36; i++) { const a = i / 36 * TAU; this.particle(x, y, z, Math.cos(a) * r * 2.2, Math.sin(a) * r * 2.2, 0, col, 0.06, MAT.FX, 0.4, 0); } },
   muzzle(x, y, z, col) { this.addLight(x, y, z, col, 3, 0.08); },
   tracer(ax, ay, az, bx, by, bz, col) { const c = hexToArr(col); const n = Math.ceil(dist2(ax, ay, bx, by) * 2.5); for (let i = 0; i < n; i++) { const t = i / n; this.particle(lerp(ax, bx, t), lerp(ay, by, t), lerp(az, bz, t), 0, 0, 0, c, 0.025, MAT.FX, 0.06 + t * 0.04, 0); } },
-  lightning(ax, ay, az, bx, by, bz) { const n = Math.ceil(dist2(ax, ay, bx, by) * 5); for (let i = 0; i <= n; i++) { const t = i / n; this.particle(lerp(ax, bx, t) + rand(-0.08, 0.08), lerp(ay, by, t) + rand(-0.08, 0.08), lerp(az, bz, t) + rand(-0.08, 0.08), 0, 0, 0, [0.7, 0.6, 1], 0.035, MAT.FX, 0.1, 0); } this.addLight(bx, by, bz, 0x8060ff, 3, 0.1); },
+  lightning(ax, ay, az, bx, by, bz) { const n = Math.max(1, Math.ceil(dist2(ax, ay, bx, by) * 5)); for (let i = 0; i <= n; i++) { const t = i / n; this.particle(lerp(ax, bx, t) + rand(-0.08, 0.08), lerp(ay, by, t) + rand(-0.08, 0.08), lerp(az, bz, t) + rand(-0.08, 0.08), 0, 0, 0, [0.7, 0.6, 1], 0.035, MAT.FX, 0.1, 0); } this.addLight(bx, by, bz, 0x8060ff, 3, 0.1); },
   beam(x, y, z, a, len, col) { const c = hexToArr(col); const r = this.level.rayDist(x, y, Math.cos(a), Math.sin(a), len); for (let d = 0.5; d < r.d; d += 0.25) this.particle(x + Math.cos(a) * d, y + Math.sin(a) * d, z - d * 0.04, 0, 0, 0, c, 0.06, MAT.FX, 0.05, 0); this.addLight(x + Math.cos(a) * r.d, y + Math.sin(a) * r.d, z, col, 3, 0.05); },
   addLight(x, y, z, col, r, life) { this.lights.push({ x, y, z, col: hexToArr(col), r, life, max: life }); },
   updateFx(dt) {

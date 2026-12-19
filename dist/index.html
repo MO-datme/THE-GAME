@@ -6654,8 +6654,8 @@ class Level {
       if (t.hurt && t.liquid) addPool(x + 0.5, y + 0.5, 1.2, 0x0c1a05);
     }
   }
-  T(x, y) { x = Math.floor(x); y = Math.floor(y); if (x < 0 || y < 0 || x >= this.w || y >= this.h) return this.OOB; return this.tiles[y * this.w + x]; }
-  L(x, y) { x = Math.floor(x); y = Math.floor(y); if (x < 0 || y < 0 || x >= this.w || y >= this.h) return [0, 0, 0]; return this.light[y * this.w + x]; }
+  T(x, y) { x = Math.floor(x); y = Math.floor(y); if (!(x >= 0 && y >= 0 && x < this.w && y < this.h)) return this.OOB; return this.tiles[y * this.w + x]; }
+  L(x, y) { x = Math.floor(x); y = Math.floor(y); if (!(x >= 0 && y >= 0 && x < this.w && y < this.h)) return [0, 0, 0]; return this.light[y * this.w + x]; }
   doorAt(x, y) { const t = this.T(x, y); return t.doorRef || null; }
   floorAt(x, y) { const t = this.T(x, y); if (t.solid) return t.h; return t.f || 0; }
   ceilAt(x, y) { const t = this.T(x, y); return t.c === null || t.c === undefined ? 99 : t.c; }
@@ -10724,16 +10724,45 @@ const Dialog = {
     if (!n) return this.close();
     if (n.enter) n.enter();
     this.nodeId = id; this.node = n;
-    this.text = typeof n.text === 'function' ? n.text() : n.text;
-    this.shown = 0; this.t = 0; this.sel = 0;
+    this.fullText = String((typeof n.text === 'function' ? n.text() : n.text) ?? '');
+    // one or two sentences per text box: long lines are paged, SPACE turns the page, choices show on the last one
+    this.pages = Dialog.paginate(this.fullText); this.page = 0;
     // emotion tag for this line (65_voice_lines.js, or n.emo); 'emo@voice' hands the line to another speaker
     const tag = (typeof Voice !== 'undefined') ? Voice.parseTag(n.emo || Voice.tagFor(this.cur.key, id)) : {};
-    const prof = (tag.voice && VOICES[tag.voice]) || (this.speaker && this.speaker.voiceProf) || VOICES[this.cur.voice] || VOICES.citizen1;
-    this.speed = prof.speed || 15;
+    this.tag = tag;
+    this.prof = (tag.voice && VOICES[tag.voice]) || (this.speaker && this.speaker.voiceProf) || VOICES[this.cur.voice] || VOICES.citizen1;
+    this.speed = this.prof.speed || 15;
     this.emo = tag.emo || null;
-    // the voice plan also times the typewriter, so each character appears as it is spoken
-    this.plan = prof.npc_id ? Voice.plan(this.text, prof.npc_id, tag.emo, { sig: tag.sig, emphasis: n.emph }) : null;
+    this.showPage();
+  },
+  showPage() {
+    const n = this.node, tag = this.tag, prof = this.prof;
+    this.text = this.pages[this.page] || '';
+    this.shown = 0; this.t = 0; this.sel = 0;
+    // the voice plan also times the typewriter, so each character appears as it is spoken (signature sound on the first page only)
+    this.plan = prof.npc_id ? Voice.plan(this.text, prof.npc_id, tag.emo, { sig: this.page === 0 && tag.sig, emphasis: n.emph }) : null;
+    if (this.page > 0) Audio2.stopVoice();
     Audio2.speak(this.text, prof, null, tag.emo, this.plan);
+  },
+  lastPage() { return !this.pages || this.page >= this.pages.length - 1; },
+  // split text into pages of at most two sentences (one if two would run long)
+  paginate(text, maxS = 2, maxC = 190) {
+    const parts = [];
+    const re = /[^.!?]*?(?:[.!?]+|\u2026)["'\u201d\u2019)\]]*(?=\s+["'\u201c\u2018(\[]?[A-Z0-9]|\s*$)|[^.!?]+$/g;
+    let m, last = 0;
+    while ((m = re.exec(text)) && m[0].length) { parts.push(m[0].trim()); last = re.lastIndex; }
+    if (last < text.length && text.slice(last).trim()) parts.push(text.slice(last).trim());
+    // glue splits after common abbreviations back on
+    const sent = [];
+    for (const p of parts) { if (!p) continue; if (sent.length && /\b(Dr|Mr|Mrs|Ms|St|No|vs|Mt)\.$/.test(sent[sent.length - 1])) sent[sent.length - 1] += ' ' + p; else sent.push(p); }
+    if (sent.length <= 1) return [text];
+    const pages = []; let cur = [];
+    for (const s of sent) {
+      if (cur.length && (cur.length >= maxS || (cur.join(' ') + ' ' + s).length > maxC)) { pages.push(cur.join(' ')); cur = []; }
+      cur.push(s);
+    }
+    if (cur.length) pages.push(cur.join(' '));
+    return pages;
   },
   close() {
     Audio2.stopVoice();
@@ -10762,10 +10791,11 @@ const Dialog = {
     this.t += dt;
     if (this.plan) { const T = this.plan.charT; let k = 0; while (k < T.length && T[k] <= this.t) k++; this.shown = k; }
     else this.shown = Math.min(this.text.length, Math.floor(this.t * this.speed * 1.05));
-    const opts = this.options();
+    const last = this.lastPage();
+    const opts = last ? this.options() : [];
     const full = this.shown >= this.text.length;
-    if (Input.hit('Space') || Input.hit('Enter') || Input.hit('KeyE')) {
-      if (!full) { this.t = 999; } else if (opts.length) this.choose(opts[this.sel]);
+    if (Input.hit('Space') || Input.hit('Enter') || Input.hit('KeyE') || (!last && full && Input.clicked[0])) {
+      if (!full) { this.t = 999; } else if (!last) { this.page++; this.showPage(); Audio2.ui('move'); return; } else if (opts.length) this.choose(opts[this.sel]);
       else this.close();
     }
     if (Input.hit('Escape')) { this.close(); return; }
@@ -10779,14 +10809,15 @@ const Dialog = {
     if (!this.node) return;
     const C = R.ucols, Rw = R.urows, cw = HD.cw, chh = HD.ch, u = HD.u;
     const w = Math.min(C - 4, 112), x = Math.floor((C - w) / 2);
-    const opts = this.options();
+    const lastPg = this.lastPage();
+    const opts = lastPg ? this.options() : [];
     const sp = this.speaker, fk = sp && (sp.npc ? (NPC_FACTION[sp.npc] || (sp.D && sp.D.walk ? 'civ' : null)) : sp.faction);
     const fcol = FACTION_COL[fk] || 0x40e0ff, flab = FACTION_LABEL[fk] || '';
     const pc = this.portrait ? 21 : 0;
     const tx = x + 3 + pc, twc = w - (tx - x) - 3;
     const fs = HD.fs * 1.08;
     const lines = HD.wrap(this.text, twc * cw, fs, 500);   // wrap the whole line once: no reflow while typing
-    const h = Math.min(Rw - 2, Math.max(lines.length + opts.length + 7, this.portrait ? 19 : 10));
+    const h = Math.min(Rw - 2, Math.max(lines.length + this.options().length + 7, this.portrait ? 19 : 10));
     const y = Rw - h - 1;
     UI.box(x, y, w, h, 0x40e0ff, 0x04070b, 0.9, null);
     if (this.portrait) Portrait.card(this.portrait, (x + 2) * cw, (y + 1.6) * chh, (pc - 1) * cw, (h - 3.2) * chh, { col: fcol, name: this.cur.name, sub: flab, tag: 'ID ' + String((sp && sp.id || 0) * 7919 % 99991).padStart(5, '0') });
@@ -10803,7 +10834,8 @@ const Dialog = {
     if (this.shown >= this.text.length) {
       // choices sit right under the text (one blank row), not pinned to the bottom with a gap in between
       let oy = Math.min(y + h - opts.length - 2, Math.ceil(y + 3.6 + lines.length + 0.6));
-      if (!opts.length) { const kw = HD.key(tx * cw, (y + h - 1.5) * chh, 'SPACE', 0x60a0b0, HD.fs * 0.8); HD.txt('continue', tx * cw + kw + 8 * u, (y + h - 1.5) * chh, HD.fs * 0.95, 0x60a0b0, 1, 'left', 600, 0, 0, 0, false); }
+      if (!opts.length) { const kw = HD.key(tx * cw, (y + h - 1.5) * chh, 'SPACE', 0x60a0b0, HD.fs * 0.8); HD.txt(lastPg ? 'continue' : 'more', tx * cw + kw + 8 * u, (y + h - 1.5) * chh, HD.fs * 0.95, 0x60a0b0, 1, 'left', 600, 0, 0, 0, false); }
+      if (this.pages && this.pages.length > 1) HD.txt((this.page + 1) + ' / ' + this.pages.length, (x + w - 3) * cw, (y + h - 1.5) * chh, HD.fs * 0.85, 0x60a0b0, 0.9, 'right', 600, 0, 0, 0, false);
       opts.forEach((o, i) => {
         const ok = (!o.check || P.check(o.check[0], o.check[1])) && (!o.cost || Game.player.creds >= o.cost);
         let lab = `${i + 1}.  `;
@@ -13574,7 +13606,7 @@ const Game = {
   ring(x, y, z, col, r) { for (let i = 0; i < 36; i++) { const a = i / 36 * TAU; this.particle(x, y, z, Math.cos(a) * r * 2.2, Math.sin(a) * r * 2.2, 0, col, 0.06, MAT.FX, 0.4, 0); } },
   muzzle(x, y, z, col) { this.addLight(x, y, z, col, 3, 0.08); },
   tracer(ax, ay, az, bx, by, bz, col) { const c = hexToArr(col); const n = Math.ceil(dist2(ax, ay, bx, by) * 2.5); for (let i = 0; i < n; i++) { const t = i / n; this.particle(lerp(ax, bx, t), lerp(ay, by, t), lerp(az, bz, t), 0, 0, 0, c, 0.025, MAT.FX, 0.06 + t * 0.04, 0); } },
-  lightning(ax, ay, az, bx, by, bz) { const n = Math.ceil(dist2(ax, ay, bx, by) * 5); for (let i = 0; i <= n; i++) { const t = i / n; this.particle(lerp(ax, bx, t) + rand(-0.08, 0.08), lerp(ay, by, t) + rand(-0.08, 0.08), lerp(az, bz, t) + rand(-0.08, 0.08), 0, 0, 0, [0.7, 0.6, 1], 0.035, MAT.FX, 0.1, 0); } this.addLight(bx, by, bz, 0x8060ff, 3, 0.1); },
+  lightning(ax, ay, az, bx, by, bz) { const n = Math.max(1, Math.ceil(dist2(ax, ay, bx, by) * 5)); for (let i = 0; i <= n; i++) { const t = i / n; this.particle(lerp(ax, bx, t) + rand(-0.08, 0.08), lerp(ay, by, t) + rand(-0.08, 0.08), lerp(az, bz, t) + rand(-0.08, 0.08), 0, 0, 0, [0.7, 0.6, 1], 0.035, MAT.FX, 0.1, 0); } this.addLight(bx, by, bz, 0x8060ff, 3, 0.1); },
   beam(x, y, z, a, len, col) { const c = hexToArr(col); const r = this.level.rayDist(x, y, Math.cos(a), Math.sin(a), len); for (let d = 0.5; d < r.d; d += 0.25) this.particle(x + Math.cos(a) * d, y + Math.sin(a) * d, z - d * 0.04, 0, 0, 0, c, 0.06, MAT.FX, 0.05, 0); this.addLight(x + Math.cos(a) * r.d, y + Math.sin(a) * r.d, z, col, 3, 0.05); },
   addLight(x, y, z, col, r, life) { this.lights.push({ x, y, z, col: hexToArr(col), r, life, max: life }); },
   updateFx(dt) {
