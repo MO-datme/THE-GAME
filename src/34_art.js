@@ -123,7 +123,7 @@ const Art = {
       if (anOk && f >= 1 && f <= 3) { g.drawImage(an, (ab + f - 1) * cw, 0, cw, ch, x0, y0, dw, dh); g.restore();
         const mz = f === 3 && (this.MUZZLE[this.id(o.key)] || [])[v === 2 ? 1 : 0];   // generated attack frames that came out without a flash
         if (mz) flash(g, x0 + dw * mz[0], y0 + dh * mz[1], W * 0.07);
-        out.push(Sprites.tex(c)); continue; }
+        out.push(Sprites.tex(c, true)); continue; }
       if (f === 1 || f === 2) { // walk: shear from the feet + a small bob
         const k = (f === 1 ? 1 : -1) * 0.045;
         g.translate(W / 2, H); g.transform(1, 0, -k, 0.975, 0, 0); g.translate(-W / 2, -H); contain(g); blit(g);
@@ -147,7 +147,7 @@ const Art = {
           flash(g, W / 2 + (Math.abs(front) > 0.6 ? -dw * 0.12 : dw * 0.46 * Math.sign(fwd || 1)), y0 + dh * 0.45, W * 0.09);
         }
       }
-      out.push(Sprites.tex(c));
+      out.push(Sprites.tex(c, true));
     }
     return out;
   }

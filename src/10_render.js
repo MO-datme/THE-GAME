@@ -333,10 +333,12 @@ void main(){
   vec4 s0=texture2D(uScene,cuv+vec2(-hs.x,-hs.y)), s1=texture2D(uScene,cuv+vec2(hs.x,-hs.y)), s2=texture2D(uScene,cuv+vec2(-hs.x,hs.y)), s3=texture2D(uScene,cuv+vec2(hs.x,hs.y));
   float m0=max(s0.r,max(s0.g,s0.b)), m1=max(s1.r,max(s1.g,s1.b)), m2=max(s2.r,max(s2.g,s2.b)), m3=max(s3.r,max(s3.g,s3.b));
   vec4 s=s0; float best=m0; if(m1>best){best=m1;s=s1;} if(m2>best){best=m2;s=s2;} if(m3>best){best=m3;s=s3;}
-  s.rgb=mix((s0.rgb+s1.rgb+s2.rgb+s3.rgb)*0.25,s.rgb,0.5);
   float mat=floor(s.a*32.+0.01);
-  float mx=max(s.r,max(s.g,s.b));
   bool actor = (mat==5.||mat==6.||mat==7.||mat==11.||mat==15.);
+  // half-weighting the brightest sample keeps thin neon lines alive, but on sprite art it lets every light speck
+  // of grime win its cell and the figure breaks up into noise: actors get the plain 2x2 average
+  s.rgb=actor?(s0.rgb+s1.rgb+s2.rgb+s3.rgb)*0.25:mix((s0.rgb+s1.rgb+s2.rgb+s3.rgb)*0.25,s.rgb,0.5);
+  float mx=max(s.r,max(s.g,s.b));
   bool emis = (mat==3.||mat==10.||mat==4.);
   float z0=1./iz(cell);
   float far=uRead*smoothstep(uFogNear,uFogFar,z0)*(mat>0.5?1.:0.);
@@ -364,7 +366,7 @@ void main(){
     // local contrast: push the cell away from its 4-neighbour average so shapes read
     float nb=(lumAt(cell+vec2(1.,0.))+lumAt(cell-vec2(1.,0.))+lumAt(cell+vec2(0.,1.))+lumAt(cell-vec2(0.,1.)))*0.25;
     float lc=clamp(mx-nb,-0.35,0.35);
-    float boost=1.+lc*(actor?0.3:0.45)/max(mx,0.06);
+    float boost=1.+lc*(actor?0.:0.45)/max(mx,0.06);   // not on actors: their pixel-level detail is texture, and pushing it only amplifies grime speckle
     mx=clamp(mx*clamp(boost,0.7,1.5),0.,1.6);
     if(actor) mx=max(mx,min(mx*1.4+0.07,0.85));    // dim actors lift out of the shadows; bright ones untouched
     else if(!emis) mx*=1.-0.28*far;                 // distance falls back
@@ -517,6 +519,7 @@ float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 void main(){
   vec4 t=texture2D(map,vUv);
   if(t.a<0.5) discard;
+  t.rgb/=t.a;   // sprite textures are premultiplied + mipmapped (Sprites.tex)
   if(uAlpha<1. && h(floor(vUv*40.)+floor(time*30.))>uAlpha) discard;
   vec2 st=uTex*1.6;
   float a1=texture2D(map,vUv+vec2(st.x,0.)).a, a2=texture2D(map,vUv-vec2(st.x,0.)).a, a3=texture2D(map,vUv+vec2(0.,st.y)).a, a4=texture2D(map,vUv-vec2(0.,st.y)).a;
